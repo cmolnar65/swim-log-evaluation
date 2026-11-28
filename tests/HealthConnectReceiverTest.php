@@ -79,6 +79,8 @@ final class HealthConnectReceiverTest extends TestCase {
 		$this->assertStringContainsString( "'visibility' => 'private'", $db );
 		$this->assertStringContainsString( '\'owner_id\' => $owner', $db );
 		$this->assertStringContainsString( "'cycling' => 'cycling'", $db );
+		$this->assertStringContainsString( "'hiking' => 'hiking'", $db );
+		$this->assertStringContainsString( "'indoor_rowing' => 'indoor_rowing'", $db );
 		$this->assertStringContainsString( "Database::table( 'trackpoints' )", $db );
 		$this->assertStringContainsString( "'details_json' => null === \$details", $db );
 		$this->assertStringContainsString( "'average_heart_rate' => null", $db );

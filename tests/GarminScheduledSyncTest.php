@@ -42,7 +42,7 @@ final class GarminScheduledSyncTest extends TestCase {
    $swimlog_test_user_meta[42]['swimlog_garmin_land_sync_types']=array('walking');
    $this->assertSame(array('lap_swimming','open_water_swimming','walking'),$api::scheduled_types(42));
    $swimlog_test_user_meta[42]['swimlog_garmin_sync_types']=array('lap_swimming','open_water_swimming','running','walking','cycling');
-   $this->assertSame(array('lap_swimming','open_water_swimming','running','walking'),$api::scheduled_types(42));
+   $this->assertSame(array('lap_swimming','open_water_swimming','running','walking','hiking','indoor_rowing'),$api::scheduled_types(42));
    $swimlog_test_user_meta[42]['swimlog_garmin_sync_types']=array('running');
    $this->assertSame(array('running'),$api::scheduled_types(42));
    $swimlog_test_user_meta[42]['swimlog_garmin_sync_types']=array();

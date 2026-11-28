@@ -15,11 +15,11 @@ final class Admin_Garmin {
         if ( ! Land_Activity::enabled() || ! isset( $values[$key] ) || ! is_array( $values[$key] ) ) return array();
         $selected = array();
         foreach ( $values[$key] as $value ) if ( is_string( $value ) ) $selected[] = sanitize_key( wp_unslash( $value ) );
-        return array_values( array_intersect( array( 'running', 'walking' ), $selected ) );
+        return array_values( array_intersect( array( 'running', 'walking', 'hiking', 'indoor_rowing' ), $selected ) );
     }
     private static function land_choices( $name, $selected ) {
         if ( ! Land_Activity::enabled() ) return;
-        foreach ( Land_Activity::labels() as $type => $label ) {
+        foreach ( array_intersect_key( Land_Activity::labels(), array_flip( array( 'running', 'walking', 'hiking', 'indoor_rowing' ) ) ) as $type => $label ) {
             ?><p><label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[]" value="<?php echo esc_attr( $type ); ?>" <?php checked( in_array( $type, $selected, true ) ); ?>> <?php echo esc_html( $label ); ?></label></p><?php
         }
     }
@@ -30,7 +30,7 @@ final class Admin_Garmin {
     }
     private static function scheduled_choices( $owner ) {
         $selected = Garmin_Personal_API::scheduled_types( $owner );
-        $labels = array( 'lap_swimming' => __( 'Pool swim', 'chriss-swim-training-progress-evaluation' ), 'open_water_swimming' => __( 'Open water', 'chriss-swim-training-progress-evaluation' ), 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ) );
+        $labels = array_merge( array( 'lap_swimming' => __( 'Pool swim', 'chriss-swim-training-progress-evaluation' ), 'open_water_swimming' => __( 'Open water', 'chriss-swim-training-progress-evaluation' ) ), Land_Activity::labels() );
         ?><input type="hidden" name="garmin_sync_types_present" value="1"><fieldset><legend><?php esc_html_e( 'Activities to synchronize', 'chriss-swim-training-progress-evaluation' ); ?></legend><?php
         foreach ( Land_Activity::garmin_types() as $type ) {
             ?><p><label><input type="checkbox" name="garmin_sync_types[]" value="<?php echo esc_attr( $type ); ?>" <?php checked( in_array( $type, $selected, true ) ); ?>> <?php echo esc_html( $labels[$type] ); ?></label></p><?php

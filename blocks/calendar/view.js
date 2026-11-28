@@ -2,18 +2,18 @@
 	'use strict';
 
 
-	function isLand(type){return type==='running'||type==='walking'||type==='cycling';}
-	    function workoutLabel(type){return {pool:'Pool Swim',open_water:'Open Water',running:'🏃 Running',walking:'🚶 Walking',cycling:'🚴 Cycling'}[type]||'Recorded activity';}
+	function isLand(type){return ['running','walking','cycling','hiking','indoor_rowing'].indexOf(type)!==-1;}
+	    function workoutLabel(type){return {pool:'Pool Swim',open_water:'Open Water',running:'🏃 Running',walking:'🚶 Walking',cycling:'🚴 Cycling',hiking:'🥾 Hiking',indoor_rowing:'🚣 Indoor Rowing'}[type]||'Recorded activity';}
 	function unitPreferences(root){try{return JSON.parse(root.dataset.unitPreferences||'{}');}catch(error){return{};}}
 	function numberText(value,decimals){return Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});}
 	function distanceText(meters,type,root,course){
 		if(meters===null||meters===undefined||!Number.isFinite(Number(meters)))return'';
 		var value=Number(meters),prefs=unitPreferences(root),primary,secondary;
-		if(isLand(type)){primary=prefs[type]==='mi'?'mi':'km';var factor=primary==='mi'?1609.344:1000,text=numberText(value/factor,2)+' '+primary;if(prefs.show_secondary){secondary=primary==='mi'?'km':'mi';text+=' ('+numberText(value/(secondary==='mi'?1609.344:1000),2)+' '+secondary+')';}return text;}
+		if(isLand(type)){primary=prefs[type]==='mi'?'mi':(prefs[type]==='m'?'m':'km');var factor=primary==='mi'?1609.344:(primary==='m'?1:1000),text=numberText(value/factor,primary==='m'?0:2)+' '+primary;if(prefs.show_secondary){secondary=primary==='mi'?'km':(primary==='m'?'km':'mi');text+=' ('+numberText(value/(secondary==='mi'?1609.344:1000),2)+' '+secondary+')';}return text;}
 		primary=type==='pool'&&course==='yd'?'yd':'m';if(primary==='yd')value/=0.9144;return numberText(value,0)+' '+primary;
 	}
 	function landDistanceText(workouts,root){
-		return ['running','walking','cycling'].map(function(type){var rows=workouts.filter(function(row){return row.workout_type===type;});if(!rows.length)return '';var known=rows.filter(function(row){return row.total_distance_m!==null&&row.total_distance_m!==undefined;});return ' · '+(type==='running'?'Running: ':type==='walking'?'Walking: ':'Cycling: ')+(known.length?distanceText(known.reduce(function(total,row){return total+Number(row.total_distance_m);},0),type,root):'distance unavailable');}).join('');
+		return ['running','walking','cycling','hiking','indoor_rowing'].map(function(type){var rows=workouts.filter(function(row){return row.workout_type===type;});if(!rows.length)return '';var known=rows.filter(function(row){return row.total_distance_m!==null&&row.total_distance_m!==undefined;});return ' · '+(type==='running'?'Running: ':type==='walking'?'Walking: ':type==='cycling'?'Cycling: ':type==='hiking'?'Hiking: ':'Indoor Rowing: ')+(known.length?distanceText(known.reduce(function(total,row){return total+Number(row.total_distance_m);},0),type,root):'distance unavailable');}).join('');
     }
     var healthCategories = { weight: ['⚖', 'Weight'], body_composition: ['◈', 'Body composition'], blood_pressure: ['♥', 'Blood pressure'], spo2: ['O₂', 'SpO₂'] };
     var healthLabels = { weight: 'Weight', bmi: 'BMI', body_fat: 'Body fat', body_water: 'Body water', bone_mass: 'Bone mass', muscle_mass: 'Muscle mass', systolic: 'Systolic', diastolic: 'Diastolic', pulse: 'Pulse', spo2: 'SpO₂', average: 'Garmin average SpO₂', lowest: 'Garmin minimum SpO₂', latest: 'Latest SpO₂', sleep_average: 'Garmin sleep average SpO₂', next_sleep_average: 'Garmin next-sleep average SpO₂', seven_day_average: 'Garmin seven-day baseline SpO₂' };
@@ -381,7 +381,7 @@
 		var heading = document.createElement( 'strong' ); heading.textContent = 'Week of ' + ( isNaN( start.getTime() ) ? String( summary.start || '' ) : start.toLocaleDateString( undefined, { month: 'short', day: 'numeric' } ) ); totals.appendChild( heading );
 		var swimming = Number( summary.distance_m || 0 );
 		var swim = document.createElement( 'span' ); swim.textContent = 'Swimming: ' + weeklyDistance( swimming ) + ' · ' + Number( summary.workout_count || 0 ).toLocaleString() + ' sessions'; totals.appendChild( swim );
-		[ [ 'running', 'Running' ], [ 'walking', 'Walking' ] ].forEach( function ( pair ) {
+		[ [ 'running', 'Running' ], [ 'walking', 'Walking' ], [ 'cycling', 'Cycling' ], [ 'hiking', 'Hiking' ], [ 'indoor_rowing', 'Indoor Rowing' ] ].forEach( function ( pair ) {
 			if ( ! Number( summary[ pair[0] + '_count' ] || 0 ) ) return;
 			var samples = Number( summary[ pair[0] + '_distance_samples' ] || 0 ), value = document.createElement( 'span' );
 			value.textContent = pair[1] + ': ' + ( samples ? weeklyDistance( summary[ pair[0] + '_distance_m' ] ) : 'Distance unavailable' );
@@ -671,7 +671,7 @@
 		var summary = ( data.weeks || [] )[0];
 		if ( summary ) {
 			var totals = document.createElement( 'div' ); totals.className = 'swimlog-calendar-week-summary';
-			totals.textContent = summary.workout_count + ' swims · ' + Math.round( summary.distance_m || 0 ).toLocaleString() + ' m swimming' + (summary.running_count?' · Running: '+(summary.running_distance_samples?distanceText(summary.running_distance_m,'running',root):'distance unavailable'):'') + (summary.walking_count?' · Walking: '+(summary.walking_distance_samples?distanceText(summary.walking_distance_m,'walking',root):'distance unavailable'):'') + ' · ' + duration( summary.active_time_ms || 0 ) + ' recorded time · ' + ( summary.planned_workout_count || 0 ) + ' planned · ' + Math.round( summary.planned_distance_m || 0 ).toLocaleString() + ' m planned · ' + ( summary.completed_planned_workout_count || 0 ) + ' matched plans';
+			totals.textContent = summary.workout_count + ' swims · ' + Math.round( summary.distance_m || 0 ).toLocaleString() + ' m swimming' + (summary.running_count?' · Running: '+(summary.running_distance_samples?distanceText(summary.running_distance_m,'running',root):'distance unavailable'):'') + (summary.walking_count?' · Walking: '+(summary.walking_distance_samples?distanceText(summary.walking_distance_m,'walking',root):'distance unavailable'):'') + (summary.cycling_count?' · Cycling: '+(summary.cycling_distance_samples?distanceText(summary.cycling_distance_m,'cycling',root):'distance unavailable'):'') + (summary.hiking_count?' · Hiking: '+(summary.hiking_distance_samples?distanceText(summary.hiking_distance_m,'hiking',root):'distance unavailable'):'') + (summary.indoor_rowing_count?' · Indoor rowing: '+(summary.indoor_rowing_distance_samples?distanceText(summary.indoor_rowing_distance_m,'indoor_rowing',root):'distance unavailable'):'') + ' · ' + duration( summary.active_time_ms || 0 ) + ' recorded time · ' + ( summary.planned_workout_count || 0 ) + ' planned · ' + Math.round( summary.planned_distance_m || 0 ).toLocaleString() + ' m planned · ' + ( summary.completed_planned_workout_count || 0 ) + ' matched plans';
 			grid.appendChild( totals );
 		}
 		renderAgenda( root, data, start, end );

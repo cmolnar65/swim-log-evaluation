@@ -57,7 +57,7 @@ try {
     $ids = array( 'swimlog-garmin-activities', 'swimlog-garmin-measurements', 'swimlog-garmin-sync', 'swimlog-garmin-history', 'swimlog-garmin-settings' );
     $last = -1; foreach ( $ids as $id ) { $position = strpos( $tested, 'id="' . $id . '"' ); $verify( false !== $position && $position > $last, 'User-requested section order: ' . $id ); $last = $position; }
     $verify( ! preg_match( '/<details[^>]+id="swimlog-garmin-settings"[^>]*\sopen/', $tested ), 'Successful setup collapses connection settings.' );
-    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
+    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'hiking', 'indoor_rowing' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
     $verify( false !== strpos( $tested, 'Save measurement schedule' ), 'Measurement sync remains a separate control inside Automatic Sync.' );
     $verify( $schedule === wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) ) && array( 'weight' ) === Sync::categories( $owner ), 'Testing preserves existing schedules and selections.' );
     $verify( false === strpos( $tested, 'synthetic-workspace-key' ) && false === strpos( $tested, 'synthetic.workspace.token' ), 'Workspace exposes no secret or token.' );

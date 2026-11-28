@@ -397,7 +397,7 @@ final class Blocks {
 		/* translators: 1: weekly swimming distance; 2: number of swim sessions. */
 		$swimming_label = sprintf( __( 'Swimming: %1$s · %2$s sessions', 'chriss-swim-training-progress-evaluation' ), $swimming, number_format_i18n( (int) $week['workout_count'] ) );
 		$html = '<div class="swimlog-calendar-week-summary"><strong>' . esc_html( $week_label ) . '</strong><span>' . esc_html( $swimming_label ) . '</span>';
-		foreach ( array( 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ) ) as $sport => $label ) {
+		foreach ( array( 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ), 'cycling' => __( 'Cycling', 'chriss-swim-training-progress-evaluation' ), 'hiking' => __( 'Hiking', 'chriss-swim-training-progress-evaluation' ), 'indoor_rowing' => __( 'Indoor Rowing', 'chriss-swim-training-progress-evaluation' ) ) as $sport => $label ) {
 			$count = (int) ( $week[ $sport . '_count' ] ?? 0 );
 			if ( ! $count ) continue;
 			$known = (int) ( $week[ $sport . '_distance_samples' ] ?? 0 );
@@ -420,6 +420,9 @@ final class Blocks {
         $type = $labels[$workout['workout_type']] ?? ( 'open_water' === $workout['workout_type'] ? __( 'Open Water', 'chriss-swim-training-progress-evaluation' ) : __( 'Pool Swim', 'chriss-swim-training-progress-evaluation' ) );
         if ( 'running' === $workout['workout_type'] ) $type = '🏃 ' . $type;
         if ( 'walking' === $workout['workout_type'] ) $type = '🚶 ' . $type;
+        if ( 'cycling' === $workout['workout_type'] ) $type = '🚴 ' . $type;
+        if ( 'hiking' === $workout['workout_type'] ) $type = '🥾 ' . $type;
+        if ( 'indoor_rowing' === $workout['workout_type'] ) $type = '🚣 ' . $type;
 		$parts = array( esc_html( $type ) );
 		if ( null !== $workout['total_distance_m'] ) $parts[] = esc_html( self::calendar_distance_text( $workout['total_distance_m'], $workout['workout_type'], $workout['pool_length_unit'], $owner ) );
 		$active = (int) ( $workout['moving_time_ms'] ?: $workout['elapsed_time_ms'] );

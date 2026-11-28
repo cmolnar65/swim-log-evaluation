@@ -184,10 +184,11 @@ final class Health_Connect_Import {
 		$start = self::time( $item['start_time'] ?? null );
 		$end = self::time( $item['end_time'] ?? null );
 		$environment = $item['environment'] ?? null;
-		if ( false === $origin || ! is_string( $id ) || '' === $id || strlen( $id ) > 191 || preg_match( '/[\x00-\x1f]/', $id ) || ! in_array( $type, array( 'pool_swimming', 'open_water_swimming', 'running', 'running_treadmill', 'walking', 'cycling' ), true ) || ( null !== $environment && ! in_array( $environment, array( 'indoor', 'outdoor' ), true ) ) || ! $start || ! $end || new \DateTimeImmutable( $end['utc'] ) <= new \DateTimeImmutable( $start['utc'] ) ) return self::error( 'workout' );
-		if ( 'running_treadmill' === $type && null !== $environment && 'indoor' !== $environment ) return self::error( 'workout' );
-		if ( 'running_treadmill' === $type ) $environment = 'indoor';
-		if ( ! in_array( $type, array( 'running', 'running_treadmill', 'cycling' ), true ) && null !== $environment ) return self::error( 'workout' );
+		if ( false === $origin || ! is_string( $id ) || '' === $id || strlen( $id ) > 191 || preg_match( '/[\x00-\x1f]/', $id ) || ! in_array( $type, array( 'pool_swimming', 'open_water_swimming', 'running', 'running_treadmill', 'walking', 'cycling', 'hiking', 'indoor_rowing' ), true ) || ( null !== $environment && ! in_array( $environment, array( 'indoor', 'outdoor' ), true ) ) || ! $start || ! $end || new \DateTimeImmutable( $end['utc'] ) <= new \DateTimeImmutable( $start['utc'] ) ) return self::error( 'workout' );
+		if ( in_array( $type, array( 'running_treadmill', 'indoor_rowing' ), true ) && null !== $environment && 'indoor' !== $environment ) return self::error( 'workout' );
+		if ( in_array( $type, array( 'running_treadmill', 'indoor_rowing' ), true ) ) $environment = 'indoor';
+        if ( 'hiking' === $type && null !== $environment ) return self::error( 'workout' );
+		if ( ! in_array( $type, array( 'running', 'running_treadmill', 'cycling', 'indoor_rowing' ), true ) && null !== $environment ) return self::error( 'workout' );
 		$distance = $item['distance_m'] ?? null;
 		if ( null !== $distance && ( ! is_numeric( $distance ) || ! is_finite( (float) $distance ) || (float) $distance <= 0 || (float) $distance > 1000000 ) ) return self::error( 'distance' );
 		$pool_value = $item['pool_length_value'] ?? null;
@@ -239,7 +240,7 @@ final class Health_Connect_Import {
 		$now = gmdate( 'Y-m-d H:i:s' );
 		if ( false === Database::write( 'query', 'START TRANSACTION' ) ) return self::error( 'storage', 503 );
 		try {
-			$map = array( 'pool_swimming' => 'pool', 'open_water_swimming' => 'open_water', 'running' => 'running', 'running_treadmill' => 'running', 'walking' => 'walking', 'cycling' => 'cycling' );
+			$map = array( 'pool_swimming' => 'pool', 'open_water_swimming' => 'open_water', 'running' => 'running', 'running_treadmill' => 'running', 'walking' => 'walking', 'cycling' => 'cycling', 'hiking' => 'hiking', 'indoor_rowing' => 'indoor_rowing' );
 			$data = array( 'user_id' => $owner, 'source_type' => 'health_connect', 'workout_type' => $map[$type], 'activity_environment' => $environment, 'workout_start' => $wp_start_sql, 'workout_end' => $wp_end_sql, 'total_distance_m' => $distance, 'original_distance' => $distance, 'original_distance_unit' => null === $distance ? null : 'm', 'elapsed_time_ms' => $duration_ms, 'moving_time_ms' => null, 'average_heart_rate' => null, 'max_heart_rate' => null, 'average_cadence' => null, 'max_cadence' => null, 'pool_length_m' => $pool_m, 'original_pool_length' => $pool_value, 'pool_length_unit' => $course, 'created_at' => $now, 'updated_at' => $now, 'source_activity_id' => $key );
 			if ( false === Database::write( 'insert', $workouts, $data ) ) throw new \RuntimeException( 'storage' );
 			$workout_id = (int) $wpdb->insert_id;
@@ -275,7 +276,7 @@ final class Health_Connect_Import {
 
 	private static function possible_duplicate( $owner, $activity, $start, $distance ) {
 		global $wpdb;
-		$type = array( 'pool_swimming' => 'pool', 'open_water_swimming' => 'open_water', 'running' => 'running', 'running_treadmill' => 'running', 'walking' => 'walking', 'cycling' => 'cycling' )[ $activity ];
+		$type = array( 'pool_swimming' => 'pool', 'open_water_swimming' => 'open_water', 'running' => 'running', 'running_treadmill' => 'running', 'walking' => 'walking', 'cycling' => 'cycling', 'hiking' => 'hiking', 'indoor_rowing' => 'indoor_rowing' )[ $activity ];
 		$rows = Database::read( 'get_results', $wpdb->prepare( 'SELECT workout_start,total_distance_m FROM %i WHERE user_id=%d AND workout_type=%s AND ABS(TIMESTAMPDIFF(SECOND,workout_start,%s))<=300 ORDER BY id DESC LIMIT 50', Database::table( 'workouts' ), $owner, $type, $start ) );
 		if ( ! empty( $wpdb->last_error ) ) return self::error( 'read', 503 );
 		foreach ( (array) $rows as $row ) {

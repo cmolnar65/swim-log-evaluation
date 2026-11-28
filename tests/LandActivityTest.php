@@ -28,12 +28,22 @@ final class LandActivityTest extends TestCase {
         $this->assertNull($this->parse(11,0,false)['workout']['activity_environment']);
         $this->assertSame('indoor',$this->parse(1,1,true)['workout']['activity_environment']);
     }
+    public function test_fit_import_accepts_hiking_and_indoor_rowing_with_known_environments() {
+        $hike = $this->parse( 17, 0 );
+        $this->assertFalse( is_wp_error( $hike ) );
+        $this->assertSame( 'hiking', $hike['workout']['workout_type'] );
+        $this->assertSame( 'outdoor', $hike['workout']['activity_environment'] );
+        $row = $this->parse( 14, 14, false );
+        $this->assertFalse( is_wp_error( $row ) );
+        $this->assertSame( 'indoor_rowing', $row['workout']['workout_type'] );
+        $this->assertSame( 'indoor', $row['workout']['activity_environment'] );
+    }
     public function test_cycling_ambiguous_sport_and_multisession_remain_rejected() {
         foreach(array(array(2,7),array(0,0),array(1,18),array(11,17),array(1,2,true,0,2)) as $args)$this->assertTrue(is_wp_error($this->parse(...$args)));
     }
     public function test_land_imports_are_enabled_and_swim_types_are_preserved() {
         $this->assertTrue(Land_Activity::enabled());
-        $this->assertSame(array('lap_swimming','open_water_swimming','running','walking'),Land_Activity::garmin_types());
+        $this->assertSame(array('lap_swimming','open_water_swimming','running','walking','hiking','indoor_rowing'),Land_Activity::garmin_types());
         $this->assertFalse(is_wp_error(Land_Activity::validate($this->parse())));
     }
     public function test_distances_stay_separate_and_missing_is_not_a_zero_reading() {

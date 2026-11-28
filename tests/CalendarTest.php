@@ -57,6 +57,19 @@ final class CalendarTest extends TestCase {
 		);
 	}
 
+	public function test_weekly_totals_include_hiking_and_indoor_rowing_separately() {
+		$week = Calendar::weekly_summaries( $this->range(), array(
+			$this->workout( array( 'workout_type' => 'hiking', 'workout_start' => '2026-10-05 08:00:00', 'total_distance_m' => 4200, 'elapsed_time_ms' => 3600000 ) ),
+			$this->workout( array( 'id' => 12, 'workout_type' => 'indoor_rowing', 'workout_start' => '2026-10-06 08:00:00', 'total_distance_m' => 5000, 'elapsed_time_ms' => 1200000 ) ),
+		), 'sunday' );
+		$this->assertSame( 4200.0, $week[1]['hiking_distance_m'] );
+		$this->assertSame( 1, $week[1]['hiking_count'] );
+		$this->assertSame( 1, $week[1]['hiking_distance_samples'] );
+		$this->assertSame( 5000.0, $week[1]['indoor_rowing_distance_m'] );
+		$this->assertSame( 1, $week[1]['indoor_rowing_count'] );
+		$this->assertSame( 1, $week[1]['indoor_rowing_distance_samples'] );
+	}
+
 	public function test_calendar_pool_length_is_normalized_and_missing_values_stay_null() {
 		$missing = $this->workout();
 		$data = Calendar::assemble_rows(
