@@ -38,8 +38,9 @@ try{
  $hike_row=Workout::get_for_user($hike,$owner);
  $verify('hiking'===$hike_row->workout_type&&'outdoor'===$hike_row->activity_environment&&2000.0===(float)$hike_row->total_distance_m&&'manual'===$hike_row->source_type,'Manual hiking activity persists normalized values');
  $rowing=Manual_Land_Activity::save($owner,array('activity'=>'indoor_rowing','start'=>wp_date('Y-m-d\\TH:i'),'distance'=>'5000','distance_unit'=>'m','duration_minutes'=>'20'));
+ $verify(!is_wp_error($rowing),'Manual indoor rowing activity saves');
  $rowing_row=Workout::get_for_user($rowing,$owner);
- $verify(!is_wp_error($rowing)&&'indoor_rowing'===$rowing_row->workout_type&&'indoor'===$rowing_row->activity_environment,'Manual indoor rowing activity persists');
+ $verify('indoor_rowing'===$rowing_row->workout_type&&'indoor'===$rowing_row->activity_environment,'Manual indoor rowing activity persists');
 
  $verify(3===count(Workout::trackpoints($w->id,$owner))&&array()===Workout::lengths($w->id,$owner),'Keep GPS without swim lengths');
  $verify(array()===Workout::performances($w->id,$owner),'No swim evaluations');
