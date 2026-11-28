@@ -37,6 +37,7 @@ PHP 7.4 through 8.5 and WordPress 6.2 or later are supported. See the Changelog 
 == Changelog ==
 
 = 1.5-dev (unreleased) =
+* Group related administration pages under Workouts, Training Plans, Analytics, Events, and Configuration workspaces while retaining existing page URLs and capability checks.
 * Highlight the current site date in month and week calendars, including the responsive mobile agenda.
 * Add an owner-only printable health summary with configurable date ranges (last 30 days by default), blood pressure, weight, pulse oximetry and workout average heart rate.
 * Extend Health Connect workout imports to accept cycling, hiking, and indoor rowing; retain available laps/splits, exercise segments, speed samples, calorie summaries, and route coordinates.

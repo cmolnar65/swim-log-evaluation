@@ -120,7 +120,7 @@ final class Admin_Events_Locations {
 		$strokes=array('FR'=>__('Freestyle','chriss-swim-training-progress-evaluation'),'BR'=>__('Breaststroke','chriss-swim-training-progress-evaluation'),'BACK'=>__('Backstroke','chriss-swim-training-progress-evaluation'),'FLY'=>__('Butterfly','chriss-swim-training-progress-evaluation'),'MIXED'=>__('Mixed','chriss-swim-training-progress-evaluation'));
 		?>
 		<div class="wrap swimlog-admin">
-			<?php Admin_UI::page_header(__('Events','chriss-swim-training-progress-evaluation'),__('Manage upcoming and historical swim events. Past events remain in your history.','chriss-swim-training-progress-evaluation'),__('Add Event','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-events&new=1#swimlog-page-editor')); ?>
+			<?php Admin_UI::page_header(__('Events','chriss-swim-training-progress-evaluation'),__('Manage upcoming and historical swim events. Past events remain in your history.','chriss-swim-training-progress-evaluation'),__('Add Event','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-events&new=1#swimlog-page-editor')); ?><?php Admin_UI::workspace_tabs( 'events', 'swimlog-events' ); ?>
 			<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice flag. ?>
 			<?php if(isset($_GET['saved'])):?><div class="notice notice-success is-dismissible"><p><?php esc_html_e('Event saved.','chriss-swim-training-progress-evaluation'); ?></p></div><?php endif; ?>
 			<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice flag. ?>
@@ -165,7 +165,7 @@ final class Admin_Events_Locations {
         $show_editor = $editing || self::$location_form || $error || Admin_UI::requested('new');
 		?>
 		<div class="wrap swimlog-admin">
-			<?php Admin_UI::page_header(__('Locations','chriss-swim-training-progress-evaluation'),__('Manage your pool and swim locations. Editing a location does not change the pool information stored with historical workouts.','chriss-swim-training-progress-evaluation'),__('Add Location','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-locations&new=1#swimlog-page-editor')); ?>
+			<?php Admin_UI::page_header(__('Locations','chriss-swim-training-progress-evaluation'),__('Manage your pool and swim locations. Editing a location does not change the pool information stored with historical workouts.','chriss-swim-training-progress-evaluation'),__('Add Location','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-locations&new=1#swimlog-page-editor')); ?><?php Admin_UI::workspace_tabs( 'events', 'swimlog-locations' ); ?>
 			<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice flag. ?>
 			<?php if ( isset( $_GET['saved'] ) ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Location saved.', 'chriss-swim-training-progress-evaluation' ); ?></p></div><?php endif; ?>
 			<?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice flag. ?>

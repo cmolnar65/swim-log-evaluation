@@ -16,7 +16,7 @@ final class Admin_UI {
 	}
 
     public static function context_pages() {
-        return array( 'swimlog-dashboard', 'swimlog-calendar', 'swimlog-workouts', 'swimlog-manual-workout', 'swimlog-personal-bests', 'swimlog-training-volume', 'swimlog-training-trends', 'swimlog-pool-analytics', 'swimlog-goals' );
+        return array( 'swimlog-dashboard', 'swimlog-calendar', 'swimlog-workouts', 'swimlog-manual-workout', 'swimlog-analytics', 'swimlog-personal-bests', 'swimlog-training-volume', 'swimlog-training-trends', 'swimlog-pool-analytics', 'swimlog-goals' );
     }
 
     public static function context_args( $user_id = null ) {
@@ -39,6 +39,52 @@ final class Admin_UI {
         if ( in_array( $page, self::context_pages(), true ) ) $args = array_merge( $args, self::context_args( $user_id ) );
         return add_query_arg( $args, admin_url( 'admin.php' ) );
     }
+
+	public static function workspace_tabs( $group, $active_page ) {
+		$groups = array(
+			'workouts' => array( 'label' => __( 'Workout navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
+				array( 'page' => 'swimlog-workouts', 'label' => __( 'Workouts', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+				array( 'page' => 'swimlog-upload', 'label' => __( 'Upload', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_upload_workouts' ),
+				array( 'page' => 'swimlog-manual-workout', 'label' => __( 'Manual Entry', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+			) ),
+			'training-plans' => array( 'label' => __( 'Training plan navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
+				array( 'page' => 'swimlog-planned-workouts', 'label' => __( 'Planned Workouts', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+				array( 'page' => 'swimlog-structured-workouts', 'label' => __( 'Structured Workouts', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+			) ),
+			'analytics' => array( 'label' => __( 'Training analytics navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
+				array( 'page' => 'swimlog-analytics', 'label' => __( 'Overview', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_view_own_results' ),
+				array( 'page' => 'swimlog-personal-bests', 'label' => __( 'Personal Bests', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_view_own_results' ),
+				array( 'page' => 'swimlog-training-volume', 'label' => __( 'Training Volume', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+				array( 'page' => 'swimlog-training-trends', 'label' => __( 'Training Trends', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+				array( 'page' => 'swimlog-pool-analytics', 'label' => __( 'Pool Analytics', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+				array( 'page' => 'swimlog-goals', 'label' => __( 'Goals', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_workouts' ),
+			) ),
+			'events' => array( 'label' => __( 'Event navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
+				array( 'page' => 'swimlog-events', 'label' => __( 'Events', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_events' ),
+				array( 'page' => 'swimlog-locations', 'label' => __( 'Locations', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_own_locations' ),
+			) ),
+			'configuration' => array( 'label' => __( 'Configuration navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
+				array( 'page' => 'swimlog-privacy', 'label' => __( 'Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_view_own_results' ),
+				array( 'page' => 'swimlog-settings', 'label' => __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_settings' ),
+				array( 'page' => 'swimlog-shortcodes', 'label' => __( 'Shortcodes', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_settings' ),
+			) ),
+		);
+		if ( ! isset( $groups[ $group ] ) ) return;
+		$visible = array();
+		foreach ( $groups[ $group ]['tabs'] as $tab ) {
+			if ( current_user_can( $tab['capability'] ) ) {
+				$visible[] = $tab;
+			}
+		}
+		if ( count( $visible ) < 2 ) return;
+		?>
+		<nav class="nav-tab-wrapper swimlog-workspace-tabs" aria-label="<?php echo esc_attr( $groups[ $group ]['label'] ); ?>">
+			<?php foreach ( $visible as $tab ) : ?>
+				<a class="nav-tab<?php echo $active_page === $tab['page'] ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( self::url( array( 'page' => $tab['page'] ) ) ); ?>"<?php echo $active_page === $tab['page'] ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $tab['label'] ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+		<?php
+	}
 
 	public static function swimmer_selector( $user_id, $page ) {
 		if ( ! current_user_can( 'swimlog_manage_all_users' ) ) return;
