@@ -2,7 +2,7 @@
 Contributors: cmolnar65
 Tags: swimming, swim log, personal bests, fit, csv
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.4
 License: GPLv2 or later
@@ -16,7 +16,7 @@ Import and review pool and open-water swims from FIT or CSV, record pool workout
 
 Running, walking, cycling, hiking, and indoor rowing logs remain separate from swimming totals. Land activities can be imported from FIT files, synced through Garmin or Health Connect where supported, and added manually. The plugin includes structured swim prescriptions, training-plan review, calendar and analytics views, and selected public swim results.
 
-PHP 7.4 through 8.5 and WordPress 6.2 or later are supported. See the Changelog for release history and supported features.
+PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changelog for release history and supported features.
 
 == Installation ==
 
@@ -38,6 +38,10 @@ PHP 7.4 through 8.5 and WordPress 6.2 or later are supported. See the Changelog 
 
 = 1.5-dev (unreleased) =
 * Group related administration pages under Workouts, Training Plans, Analytics, Events, and Configuration workspaces while retaining existing page URLs and capability checks.
+* Add WordPress 7.2 compatibility after testing with WordPress 7.2 RC4 and extend the PHP compatibility matrix through PHP 8.6.
+* Add weekly activity totals to the plugin calendar while keeping non-swimming activities separate from swim totals.
+* Recognize iHealth's numeric mmHg unit code for private blood-pressure imports and improve safe diagnostics for rejected provider responses.
+* Correct Garmin treadmill-running and indoor-rowing activity recognition and import handling.
 * Highlight the current site date in month and week calendars, including the responsive mobile agenda.
 * Add an owner-only printable health summary with configurable date ranges (last 30 days by default), blood pressure, weight, pulse oximetry, Garmin daily resting heart rate and workout average heart rate, with range maximum, minimum and average resting heart rate.
 * Extend Health Connect workout imports to accept cycling, hiking, and indoor rowing; retain available laps/splits, exercise segments, speed samples, calorie summaries, and route coordinates.

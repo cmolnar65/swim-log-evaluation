@@ -22,9 +22,19 @@ Garmin history availability and subtype coverage vary by account. Physical-devic
 
 ## v1.5 development
 
-The `develop` branch adds a browser-based authorization flow for the Android Health Connect app. The app opens the configured HTTPS WordPress site in the browser; the swimmer signs in there and explicitly consents. WordPress returns a short-lived, single-use authorization code, which the Android app exchanges using PKCE for the existing owner-scoped Health Connect app token. The app never asks for or receives the WordPress password. A successful authorization replaces the account's single active app token; access can still be revoked under Swimmer Configuration.
+The active `develop` branch is v1.5-dev with private database schema 1.9. It is not the public release; the WordPress.org stable tag remains 1.4 until an authorized release.
 
-The authorization code is stored only as a hash in additive schema 1.8, expires after five minutes and is consumed atomically. The consent POST is handled before WordPress renders admin markup; the response attempts the Android callback and provides a visible return link if the browser blocks the custom URI. The app verifies callback state and completes the PKCE exchange over HTTPS. The existing HTTPS-only import receiver and owner-private records are unchanged. Real-device acceptance is still pending. See the [Health Connect API and authorization contract](REST-API.md).
+The plugin has been tested with WordPress 7.2 RC4. The compatibility matrix covers PHP 7.4 through 8.6. The WordPress readme's `Tested up to` value is 7.2.
+
+The v1.5 work adds a browser-based authorization flow for the Android Health Connect app. The app opens the configured HTTPS WordPress site for sign-in and explicit consent, then exchanges a short-lived, single-use PKCE authorization code for the signed-in owner's token. The code is stored only as a hash and consumed atomically; the app never receives WordPress credentials. Real-device acceptance remains pending. See the [Health Connect API and authorization contract](REST-API.md).
+
+Calendar updates highlight the current date in month, week, and mobile agenda views and show weekly activity totals. Related administration pages are grouped into Workouts, Training Plans, Analytics, Events, and Configuration workspaces while existing page URLs and capability checks are retained.
+
+The owner-only printable health summary reports blood pressure, weight, pulse oximetry, Garmin daily resting heart rate, and workout average heart rate for a selected date range (30 days by default). Its Heart Rate column shows maximum, minimum, and average from Garmin's daily resting values only; workout averages remain distinct.
+
+Activity support adds hiking and indoor rowing to FIT, Garmin, Health Connect, and manual workflows where supported, and corrects Garmin treadmill-running and indoor-rowing imports. Available Health Connect laps/splits, exercise segments, speed and calorie summaries, and routes are retained as private workout details. Cycling and other land activities remain separate from swimming totals.
+
+Private Health Connect detail storage uses additive schema 1.9 validation and content hashing. iHealth blood-pressure import now recognizes the provider's numeric mmHg unit code and reports safe diagnostics when a response cannot be imported. iHealth imports remain manually initiated; background sync is not yet implemented.
 
 
 ## v1.2

@@ -8,10 +8,17 @@ Historical data is preserved by default. Deactivation and ordinary updates do
 not delete workout history or original source imports. Derived performances are
 designed to be rebuildable from preserved authoritative workout data.
 
-## v1.5 development: Android Health Connect authorization
+## v1.5 development
 
-The active `develop` branch is v1.5-dev and uses database schema 1.8. The Android app can start authorization in a browser tab on the configured HTTPS WordPress site. The signed-in swimmer reviews the scope and explicitly authorizes the connection. A short-lived, single-use PKCE code is bound to the fixed Android client and callback; the app exchanges it for the existing owner-scoped Health Connect bearer token without collecting the WordPress password. Only the code hash is stored, and redemption is atomic. One token remains active per owner; a successful authorization replaces the previous Health Connect app token. The consent form posts to WordPress's authenticated admin-post action before admin-page output begins. The response attempts the fixed Android callback and displays a visible return link as a fallback if the browser blocks automatic custom-scheme handling. The Android app verifies callback state and performs the PKCE code exchange over HTTPS. Real-device acceptance remains pending. The existing import-batch route and private record behavior are unchanged.
+The active `develop` branch is v1.5-dev and uses private database schema 1.9. It includes the Android Health Connect browser authorization flow with explicit consent, a short-lived single-use PKCE code stored as a hash, and atomic code redemption. Existing Health Connect receiver records remain owner-scoped. Real-device acceptance remains pending.
 
+Calendar updates highlight today's date in month, week, and mobile agenda layouts and add weekly activity totals. Administration pages are grouped into task-oriented Workouts, Training Plans, Analytics, Events, and Configuration workspaces without changing established page URLs or capability checks.
+
+The private printable health summary reports blood pressure, weight, pulse oximetry, Garmin daily resting heart rate, and recorded workout average heart rate. Maximum, minimum, and average heart rate statistics use only Garmin's daily resting values. The report stays owner-only and supports a 30-day default range.
+
+Hiking and indoor rowing are supported in manual entry and applicable FIT, Garmin, and Health Connect workflows. Treadmill-running and indoor-rowing Garmin imports were corrected. Available Health Connect workout details—including laps/splits, exercise segments, speed, calories, and routes—are stored privately and validated under schema 1.9. Activities outside swimming remain excluded from swim totals.
+
+The iHealth manual blood-pressure importer recognizes the numeric mmHg unit code and gives sanitized diagnostics for rejected responses. iHealth imports are still manual; background sync is not implemented yet. The WordPress readme now targets WordPress 7.2 after RC4 testing, and the PHP compatibility matrix covers PHP 7.4–8.6.
 
 
 Version 1.4 release note: schema 1.5 added canonical per-workout visibility, schema 1.6 added private swim goals, and schema 1.7 added Health Connect receiver storage. Running/walking log and calendar details remain owner-scoped with separate totals; swimming analytics remain swim-only. Public workout views and GPS routes require the explicit canonical approvals described above. Cycling remains deferred. Live Garmin subtype-key coverage and physical-device acceptance have not been established.
