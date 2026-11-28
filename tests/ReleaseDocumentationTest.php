@@ -8,6 +8,8 @@ final class ReleaseDocumentationTest extends TestCase {
   $plugin=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');
   $github=file_get_contents(dirname(__DIR__).'/README.md');
   $this->assertStringContainsString('Stable tag: 1.4',$readme);
+  $this->assertStringContainsString('Tested up to: 7.2',$readme);
+  $this->assertStringContainsString('PHP 7.4 through 8.6',$readme);
   $this->assertStringContainsString('= 1.2 =',$readme);
   $this->assertStringContainsString('= 1.4 =',$readme);
   foreach(array('single-workout distance target','Health Connect batch receiver','blood-pressure/pulse imports','canonical read-only public workout visibility')as$feature)$this->assertStringContainsString($feature,$readme);
@@ -20,7 +22,8 @@ final class ReleaseDocumentationTest extends TestCase {
   foreach(array('= 1.5-dev (unreleased) =','short-lived, single-use PKCE authorization code','POST /health-connect/token','schema 1.9')as$feature)$this->assertStringContainsString($feature,$readme);
   $release_workflow=file_get_contents(dirname(__DIR__).'/.github/workflows/release-package.yml');
   $plugin_check_workflow=file_get_contents(dirname(__DIR__).'/.github/workflows/plugin-check.yml');
-  $this->assertStringContainsString('chriss-swim-training-progress-evaluation-1.4.zip',$release_workflow);
+  $this->assertStringContainsString('chriss-swim-training-progress-evaluation-1.5.zip',$release_workflow);
+  $this->assertStringNotContainsString('chriss-swim-training-progress-evaluation-1.4.zip',$release_workflow);
   $this->assertStringNotContainsString('chriss-swim-training-progress-evaluation-1.0.zip',$release_workflow);
   $this->assertStringContainsString('--stage-only',$plugin_check_workflow);
   $this->assertStringNotContainsString('.zip',$plugin_check_workflow);
