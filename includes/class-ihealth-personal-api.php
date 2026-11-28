@@ -52,14 +52,42 @@ final class IHealth_Personal_API {
             'sslverify' => true,
             'headers' => array( 'Accept' => 'application/json' ),
         ) );
-        if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-            return self::error( 'request', __( 'iHealth did not return the requested data. Reauthorize the account if its grant has expired, then try again.', 'chriss-swim-training-progress-evaluation' ), 502 );
+        if ( is_wp_error( $response ) ) {
+            return self::error( 'provider_unavailable', __( 'iHealth could not complete the request. Try again later.', 'chriss-swim-training-progress-evaluation' ), 502 );
+        }
+        $http_status = (int) wp_remote_retrieve_response_code( $response );
+        if ( 200 !== $http_status ) {
+            if ( in_array( $http_status, array( 429, 503 ), true ) ) {
+                return self::error( 'rate_limited', __( 'iHealth is temporarily limiting requests. Wait before retrying.', 'chriss-swim-training-progress-evaluation' ), 503 );
+            }
+            if ( in_array( $http_status, array( 401, 403 ), true ) ) {
+                return self::error( 'authorization', __( 'iHealth rejected this request. Review the blood-pressure authorization and API settings.', 'chriss-swim-training-progress-evaluation' ), 502 );
+            }
+            return self::error( 'provider_unavailable', __( 'iHealth could not complete the request. Try again later.', 'chriss-swim-training-progress-evaluation' ), 502 );
         }
 
         $body = wp_remote_retrieve_body( $response );
         if ( ! is_string( $body ) || strlen( $body ) > self::RESPONSE_LIMIT ) return self::error( 'response_size', __( 'The iHealth response exceeded the allowed size.', 'chriss-swim-training-progress-evaluation' ), 502 );
         $data = json_decode( $body, true );
         if ( JSON_ERROR_NONE !== json_last_error() || ! is_array( $data ) ) return self::error( 'response', __( 'iHealth returned an invalid JSON response.', 'chriss-swim-training-progress-evaluation' ), 502 );
+
+        // iHealth may return API errors in a JSON body with HTTP 200. Map only known,
+        // non-sensitive error categories; never retain or expose the provider's text.
+        $provider_code = is_scalar( $data['ErrorCode'] ?? null ) ? trim( (string) $data['ErrorCode'] ) : '';
+        $provider_error = is_scalar( $data['Error'] ?? null ) ? strtolower( trim( (string) $data['Error'] ) ) : '';
+        $provider_description = is_scalar( $data['ErrorDescription'] ?? null ) ? trim( (string) $data['ErrorDescription'] ) : '';
+        $has_provider_error = ( '' !== $provider_error && '0' !== $provider_error )
+            || ( '' !== $provider_code && ! in_array( $provider_code, array( '0', '200' ), true ) )
+            || '' !== $provider_description;
+        if ( $has_provider_error ) {
+            if ( '503' === $provider_code || 'limits_hour_error' === $provider_error ) {
+                return self::error( 'rate_limited', __( 'iHealth is temporarily limiting requests. Wait before retrying.', 'chriss-swim-training-progress-evaluation' ), 503 );
+            }
+            if ( in_array( $provider_code, array( '401', '403' ), true ) ) {
+                return self::error( 'authorization', __( 'iHealth rejected this request. Review the blood-pressure authorization and API settings.', 'chriss-swim-training-progress-evaluation' ), 502 );
+            }
+            return self::error( 'provider_rejected', __( 'iHealth rejected the blood-pressure request. Review the app authorization and try again.', 'chriss-swim-training-progress-evaluation' ), 502 );
+        }
 
         return $data;
     }

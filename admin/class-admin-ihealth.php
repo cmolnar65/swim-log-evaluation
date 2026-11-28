@@ -37,7 +37,7 @@ final class Admin_IHealth {
      * @return string
      */
     private static function notice_parameter( $key ) {
-        $allowed = array( 'ihealth_status', 'ihealth_added', 'ihealth_updated', 'ihealth_skipped', 'ihealth_duplicates', 'ihealth_possible_duplicates', 'ihealth_conflicts', 'ihealth_invalid', 'ihealth_page', 'ihealth_has_more', 'ihealth_bp_added', 'ihealth_bp_updated', 'ihealth_bp_skipped', 'ihealth_bp_invalid', 'ihealth_bp_page', 'ihealth_bp_has_more' );
+        $allowed = array( 'ihealth_status', 'ihealth_added', 'ihealth_updated', 'ihealth_skipped', 'ihealth_duplicates', 'ihealth_possible_duplicates', 'ihealth_conflicts', 'ihealth_invalid', 'ihealth_page', 'ihealth_has_more', 'ihealth_bp_added', 'ihealth_bp_updated', 'ihealth_bp_skipped', 'ihealth_bp_invalid', 'ihealth_bp_page', 'ihealth_bp_has_more', 'ihealth_bp_problem' );
         if ( ! in_array( $key, $allowed, true ) ) {
             return '';
         }
@@ -98,7 +98,11 @@ final class Admin_IHealth {
         $page = isset( $_POST['page_index'] ) ? absint( wp_unslash( $_POST['page_index'] ) ) : 1;
         $result = IHealth_Blood_Pressure_Import::import_page( (int) get_current_user_id(), $start, $end, $page );
         $args = array( 'page' => self::PAGE, 'ihealth_status' => is_wp_error( $result ) ? 'bp_import_failed' : 'bp_imported' );
-        if ( ! is_wp_error( $result ) ) foreach ( array( 'added', 'updated', 'skipped', 'invalid', 'page', 'has_more' ) as $key ) $args[ 'ihealth_bp_' . $key ] = $result[ $key ];
+        if ( is_wp_error( $result ) ) {
+            $args['ihealth_bp_problem'] = IHealth_Blood_Pressure_Import::failure_reason( $result );
+        } else {
+            foreach ( array( 'added', 'updated', 'skipped', 'invalid', 'page', 'has_more' ) as $key ) $args[ 'ihealth_bp_' . $key ] = $result[ $key ];
+        }
         wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
         exit;
     }
@@ -134,7 +138,25 @@ final class Admin_IHealth {
         <div class="wrap">
             <h1><?php esc_html_e( 'iHealth App Setup', 'chriss-swim-training-progress-evaluation' ); ?></h1>
             <?php if ( isset( $statuses[ $status ] ) ) : ?>
-                <div class="notice <?php echo in_array( $status, array( 'saved', 'verified' ), true ) ? 'notice-success' : 'notice-error'; ?> is-dismissible"><p><?php echo esc_html( $statuses[ $status ] ); ?></p></div>
+                <?php
+                $notice = $statuses[ $status ];
+                if ( 'bp_import_failed' === $status ) {
+                    $bp_messages = array(
+                        'rate_limited' => __( 'iHealth is temporarily limiting requests. Wait and retry later. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'authorization' => __( 'iHealth rejected the request. Confirm Blood Pressure is authorized and the SC and Blood Pressure API SV settings are current, then reauthorize and retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'reauthorize' => __( 'The iHealth access grant needs to be renewed. Reauthorize the account, then retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_unavailable' => __( 'iHealth could not complete the request. Wait and retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_rejected' => __( 'iHealth rejected the request. Confirm the Blood Pressure API settings and authorization, then retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_response' => __( 'iHealth returned a response the importer could not read. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'unsupported_unit' => __( 'iHealth returned blood-pressure readings without a recognized mmHg unit. The values were not imported. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'storage' => __( 'The readings could not be saved to private measurements. Retry the import; duplicate checks protect existing readings. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'invalid_request' => __( 'The selected dates or page number are invalid. Choose valid dates within 90 days and retry.', 'chriss-swim-training-progress-evaluation' ),
+                    );
+                    $problem = sanitize_key( self::notice_parameter( 'ihealth_bp_problem' ) );
+                    $notice = $bp_messages[ $problem ] ?? $notice;
+                }
+                ?>
+                <div class="notice <?php echo in_array( $status, array( 'saved', 'verified' ), true ) ? 'notice-success' : 'notice-error'; ?> is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div>
             <?php endif; ?>
             <?php if ( 'imported' === $status ) : ?>
                 <div class="notice notice-success is-dismissible"><p><?php

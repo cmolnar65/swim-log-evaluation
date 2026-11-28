@@ -22,8 +22,34 @@ final class IHealth_Blood_Pressure_Import {
     }
 
     private static function error( $kind ) {
+        $allowed = array( 'response', 'unit', 'storage' );
         if ( 'request' === $kind ) return new \WP_Error( 'swimlog_ihealth_bp_import', __( 'Choose valid dates within the last 90 days, ending no later than today, and a page from 1 to 20.', 'chriss-swim-training-progress-evaluation' ) );
-        return new \WP_Error( 'swimlog_ihealth_bp_response', __( 'iHealth blood-pressure data could not be imported. Check the connection and try again.', 'chriss-swim-training-progress-evaluation' ) );
+        if ( ! in_array( $kind, $allowed, true ) ) $kind = 'response';
+        return new \WP_Error( 'swimlog_ihealth_bp_' . $kind, __( 'iHealth blood-pressure data could not be imported.', 'chriss-swim-training-progress-evaluation' ) );
+    }
+
+    /** Return only fixed, non-sensitive reasons suitable for an admin notice or redirect. */
+    public static function failure_reason( $error ) {
+        if ( ! is_wp_error( $error ) ) return 'unknown';
+        $code = $error->get_error_code();
+        $reasons = array(
+            'swimlog_ihealth_bp_import' => 'invalid_request',
+            'swimlog_ihealth_bp_response' => 'provider_response',
+            'swimlog_ihealth_bp_unit' => 'unsupported_unit',
+            'swimlog_ihealth_bp_storage' => 'storage',
+            'swimlog_ihealth_api_rate_limited' => 'rate_limited',
+            'swimlog_ihealth_api_authorization' => 'authorization',
+            'swimlog_ihealth_api_provider_unavailable' => 'provider_unavailable',
+            'swimlog_ihealth_api_provider_rejected' => 'provider_rejected',
+            'swimlog_ihealth_api_response' => 'provider_response',
+            'swimlog_ihealth_api_response_size' => 'provider_response',
+            'swimlog_ihealth_api_request' => 'provider_unavailable',
+            'swimlog_ihealth_reauthorize' => 'reauthorize',
+            'swimlog_ihealth_scope' => 'authorization',
+            'swimlog_ihealth_api_codes' => 'authorization',
+            'swimlog_ihealth_forbidden' => 'authorization',
+        );
+        return $reasons[ $code ] ?? 'unknown';
     }
 
     private static function unit( $value ) {
@@ -79,9 +105,13 @@ final class IHealth_Blood_Pressure_Import {
         $params = self::request( $start, $end, $page );
         if ( is_wp_error( $params ) ) return $params;
         $payload = IHealth_Personal_API::get_resource( $owner, 'OpenApiBP', 'bp.json', $params );
-        if ( is_wp_error( $payload ) || ! is_array( $payload['BPDataList'] ?? null ) || count( $payload['BPDataList'] ) > self::MAX_RECORDS ) return self::error( 'response' );
+        if ( is_wp_error( $payload ) ) return $payload;
+        if ( ! is_array( $payload['BPDataList'] ?? null ) || count( $payload['BPDataList'] ) > self::MAX_RECORDS ) return self::error( 'response' );
+        // Empty result pages have no measurement unit to validate. Treat them as an
+        // empty success, while still requiring an explicit mmHg unit for any readings.
         $unit = self::unit( $payload['BPUnit'] ?? null );
-        if ( null === $unit ) return self::error( 'response' );
+        if ( $payload['BPDataList'] && null === $unit ) return self::error( 'unit' );
+        if ( ! $payload['BPDataList'] ) $unit = 'mmHg';
 
         $groups = array();
         $invalid = 0;
@@ -104,7 +134,7 @@ final class IHealth_Blood_Pressure_Import {
                 'summary' => array(),
                 'context' => array( 'normalization_version' => 'ihealth-bp-v1', 'source_format' => 'ihealth-personal-bp' ),
             ), $group['observations'] );
-            if ( is_wp_error( $result ) ) return self::error( 'response' );
+            if ( is_wp_error( $result ) ) return self::error( 'storage' );
             foreach ( array( 'added', 'updated', 'skipped', 'duplicates', 'possible_duplicates', 'conflicts' ) as $counter ) $totals[ $counter ] += (int) $result['counts'][ $counter ];
         }
         return $totals;
