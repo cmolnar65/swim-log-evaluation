@@ -64,9 +64,9 @@ final class GarminMeasurementImportTest extends TestCase {
         $data = array( 'calendarDate' => '2026-10-01', 'restingHeartRate' => 52, 'lastSevenDaysAvgRestingHeartRate' => 55, 'maxHeartRate' => 143, 'minHeartRate' => 42 );
         $result = Importer::normalize( 'heart_rate', '2026-10-01', $data, '2026-10-02T12:00:00Z' );
         $this->assertSame( array(), $result['observations'] );
-        $this->assertSame( '52', $result['report']['summary']['resting']['value'] );
+        $this->assertSame( 52, $result['report']['summary']['resting']['value'] );
         $this->assertSame( 'bpm', $result['report']['summary']['resting']['unit'] );
-        $this->assertSame( '55', $result['report']['summary']['seven_day_average']['value'] );
+        $this->assertSame( 55, $result['report']['summary']['seven_day_average']['value'] );
         $this->assertSame( 2, $result['excluded'] );
         $this->assertFalse( $result['empty'] );
         $this->assertTrue( is_wp_error( Importer::normalize( 'heart_rate', '2026-10-01', array( 'calendarDate' => '2026-10-02', 'restingHeartRate' => 52 ), '2026-10-02T12:00:00Z' ) ) );
