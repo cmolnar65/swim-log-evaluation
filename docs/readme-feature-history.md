@@ -8,6 +8,17 @@ Historical data is preserved by default. Deactivation and ordinary updates do
 not delete workout history or original source imports. Derived performances are
 designed to be rebuildable from preserved authoritative workout data.
 
+## v1.5 release
+
+Version 1.5 uses private database schema 1.9. It includes the Android Health Connect browser authorization flow with explicit consent, a short-lived single-use PKCE code stored as a hash, and atomic code redemption. Existing Health Connect receiver records remain owner-scoped. Real-device acceptance remains pending.
+
+Calendar updates highlight today's date in month, week, and mobile agenda layouts and add weekly activity totals. Administration pages are grouped into task-oriented Workouts, Training Plans, Analytics, Events, and Configuration workspaces without changing established page URLs or capability checks.
+
+The private printable health summary reports blood pressure, weight, pulse oximetry, Garmin daily resting heart rate, and recorded workout average heart rate. Maximum, minimum, and average heart rate statistics use only Garmin's daily resting values. The report stays owner-only and supports a 30-day default range.
+
+Hiking and indoor rowing are supported in manual entry and applicable FIT, Garmin, and Health Connect workflows. Treadmill-running and indoor-rowing Garmin imports were corrected. Available Health Connect workout details—including laps/splits, exercise segments, speed, calories, and routes—are stored privately and validated under schema 1.9. Activities outside swimming remain excluded from swim totals.
+
+The iHealth blood-pressure importer recognizes the numeric mmHg unit code and gives sanitized diagnostics for rejected responses. Optional hourly background sync is disabled by default; an administrator selects authorized weight/body-composition and blood-pressure/pulse categories. The owner-scoped cron worker refreshes expiring OAuth tokens, reuses the existing bounded idempotent importers, retains aggregate status only, and continues other categories after one fails. WordPress Cron is traffic-driven unless the site configures system cron. The WordPress readme targets WordPress 7.2 after testing on WordPress 7.2, and the PHP compatibility matrix covers PHP 7.4–8.6.
 
 
 Version 1.4 release note: schema 1.5 added canonical per-workout visibility, schema 1.6 added private swim goals, and schema 1.7 added Health Connect receiver storage. Running/walking log and calendar details remain owner-scoped with separate totals; swimming analytics remain swim-only. Public workout views and GPS routes require the explicit canonical approvals described above. Cycling remains deferred. Live Garmin subtype-key coverage and physical-device acceptance have not been established.

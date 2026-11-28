@@ -38,6 +38,6 @@ final class AdminEventsLocationsExtractionTest extends TestCase {
 	public function test_menu_registration_still_points_to_existing_admin_methods() {
 		$admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin.php' );
 		$this->assertStringContainsString( "'swimlog-events', 'events'", $admin );
-		$this->assertStringContainsString( "'swimlog-locations', 'locations'", $admin );
+		$this->assertStringContainsString( "'swimlog-locations', array( \$this, 'locations' )", $admin );
 	}
 }

@@ -123,7 +123,7 @@ final class Admin_Structured_Workouts {
         wp_enqueue_script( 'swimlog-structured-editor', SWIMLOG_EVALUATION_URL . 'assets/js/structured-workout-editor.js', array(), SWIMLOG_EVALUATION_VERSION, true );
         ?>
         <div class="wrap swimlog-admin">
-          <?php Admin_UI::page_header(__('Structured Workouts','chriss-swim-training-progress-evaluation'),__('Structured = reusable sets. Planned = when you intend to swim. Recorded = what you did. Your private library does not rewrite recorded history.','chriss-swim-training-progress-evaluation'),__('Create Structured Workout','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-structured-workouts&new=1#swimlog-page-editor')); ?>
+          <?php Admin_UI::page_header(__('Structured Workouts','chriss-swim-training-progress-evaluation'),__('Structured = reusable sets. Planned = when you intend to swim. Recorded = what you did. Your private library does not rewrite recorded history.','chriss-swim-training-progress-evaluation'),__('Create Structured Workout','chriss-swim-training-progress-evaluation'),admin_url('admin.php?page=swimlog-structured-workouts&new=1#swimlog-page-editor')); ?><?php Admin_UI::workspace_tabs( 'training-plans', 'swimlog-structured-workouts' ); ?>
           <?php if ( $error ) : ?><div class="notice notice-error" role="alert" tabindex="-1" data-swimlog-form-error><p><?php echo esc_html( $error ); ?></p></div><?php endif; ?>
           <?php if ( ! $active_task ) self::library($owner); ?>
           <?php Admin_Structured_Transfers::preview_panel(); ?>

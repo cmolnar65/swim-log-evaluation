@@ -11,6 +11,13 @@ $http = static function ( $pre, $args, $url ) use ( &$calls, &$mode ) {
     if ( false === strpos( $url, API::API_BASE ) ) throw new RuntimeException( 'Unexpected synthetic request.' );
     if ( 'replace' === $mode ) { API::save_key( get_current_user_id(), 'synthetic-replacement-during-test' ); $mode = 'ok'; }
     if ( false !== strpos( $url, 'personal-api-key/token' ) ) return array( 'response' => array( 'code' => 'fail' === $mode ? 401 : 200 ), 'headers' => array(), 'body' => 'synthetic.workspace.token' );
+    if ( 'activity_list' === $mode && false !== strpos( $url, 'activitylist-service/activities/search/activities' ) ) {
+        $rows = array(
+            array( 'activityId' => 31001, 'activityType' => array( 'typeKey' => 'treadmill_running' ), 'startTimeLocal' => '2026-11-28 06:00:00' ),
+            array( 'activityId' => 31002, 'activityType' => array( 'typeKey' => 'cycling' ), 'startTimeLocal' => '2026-11-28 07:00:00' ),
+        );
+        return array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => wp_json_encode( $rows ) );
+    }
     return array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => '[]' );
 };
 $render = static function ( $fields = array(), $query = array() ) {
@@ -57,7 +64,11 @@ try {
     $ids = array( 'swimlog-garmin-activities', 'swimlog-garmin-measurements', 'swimlog-garmin-sync', 'swimlog-garmin-history', 'swimlog-garmin-settings' );
     $last = -1; foreach ( $ids as $id ) { $position = strpos( $tested, 'id="' . $id . '"' ); $verify( false !== $position && $position > $last, 'User-requested section order: ' . $id ); $last = $position; }
     $verify( ! preg_match( '/<details[^>]+id="swimlog-garmin-settings"[^>]*\sopen/', $tested ), 'Successful setup collapses connection settings.' );
-    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
+    $mode = 'activity_list';
+    $running = API::recent_activities( $owner, 10, '2026-11-28', '2026-11-28', array( 'running' ) );
+    $verify( 1 === count( $running ) && 31001 === $running[0]['activityId'], 'Selecting Running includes Garmin treadmill_running and excludes unsupported activities.' );
+    $mode = 'ok';
+    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'hiking', 'indoor_rowing' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
     $verify( false !== strpos( $tested, 'Save measurement schedule' ), 'Measurement sync remains a separate control inside Automatic Sync.' );
     $verify( $schedule === wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) ) && array( 'weight' ) === Sync::categories( $owner ), 'Testing preserves existing schedules and selections.' );
     $verify( false === strpos( $tested, 'synthetic-workspace-key' ) && false === strpos( $tested, 'synthetic.workspace.token' ), 'Workspace exposes no secret or token.' );

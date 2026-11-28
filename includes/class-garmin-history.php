@@ -38,7 +38,7 @@ final class Garmin_History {
     public static function activity_step( $owner, $cursor, $types ) {
         if ( ! self::authorized( $owner ) ) return self::error( 'forbidden' );
         if ( ! self::valid( $cursor ) || ! is_array( $types ) || ! $types || count( $types ) > 4 ) return self::error();
-        foreach ( $types as $type ) if ( ! is_string( $type ) || ! in_array( $type, Land_Activity::garmin_types(), true ) ) return self::error();
+        foreach ( $types as $type ) if ( ! is_string( $type ) || '' === Land_Activity::normalize_garmin_type( $type ) ) return self::error();
         if ( $cursor['done'] ) return array( 'cursor' => $cursor, 'activities' => array(), 'raw_count' => 0 );
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-garmin-personal-api.php';
         $rows = Garmin_Personal_API::historical_activity_page( $owner, $cursor['day'], $cursor['offset'] );
@@ -60,7 +60,8 @@ final class Garmin_History {
             $key = 'id_' . $id;
             if ( isset( $cursor['seen'][$key] ) ) continue;
             $cursor['seen'][$key] = true; ++$new;
-            if ( in_array( $type, $types, true ) ) $items[] = array( 'activity_id' => (int) $id, 'type' => $type, 'date' => $date );
+            $normalized_type = Land_Activity::normalize_garmin_type( $type );
+            if ( in_array( $normalized_type, $types, true ) ) $items[] = array( 'activity_id' => (int) $id, 'type' => $normalized_type, 'date' => $date );
         }
         if ( ! $new || $cursor['offset'] + count( $rows ) > 100000 ) return self::error( 'stalled' );
         $cursor['offset'] += count( $rows ); // Raw count, including non-swims, never filtered count.

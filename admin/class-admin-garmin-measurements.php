@@ -30,7 +30,7 @@ final class Admin_Garmin_Measurements {
                 <?php wp_nonce_field( 'swimlog_measurement_schedule' ); ?>
                 <input type="hidden" name="swimlog_measurement_schedule" value="1">
                 <fieldset><legend><?php esc_html_e( 'Automatically import', 'chriss-swim-training-progress-evaluation' ); ?></legend>
-                <?php foreach ( array( 'weight' => __( 'Weight', 'chriss-swim-training-progress-evaluation' ), 'body_composition' => __( 'Body composition (BMI only)', 'chriss-swim-training-progress-evaluation' ), 'spo2' => __( 'SpO2 provider summaries', 'chriss-swim-training-progress-evaluation' ) ) as $key => $label ) : ?>
+                <?php foreach ( array( 'weight' => __( 'Weight', 'chriss-swim-training-progress-evaluation' ), 'body_composition' => __( 'Body composition (BMI only)', 'chriss-swim-training-progress-evaluation' ), 'spo2' => __( 'SpO2 provider summaries', 'chriss-swim-training-progress-evaluation' ), 'heart_rate' => __( 'Resting heart rate', 'chriss-swim-training-progress-evaluation' ) ) as $key => $label ) : ?>
                     <p><label><input type="checkbox" name="scheduled_categories[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $categories, true ) ); ?>> <?php echo esc_html( $label ); ?></label></p>
                 <?php endforeach; ?>
                 </fieldset>
@@ -79,14 +79,14 @@ final class Admin_Garmin_Measurements {
         ?>
         <section id="swimlog-garmin-measurements" class="swimlog-garmin-section" aria-labelledby="swimlog-measurement-title">
             <h2 id="swimlog-measurement-title"><?php esc_html_e( 'Import Measurements', 'chriss-swim-training-progress-evaluation' ); ?></h2>
-            <p><?php esc_html_e( 'Import measurements into your private records. Weight, BMI and Garmin-reported SpO2 summaries are currently supported. Body-fat, body-water and mass fields, blood pressure and individual/hourly SpO2 readings await format verification and are not imported. Imported measurements appear on your private calendar.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+            <p><?php esc_html_e( 'Import measurements into your private records. Weight, BMI, Garmin-reported SpO2 summaries and daily resting heart rate are currently supported. Body-fat, body-water and mass fields, blood pressure and individual/hourly SpO2 readings await format verification and are not imported. Imported measurements appear on your private calendar.', 'chriss-swim-training-progress-evaluation' ); ?></p>
             <form method="post">
                 <?php wp_nonce_field( 'swimlog_garmin_measurements' ); ?>
                 <input type="hidden" name="swimlog_measurement_import" value="1">
                 <p><label for="swimlog-measurement-start"><?php esc_html_e( 'Start date', 'chriss-swim-training-progress-evaluation' ); ?></label> <input id="swimlog-measurement-start" type="date" name="measurement_start" value="<?php echo esc_attr( $start ); ?>" max="<?php echo esc_attr( $today ); ?>" required></p>
                 <p><label for="swimlog-measurement-end"><?php esc_html_e( 'End date', 'chriss-swim-training-progress-evaluation' ); ?></label> <input id="swimlog-measurement-end" type="date" name="measurement_end" value="<?php echo esc_attr( $end ); ?>" max="<?php echo esc_attr( $today ); ?>" required></p>
                 <fieldset><legend><?php esc_html_e( 'Measurements to import', 'chriss-swim-training-progress-evaluation' ); ?></legend>
-                    <?php foreach ( array( 'weight' => __( 'Weight', 'chriss-swim-training-progress-evaluation' ), 'body_composition' => __( 'Body composition (BMI only)', 'chriss-swim-training-progress-evaluation' ), 'spo2' => __( 'SpO2 provider summaries', 'chriss-swim-training-progress-evaluation' ) ) as $key => $label ) : ?>
+                    <?php foreach ( array( 'weight' => __( 'Weight', 'chriss-swim-training-progress-evaluation' ), 'body_composition' => __( 'Body composition (BMI only)', 'chriss-swim-training-progress-evaluation' ), 'spo2' => __( 'SpO2 provider summaries', 'chriss-swim-training-progress-evaluation' ), 'heart_rate' => __( 'Resting heart rate', 'chriss-swim-training-progress-evaluation' ) ) as $key => $label ) : ?>
                     <p><label><input type="checkbox" name="measurement_categories[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $selected, true ) ); ?>> <?php echo esc_html( $label ); ?></label></p>
                     <?php endforeach; ?>
                 </fieldset>
@@ -126,6 +126,7 @@ final class Admin_Garmin_Measurements {
             'weight'=>__('Weight','chriss-swim-training-progress-evaluation'),
             'body_composition'=>__('BMI','chriss-swim-training-progress-evaluation'),
             'spo2'=>__('SpO2 provider summaries','chriss-swim-training-progress-evaluation'),
+            'heart_rate'=>__('Resting heart rate','chriss-swim-training-progress-evaluation'),
             'complete'=>__('Complete','chriss-swim-training-progress-evaluation'),
             'complete_with_errors'=>__('Complete with errors','chriss-swim-training-progress-evaluation'),
             'no_data'=>__('No data returned','chriss-swim-training-progress-evaluation'),

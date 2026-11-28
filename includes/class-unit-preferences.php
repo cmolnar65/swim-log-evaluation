@@ -15,6 +15,8 @@ final class Unit_Preferences {
 			'running' => 'km',
 			'walking' => 'km',
 			'cycling' => 'km',
+            'hiking' => 'km',
+            'indoor_rowing' => 'm',
 			'weight' => 'kg',
 			'show_secondary' => false,
 		);
@@ -25,8 +27,8 @@ final class Unit_Preferences {
 		$defaults = self::defaults();
 		$clean = array();
 		$clean['swim_course'] = isset( $input['swim_course'] ) && in_array( $input['swim_course'], array( 'm', 'yd' ), true ) ? $input['swim_course'] : null;
-		foreach ( array( 'running', 'walking', 'cycling' ) as $type ) {
-			$clean[ $type ] = isset( $input[ $type ] ) && in_array( $input[ $type ], array( 'km', 'mi' ), true ) ? $input[ $type ] : null;
+		foreach ( array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ) as $type ) {
+			$clean[ $type ] = isset( $input[ $type ] ) && in_array( $input[ $type ], ( 'indoor_rowing' === $type ? array( 'm', 'km', 'mi' ) : array( 'km', 'mi' ) ), true ) ? $input[ $type ] : null;
 		}
 		$clean['weight'] = isset( $input['weight'] ) && in_array( $input['weight'], array( 'kg', 'lb' ), true ) ? $input['weight'] : null;
 		foreach ( $clean as $key => $value ) {
@@ -63,14 +65,14 @@ final class Unit_Preferences {
 	/** Format canonical meters for land activities; swim course values are never converted here. */
 	public static function distance( $meters, $activity, $owner, $decimals = 2 ) {
 		if ( null === $meters || '' === $meters || ! is_numeric( $meters ) ) return '—';
-		$activity = in_array( $activity, array( 'running', 'walking', 'cycling' ), true ) ? $activity : '';
+		$activity = in_array( $activity, array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ), true ) ? $activity : '';
 		if ( '' === $activity ) return self::number( $meters, 0 ) . ' m';
 		$prefs = self::get( $owner );
 		$primary = $prefs[ $activity ];
-		$meters_per_unit = 'mi' === $primary ? 1609.344 : 1000;
-		$display = self::number( (float) $meters / $meters_per_unit, $decimals ) . ' ' . $primary;
+		$meters_per_unit = 'mi' === $primary ? 1609.344 : ( 'm' === $primary ? 1 : 1000 );
+		$display = self::number( (float) $meters / $meters_per_unit, 'm' === $primary ? 0 : $decimals ) . ' ' . $primary;
 		if ( $prefs['show_secondary'] ) {
-			$secondary = 'mi' === $primary ? 'km' : 'mi';
+			$secondary = 'mi' === $primary ? 'km' : ( 'm' === $primary ? 'km' : 'mi' );
 			$secondary_per_unit = 'mi' === $secondary ? 1609.344 : 1000;
 			$display .= ' (' . self::number( (float) $meters / $secondary_per_unit, $decimals ) . ' ' . $secondary . ')';
 		}

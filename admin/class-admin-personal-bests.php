@@ -88,7 +88,7 @@ final class Admin_Personal_Bests {
 		$lifetime_args = array_merge( $base_args, array( 'period' => 'lifetime' ) );
 		?>
 		<div class="wrap swimlog-admin">
-			<h1><?php esc_html_e( 'Personal Bests', 'chriss-swim-training-progress-evaluation' ); ?></h1>
+			<h1><?php esc_html_e( 'Personal Bests', 'chriss-swim-training-progress-evaluation' ); ?></h1><?php Admin_UI::workspace_tabs( 'analytics', 'swimlog-personal-bests' ); ?>
 
 			<h2><?php esc_html_e( 'Record Period', 'chriss-swim-training-progress-evaluation' ); ?></h2>
 			<p>

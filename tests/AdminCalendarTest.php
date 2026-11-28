@@ -27,8 +27,8 @@ final class AdminCalendarTest extends TestCase {
  }
  public function test_goals_page_is_registered_and_uses_the_current_schema(){
   $admin=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');$goal=file_get_contents(dirname(__DIR__).'/admin/class-admin-goals.php');
-  $this->assertStringContainsString("'Goals'",$admin);$this->assertStringContainsString("'swimlog-goals', 'goals'",$admin);
+  $this->assertStringContainsString("'Goals'",$admin);$this->assertStringContainsString("'swimlog-goals', array( \$this, 'goals' )",$admin);
   $this->assertStringContainsString('function page()',$goal);$this->assertStringContainsString('List Goals',$goal);$this->assertStringContainsString('Set Goal',$goal);
-  $main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');$this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '1.7'",$main);
+  $main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');$this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '1.9'",$main);
  }
 }

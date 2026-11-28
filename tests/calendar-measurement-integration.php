@@ -43,6 +43,8 @@ try {
     $hourly = $sample; $hourly['role'] = 'hourly_average'; $hourly['observed_at_utc'] = '2026-11-01T02:00:00Z';
     $unknown = $sample; $unknown['external_id'] = 'private-source-id'; $unknown['observed_at_utc'] = null; $unknown['calendar_date'] = null; $unknown['date_basis'] = 'unresolved';
     $verify( ! is_wp_error( Store::save_report( $owner, $report, array( $sample, $second, $conflict, $hourly, $unknown ) ) ), 'Seed private report and sample roles.' );
+    $resting = $report; $resting['category'] = 'heart_rate'; $resting['summary'] = array( 'resting' => array( 'value' => 52, 'unit' => 'bpm' ), 'seven_day_average' => array( 'value' => 55, 'unit' => 'bpm' ) ); $resting['context'] = array();
+    $verify( ! is_wp_error( Store::save_report( $owner, $resting, array() ) ), 'Store Garmin daily resting heart-rate summary.' );
     $adjacent = $report; $adjacent['calendar_date'] = '2026-11-02'; $adjacent['summary'] = array();
     $verify( ! is_wp_error( Store::save_report( $owner, $adjacent, array( $sample ) ) ), 'Overlap membership does not duplicate source sample.' );
     $previous = $report; $previous['calendar_date'] = '2026-10-31'; $previous['summary'] = array(); $previous['context'] = array();
@@ -60,8 +62,10 @@ try {
     $day = $data['days'][0];
     $verify( 1 === count( $day['sleep_periods'] ) && 36000 === $day['sleep_periods'][0]['duration_seconds'], 'Deduplicate adjacent sleep/next-sleep contexts and use UTC across DST.' );
     $verify( '2026-11-01' === $day['sleep_periods'][0]['date'] && '2026-11-01T07:00:00' === $day['sleep_periods'][0]['end_local'], 'Place sleep on local wake day even for a single-day query.' );
-    $verify( 5 === count( $day['readings'] ) && 1 === count( $day['reports'] ) && 1 === count( $day['aggregates'] ), 'Samples, provider summaries and aggregates separate; unknown day excluded.' );
-    $verify( '96.4' === $day['reports'][0]['values']['average']['value'] && '96.8' === $day['reports'][0]['values']['seven_day_average']['value'], 'Provider and baseline values remain distinct, no recomputed mean.' );
+    $reports = array_column( $day['reports'], null, 'category' );
+    $verify( 5 === count( $day['readings'] ) && 2 === count( $reports ) && 1 === count( $day['aggregates'] ), 'Samples, SpO2/RHR provider summaries and aggregates separate; unknown day excluded.' );
+    $verify( '96.4' === $reports['spo2']['values']['average']['value'] && '96.8' === $reports['spo2']['values']['seven_day_average']['value'], 'SpO2 provider and baseline values remain distinct, no recomputed mean.' );
+    $verify( '52' === $reports['heart_rate']['values']['resting']['value'] && '55' === $reports['heart_rate']['values']['seven_day_average']['value'], 'Garmin resting values remain available through the private calendar data source.' );
     $conflicts = array_filter( $day['readings'], static function ( $row ) { return $row['has_conflict']; } );
     $verify( 2 === count( $conflicts ), 'Both conflicting same-time observations marked.' );
     $bp_rows = array_values( array_filter( $day['readings'], static function ( $row ) { return 'blood_pressure' === $row['category']; } ) );

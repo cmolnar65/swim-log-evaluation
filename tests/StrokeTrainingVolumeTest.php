@@ -30,7 +30,7 @@ final class StrokeTrainingVolumeTest extends TestCase {
  public function test_training_volume_has_dedicated_admin_page(){
   $code=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');
   $analytics=file_get_contents(dirname(__DIR__).'/admin/class-admin-analytics.php');
-  $this->assertStringContainsString("'swimlog-training-volume', 'training_volume'",$code);
+  $this->assertStringContainsString("'swimlog-training-volume', array( \$this, 'training_volume' )",$code);
   $this->assertStringContainsString('public function training_volume()',$code);
   $this->assertStringContainsString("Admin_UI::swimmer_selector(\$user_id,'swimlog-training-volume')",$analytics);
   $this->assertStringContainsString("Workout::stroke_volume_for_user(\$user_id,\$training_volume_months)",$analytics);

@@ -31,8 +31,8 @@ async function scenario(engine, name, options) {
   const ids=await page.locator('.swimlog-garmin > .swimlog-garmin-section').evaluateAll(nodes=>nodes.map(n=>n.id));
   assert.deepEqual(ids,['swimlog-garmin-activities','swimlog-garmin-measurements','swimlog-garmin-sync','swimlog-garmin-history','swimlog-garmin-settings']);
   assert.equal(await page.locator('#swimlog-garmin-settings').getAttribute('open'),null);
-  assert.equal(await page.locator('#swimlog-garmin-sync input[name="garmin_sync_types[]"]').count(),4);
-  assert.equal(await page.locator('#swimlog-garmin-sync input[name="scheduled_categories[]"]').count(),3);
+  assert.equal(await page.locator('#swimlog-garmin-sync input[name="garmin_sync_types[]"]').count(),6);
+  assert.equal(await page.locator('#swimlog-garmin-sync input[name="scheduled_categories[]"]').count(),4);
   await page.locator('.swimlog-garmin-nav a[href="#swimlog-garmin-settings"]').click();
   assert.equal(await page.locator('#swimlog-garmin-settings').getAttribute('open'),'');
   assert.equal(await page.locator('#swimlog-garmin-api-key').inputValue(),'');

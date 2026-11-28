@@ -46,7 +46,7 @@ final class Admin_Goals {
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-goals' );
 		?>
 		<div class="wrap swimlog-admin swimlog-goals">
-			<h1><?php esc_html_e( 'Goals', 'chriss-swim-training-progress-evaluation' ); ?></h1>
+			<h1><?php esc_html_e( 'Goals', 'chriss-swim-training-progress-evaluation' ); ?></h1><?php Admin_UI::workspace_tabs( 'analytics', 'swimlog-goals' ); ?>
 			<?php self::notices(); ?>
 			<p><?php esc_html_e( 'Set private swimming goals and track progress from recorded workouts. Pace goals use evaluated performances for the exact distance and course. Distance goals total recorded pool and open-water swimming within the inclusive dates.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<nav class="swimlog-goal-nav" aria-label="<?php esc_attr_e( 'Goals navigation', 'chriss-swim-training-progress-evaluation' ); ?>"><a class="button" href="#swimlog-set-goal"><?php esc_html_e( 'Set Goal', 'chriss-swim-training-progress-evaluation' ); ?></a> <a class="button" href="#swimlog-list-goals"><?php esc_html_e( 'List Goals', 'chriss-swim-training-progress-evaluation' ); ?></a></nav>

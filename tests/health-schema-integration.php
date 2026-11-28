@@ -13,12 +13,14 @@ $original_user = get_current_user_id();
 $prefix = $original_prefix . 'healthtest_' . strtolower( wp_generate_password( 8, false ) ) . '_';
 $admin = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 $verify( ! empty( $admin ), 'No disposable administrator.' );
-$health = array( 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_activities', 'health_connect_heart_rate_samples' );
+$health = array( 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_auth_codes', 'health_connect_activities', 'health_connect_heart_rate_samples' );
 $failure_filter = null;
 try {
     // Only plugin table resolution changes; WordPress core users/options stay on the original tables.
     $wpdb->prefix = $prefix;
     $verify( Database::install_schema(), 'Fresh health schema failed.' );
+    $activity_columns = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', Database::table( 'health_connect_activities' ) ) );
+    $verify( in_array( 'details_json', (array) $activity_columns, true ), 'Health Connect private workout detail column is missing.' );
     $legacy = array_diff( Database::required_tables(), $health );
     $legacy_schema = array();
     foreach ( $legacy as $name ) {

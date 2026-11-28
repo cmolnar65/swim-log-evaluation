@@ -48,7 +48,7 @@ try{
  $verify(3===(int)get_user_meta($owner,'swimlog_training_volume_months',true),'Report period does not change saved preferences');
  $set('swimlog-training-volume',array('months'=>100));$bounded=$render(array(Analytics_UI::class,'training_volume'));$verify(false!==strpos($bounded,'value="24"'),'Volume period is bounded');
  $set('swimlog-training-trends',array('months'=>2));$fixtures['TRENDS']=$render(array(Analytics_UI::class,'training_trends'));$verify(false!==strpos($fixtures['TRENDS'],'Swimming Volume Trends')&&false===strpos($fixtures['TRENDS'],'Training Load'),'Trends accurately describe swimming volume');
- $set('swimlog-upload');$fixtures['UPLOAD']=$render(array(Workouts_UI::class,'upload'));$verify(false!==strpos($fixtures['UPLOAD'],'Running and walking require FIT')&&false!==strpos($fixtures['UPLOAD'],'GPX/TCX open-water swimming tracks'),'Upload help distinguishes sport/format support');
+ $set('swimlog-upload');$fixtures['UPLOAD']=$render(array(Workouts_UI::class,'upload'));$verify(false!==strpos($fixtures['UPLOAD'],'Running, walking, hiking and indoor rowing require FIT')&&false!==strpos($fixtures['UPLOAD'],'GPX/TCX open-water swimming tracks'),'Upload help distinguishes sport/format support');
  wp_set_current_user($users['other']);$set('swimlog-training-volume');$other=$render(array(Analytics_UI::class,'training_volume'));$verify(false!==strpos($other,'No active pool lengths match these filters.'),'Other owner does not see fixture pool volume');
  foreach($fixtures as$name=>$html)echo 'SWIMLOG_SIMPLE_'.$name.'_HTML_BASE64='.base64_encode($html)."\n";
  WP_CLI::success('Manual entry and analytics usability passed '.$checks.' assertions.');

@@ -2,18 +2,18 @@
 	'use strict';
 
 
-	function isLand(type){return type==='running'||type==='walking'||type==='cycling';}
-	    function workoutLabel(type){return {pool:'Pool Swim',open_water:'Open Water',running:'🏃 Running',walking:'🚶 Walking',cycling:'🚴 Cycling'}[type]||'Recorded activity';}
+	function isLand(type){return ['running','walking','cycling','hiking','indoor_rowing'].indexOf(type)!==-1;}
+	    function workoutLabel(type){return {pool:'Pool Swim',open_water:'Open Water',running:'🏃 Running',walking:'🚶 Walking',cycling:'🚴 Cycling',hiking:'🥾 Hiking',indoor_rowing:'🚣 Indoor Rowing'}[type]||'Recorded activity';}
 	function unitPreferences(root){try{return JSON.parse(root.dataset.unitPreferences||'{}');}catch(error){return{};}}
 	function numberText(value,decimals){return Number(value).toLocaleString(undefined,{maximumFractionDigits:decimals});}
 	function distanceText(meters,type,root,course){
 		if(meters===null||meters===undefined||!Number.isFinite(Number(meters)))return'';
 		var value=Number(meters),prefs=unitPreferences(root),primary,secondary;
-		if(isLand(type)){primary=prefs[type]==='mi'?'mi':'km';var factor=primary==='mi'?1609.344:1000,text=numberText(value/factor,2)+' '+primary;if(prefs.show_secondary){secondary=primary==='mi'?'km':'mi';text+=' ('+numberText(value/(secondary==='mi'?1609.344:1000),2)+' '+secondary+')';}return text;}
+		if(isLand(type)){primary=prefs[type]==='mi'?'mi':(prefs[type]==='m'?'m':'km');var factor=primary==='mi'?1609.344:(primary==='m'?1:1000),text=numberText(value/factor,primary==='m'?0:2)+' '+primary;if(prefs.show_secondary){secondary=primary==='mi'?'km':(primary==='m'?'km':'mi');text+=' ('+numberText(value/(secondary==='mi'?1609.344:1000),2)+' '+secondary+')';}return text;}
 		primary=type==='pool'&&course==='yd'?'yd':'m';if(primary==='yd')value/=0.9144;return numberText(value,0)+' '+primary;
 	}
 	function landDistanceText(workouts,root){
-		return ['running','walking','cycling'].map(function(type){var rows=workouts.filter(function(row){return row.workout_type===type;});if(!rows.length)return '';var known=rows.filter(function(row){return row.total_distance_m!==null&&row.total_distance_m!==undefined;});return ' · '+(type==='running'?'Running: ':type==='walking'?'Walking: ':'Cycling: ')+(known.length?distanceText(known.reduce(function(total,row){return total+Number(row.total_distance_m);},0),type,root):'distance unavailable');}).join('');
+		return ['running','walking','cycling','hiking','indoor_rowing'].map(function(type){var rows=workouts.filter(function(row){return row.workout_type===type;});if(!rows.length)return '';var known=rows.filter(function(row){return row.total_distance_m!==null&&row.total_distance_m!==undefined;});return ' · '+(type==='running'?'Running: ':type==='walking'?'Walking: ':type==='cycling'?'Cycling: ':type==='hiking'?'Hiking: ':'Indoor Rowing: ')+(known.length?distanceText(known.reduce(function(total,row){return total+Number(row.total_distance_m);},0),type,root):'distance unavailable');}).join('');
     }
     var healthCategories = { weight: ['⚖', 'Weight'], body_composition: ['◈', 'Body composition'], blood_pressure: ['♥', 'Blood pressure'], spo2: ['O₂', 'SpO₂'] };
     var healthLabels = { weight: 'Weight', bmi: 'BMI', body_fat: 'Body fat', body_water: 'Body water', bone_mass: 'Bone mass', muscle_mass: 'Muscle mass', systolic: 'Systolic', diastolic: 'Diastolic', pulse: 'Pulse', spo2: 'SpO₂', average: 'Garmin average SpO₂', lowest: 'Garmin minimum SpO₂', latest: 'Latest SpO₂', sleep_average: 'Garmin sleep average SpO₂', next_sleep_average: 'Garmin next-sleep average SpO₂', seven_day_average: 'Garmin seven-day baseline SpO₂' };
@@ -316,21 +316,25 @@
 		dialog.showModal(); openDayDialogs++; document.body.classList.add( 'swimlog-calendar-modal-open' );
 		loadDayContents( root, state ); close.focus( { preventScroll: true } );
 	}
+	function markToday( root, cell, date ) { if ( root.dataset.siteToday === date ) cell.classList.add( 'is-today' ); }
 	function renderAgenda( root, data, start, end ) {
 		var agenda = root.querySelector( '[data-calendar-agenda]' ); if ( ! agenda ) return;
 		agenda.textContent = ''; var byDate = agendaItemsByDate( data, root ), cursor = new Date( start.getFullYear(), start.getMonth(), start.getDate() ), itemCount = 0;
+		var weekIndex = 0, daysInWeek = 0;
 		while ( cursor <= end ) {
 			var key = dateKey( cursor ), items = byDate[ key ] || [];
-			var group = document.createElement( 'section' ); group.className = 'swimlog-calendar-agenda-day'; group.dataset.date = key;
+			var group = document.createElement( 'section' ); group.className = 'swimlog-calendar-agenda-day'; group.dataset.date = key; markToday( root, group, key );
 			var heading = document.createElement( 'h3' ); heading.className = 'swimlog-calendar-agenda-date'; heading.appendChild( dayButton( key, cursor.toLocaleDateString( undefined, { weekday: 'long', month: 'long', day: 'numeric' } ) ) ); group.appendChild( heading ); var planButton = planDateButton( key, root ); if ( planButton ) group.appendChild( planButton );
 			if ( ! items.length ) { var none = document.createElement( 'p' ); none.className = 'swimlog-calendar-agenda-day-empty'; none.textContent = 'No workouts or events.'; group.appendChild( none ); }
 			items.forEach( function ( child ) { group.appendChild( child ); itemCount++; } ); agenda.appendChild( group );
+			daysInWeek++;
+			if ( 7 === daysInWeek ) { appendWeekSummary( agenda, ( data.weeks || [] )[ weekIndex ] ); weekIndex++; daysInWeek = 0; }
 			cursor.setDate( cursor.getDate() + 1 );
 		}
 		if ( ! itemCount ) { var empty = document.createElement( 'p' ); empty.className = 'swimlog-calendar-agenda-empty'; empty.textContent = 'No workouts or events in this period. You can still plan a workout on any date above.'; agenda.appendChild( empty ); }
 	}
 	function renderMonth( root, data, focus ) {
-		closeDayView( root, false ); root._calendarData = data;
+		closeDayView( root, false );
 		var firstDay = data.range.first_day || root.dataset.firstDay || 'sunday';
 		root.dataset.firstDay = firstDay; root.dataset.year = focus.getFullYear(); root.dataset.month = focus.getMonth() + 1; root.dataset.focusDate = dateKey( focus );
 		root.querySelector( '.swimlog-calendar-title' ).textContent = monthName( focus );
@@ -354,17 +358,41 @@
 		} );
 		( data.goals || [] ).forEach( function ( goal ) { ( byDate[ goal.date ] = byDate[ goal.date ] || [] ).push( goalItem( goal ) ); } );
 		var first = new Date( focus.getFullYear(), focus.getMonth(), 1 ), last = new Date( focus.getFullYear(), focus.getMonth() + 1, 0 );
+		// Keep full grid data for display and totals, but only use it as a day-detail cache for the month itself.
+		root._calendarData = Object.assign( {}, data, { range: Object.assign( {}, data.range, { start: dateKey( first ), end: dateKey( last ) } ) } );
 		var back = ( first.getDay() - firstDayNumber( firstDay ) + 7 ) % 7, forward = ( firstDayNumber( firstDay ) + 6 - last.getDay() + 7 ) % 7;
-		var cursor = new Date( first.getFullYear(), first.getMonth(), 1 - back ), end = new Date( last.getFullYear(), last.getMonth(), last.getDate() + forward );
+		var gridStart = new Date( first.getFullYear(), first.getMonth(), 1 - back ), end = new Date( last.getFullYear(), last.getMonth(), last.getDate() + forward );
+		var cursor = new Date( gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() ), weekIndex = 0, daysInWeek = 0;
 		while ( cursor <= end ) {
-			var key = dateKey( cursor ), cell = document.createElement( 'div' ); cell.className = 'swimlog-calendar-day'; cell.setAttribute( 'role', 'gridcell' ); cell.dataset.date = key;
+			var key = dateKey( cursor ), cell = document.createElement( 'div' ); cell.className = 'swimlog-calendar-day'; cell.setAttribute( 'role', 'gridcell' ); cell.dataset.date = key; markToday( root, cell, key );
 			if ( cursor.getMonth() !== focus.getMonth() ) cell.classList.add( 'is-outside-month' );
 			var n = dayButton( key, cursor.getDate() ); cell.appendChild( n ); var planButton = planDateButton( key, root ); if ( planButton ) cell.appendChild( planButton );
 			( byDate[ key ] || [] ).forEach( function ( child ) { cell.appendChild( child ); } ); grid.appendChild( cell );
+			daysInWeek++;
+			if ( 7 === daysInWeek ) { appendWeekSummary( grid, ( data.weeks || [] )[ weekIndex ] ); weekIndex++; daysInWeek = 0; }
 			cursor.setDate( cursor.getDate() + 1 );
 		}
-		renderAgenda( root, data, first, last );
+		renderAgenda( root, data, gridStart, end );
         loadHealthRange(root);
+	}
+	function appendWeekSummary( container, summary ) {
+		if ( ! summary ) return;
+		var totals = document.createElement( 'div' ); totals.className = 'swimlog-calendar-week-summary';
+		var start = new Date( String( summary.start || '' ) + 'T12:00:00' );
+		var heading = document.createElement( 'strong' ); heading.textContent = 'Week of ' + ( isNaN( start.getTime() ) ? String( summary.start || '' ) : start.toLocaleDateString( undefined, { month: 'short', day: 'numeric' } ) ); totals.appendChild( heading );
+		var swimming = Number( summary.distance_m || 0 );
+		var swim = document.createElement( 'span' ); swim.textContent = 'Swimming: ' + weeklyDistance( swimming ) + ' · ' + Number( summary.workout_count || 0 ).toLocaleString() + ' sessions'; totals.appendChild( swim );
+		[ [ 'running', 'Running' ], [ 'walking', 'Walking' ], [ 'cycling', 'Cycling' ], [ 'hiking', 'Hiking' ], [ 'indoor_rowing', 'Indoor Rowing' ] ].forEach( function ( pair ) {
+			if ( ! Number( summary[ pair[0] + '_count' ] || 0 ) ) return;
+			var samples = Number( summary[ pair[0] + '_distance_samples' ] || 0 ), value = document.createElement( 'span' );
+			value.textContent = pair[1] + ': ' + ( samples ? weeklyDistance( summary[ pair[0] + '_distance_m' ] ) : 'Distance unavailable' );
+			totals.appendChild( value );
+		} );
+		container.appendChild( totals );
+	}
+	function weeklyDistance( meters ) {
+		var value = Number( meters || 0 );
+		return numberText( value, Number.isInteger( value ) ? 0 : 1 ) + ' m';
 	}
 	function detailRow( list, label, value ) {
 		if ( value === null || value === undefined || value === '' ) return;
@@ -636,7 +664,7 @@
 		( data.goals || [] ).forEach( function ( goal ) { ( byDate[ goal.date ] = byDate[ goal.date ] || [] ).push( goalItem( goal ) ); } );
 		for ( var i = 0; i < 7; i++ ) {
 			var date = new Date( start.getFullYear(), start.getMonth(), start.getDate() + i ), key = dateKey( date ), cell = document.createElement( 'div' );
-			cell.className = 'swimlog-calendar-day swimlog-calendar-week-day'; cell.setAttribute( 'role', 'gridcell' ); cell.dataset.date = key;
+			cell.className = 'swimlog-calendar-day swimlog-calendar-week-day'; cell.setAttribute( 'role', 'gridcell' ); cell.dataset.date = key; markToday( root, cell, key );
 			var heading = dayButton( key, date.toLocaleDateString( undefined, { weekday: 'short', month: 'short', day: 'numeric' } ) ); cell.appendChild( heading ); var planButton = planDateButton( key, root ); if ( planButton ) cell.appendChild( planButton );
 			( byDate[ key ] || [] ).forEach( function ( child ) { cell.appendChild( child ); } ); grid.appendChild( cell );
 		}
@@ -644,7 +672,7 @@
 		var summary = ( data.weeks || [] )[0];
 		if ( summary ) {
 			var totals = document.createElement( 'div' ); totals.className = 'swimlog-calendar-week-summary';
-			totals.textContent = summary.workout_count + ' swims · ' + Math.round( summary.distance_m || 0 ).toLocaleString() + ' m swimming' + (summary.running_count?' · Running: '+(summary.running_distance_samples?distanceText(summary.running_distance_m,'running',root):'distance unavailable'):'') + (summary.walking_count?' · Walking: '+(summary.walking_distance_samples?distanceText(summary.walking_distance_m,'walking',root):'distance unavailable'):'') + ' · ' + duration( summary.active_time_ms || 0 ) + ' recorded time · ' + ( summary.planned_workout_count || 0 ) + ' planned · ' + Math.round( summary.planned_distance_m || 0 ).toLocaleString() + ' m planned · ' + ( summary.completed_planned_workout_count || 0 ) + ' matched plans';
+			totals.textContent = summary.workout_count + ' swims · ' + Math.round( summary.distance_m || 0 ).toLocaleString() + ' m swimming' + (summary.running_count?' · Running: '+(summary.running_distance_samples?distanceText(summary.running_distance_m,'running',root):'distance unavailable'):'') + (summary.walking_count?' · Walking: '+(summary.walking_distance_samples?distanceText(summary.walking_distance_m,'walking',root):'distance unavailable'):'') + (summary.cycling_count?' · Cycling: '+(summary.cycling_distance_samples?distanceText(summary.cycling_distance_m,'cycling',root):'distance unavailable'):'') + (summary.hiking_count?' · Hiking: '+(summary.hiking_distance_samples?distanceText(summary.hiking_distance_m,'hiking',root):'distance unavailable'):'') + (summary.indoor_rowing_count?' · Indoor rowing: '+(summary.indoor_rowing_distance_samples?distanceText(summary.indoor_rowing_distance_m,'indoor_rowing',root):'distance unavailable'):'') + ' · ' + duration( summary.active_time_ms || 0 ) + ' recorded time · ' + ( summary.planned_workout_count || 0 ) + ' planned · ' + Math.round( summary.planned_distance_m || 0 ).toLocaleString() + ' m planned · ' + ( summary.completed_planned_workout_count || 0 ) + ' matched plans';
 			grid.appendChild( totals );
 		}
 		renderAgenda( root, data, start, end );
@@ -678,7 +706,7 @@
 	}
 	function loadMonth( root, focus ) {
 		closeDayView( root, false );
-		var start = dateKey( new Date( focus.getFullYear(), focus.getMonth(), 1 ) ), end = dateKey( new Date( focus.getFullYear(), focus.getMonth() + 1, 0 ) );
+		var range = monthGridRange( focus, root.dataset.firstDay || 'sunday' ), start = range.start, end = range.end;
 		var url = new URL( root.dataset.restUrl, window.location.origin ); url.searchParams.set( 'start', start ); url.searchParams.set( 'end', end );
 		if ( root.dataset.user ) url.searchParams.set( 'user', root.dataset.user );
 		var status = root.querySelector( '.swimlog-calendar-status' ); status.textContent = 'Loading calendar…'; root.classList.add( 'is-loading' ); root.setAttribute( 'aria-busy', 'true' );
@@ -687,6 +715,11 @@
 			.then( function ( data ) { renderMonth( root, data, focus ); status.textContent = ''; } )
 			.catch( function () { status.textContent = 'Unable to load calendar.'; } )
 			.finally( function () { root.classList.remove( 'is-loading' ); root.setAttribute( 'aria-busy', 'false' ); } );
+	}
+	function monthGridRange( focus, firstDay ) {
+		var first = new Date( focus.getFullYear(), focus.getMonth(), 1 ), last = new Date( focus.getFullYear(), focus.getMonth() + 1, 0 );
+		var back = ( first.getDay() - firstDayNumber( firstDay ) + 7 ) % 7, forward = ( firstDayNumber( firstDay ) + 6 - last.getDay() + 7 ) % 7;
+		return { start: dateKey( new Date( first.getFullYear(), first.getMonth(), 1 - back ) ), end: dateKey( new Date( last.getFullYear(), last.getMonth(), last.getDate() + forward ) ) };
 	}
 	function init( root ) {
 		window.addEventListener('resize',function(){requestAnimationFrame(function(){applyDayOverflow(root);});});

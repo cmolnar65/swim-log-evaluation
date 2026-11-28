@@ -28,7 +28,7 @@ final class Admin_Analytics {
         $stroke_volume=Workout::stroke_volume_for_user($user_id,$training_volume_months);
         $stroke_volume = array_values( array_filter( $stroke_volume, static function ( $row ) use ( $course, $stroke ) { return ( '' === $course || $course === $row->course_unit ) && ( '' === $stroke || $stroke === $row->stroke ); } ) );
 		$stroke_volume_by_course=array('m'=>array(),'yd'=>array());foreach($stroke_volume as$volume){if(isset($stroke_volume_by_course[$volume->course_unit]))$stroke_volume_by_course[$volume->course_unit][]=$volume;}
-		?><div class="wrap swimlog-admin"><h1><?php esc_html_e('Pool Training Volume by Stroke','chriss-swim-training-progress-evaluation'); ?></h1>
+		?><div class="wrap swimlog-admin"><h1><?php esc_html_e('Pool Training Volume by Stroke','chriss-swim-training-progress-evaluation'); ?></h1><?php Admin_UI::workspace_tabs( 'analytics', 'swimlog-training-volume' ); ?>
 		<p><?php echo esc_html(sprintf(/* translators: %d: training-volume period in months. */ __('Last %d months','chriss-swim-training-progress-evaluation'),$training_volume_months)); ?></p>
 		<p class="description"><?php esc_html_e('Swimming only: distance and time come from active pool lengths. Rest, open-water swims, running and walking are excluded. Meter and yard courses are kept separate and strokes are ranked by total distance. The rolling period below applies to this report; your saved preference is unchanged.','chriss-swim-training-progress-evaluation'); ?></p>
         <form method="get" class="swimlog-analytics-filters">
@@ -77,7 +77,7 @@ final class Admin_Analytics {
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-training-trends' );
 		?>
 		<div class="wrap swimlog-admin">
-			<h1><?php esc_html_e( 'Swimming Volume Trends', 'chriss-swim-training-progress-evaluation' ); ?></h1>
+			<h1><?php esc_html_e( 'Swimming Volume Trends', 'chriss-swim-training-progress-evaluation' ); ?></h1><?php Admin_UI::workspace_tabs( 'analytics', 'swimlog-training-trends' ); ?>
 			<p><?php esc_html_e( 'Swimming only: compare recorded pool and open-water distance, sessions and active time over rolling periods. Running and walking are excluded. This report does not estimate physiological stress, recovery, fitness, or injury risk. Course and stroke comparisons are available in the pool reports.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<form method="get" class="swimlog-analytics-filters">
 				<input type="hidden" name="page" value="swimlog-training-trends">
@@ -172,7 +172,7 @@ final class Admin_Analytics {
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-pool-analytics' );
 		?>
 		<div class="wrap swimlog-admin">
-			<h1><?php esc_html_e( 'Pool Performance & Efficiency Analytics', 'chriss-swim-training-progress-evaluation' ); ?></h1>
+			<h1><?php esc_html_e( 'Pool Performance & Efficiency Analytics', 'chriss-swim-training-progress-evaluation' ); ?></h1><?php Admin_UI::workspace_tabs( 'analytics', 'swimlog-pool-analytics' ); ?>
 			<p><?php esc_html_e( 'These metrics are derived only from recorded active pool lengths. Missing timing and stroke-count data are never estimated. Meter and yard courses, pool lengths, and strokes are kept separate.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<form method="get" class="swimlog-analytics-filters">
 				<input type="hidden" name="page" value="swimlog-pool-analytics">

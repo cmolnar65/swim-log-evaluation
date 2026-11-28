@@ -142,7 +142,7 @@ final class Shortcodes {
     /** Preserve annual monthly summaries, calculated only from already eligible projections. */
     private static function public_annual($rows,$year,$show,$owner=0){
         $o=self::styles().self::open(__('Training Log','chriss-swim-training-progress-evaluation').' — '.$year,$show);
-        $labels=array('pool'=>__('Pool','chriss-swim-training-progress-evaluation'),'open_water'=>__('Open Water','chriss-swim-training-progress-evaluation'),'running'=>__('Running','chriss-swim-training-progress-evaluation'),'walking'=>__('Walking','chriss-swim-training-progress-evaluation'));
+        $labels=array_merge(array('pool'=>__('Pool','chriss-swim-training-progress-evaluation'),'open_water'=>__('Open Water','chriss-swim-training-progress-evaluation')),Land_Activity::labels());
         foreach($labels as$type=>$label){$months=array();$total=array('count'=>0,'m'=>0,'yd'=>0,'land'=>0,'elapsed'=>0);
             foreach($rows as$w){if($w['workout_type']!==$type)continue;$m=(int)substr($w['date'],5,2);if(!isset($months[$m]))$months[$m]=array('count'=>0,'m'=>0,'yd'=>0,'land'=>0,'elapsed'=>0);
                 $unit=in_array($w['original_distance_unit'],array('m','yd'),true)?$w['original_distance_unit']:'m';$distance=null!==$w['original_distance']&&in_array($w['original_distance_unit'],array('m','yd'),true)?(float)$w['original_distance']:(float)$w['total_distance_m'];
@@ -156,7 +156,7 @@ final class Shortcodes {
     private static function public_listing($rows,$title,$show,$close=true,$owner=0){
         $o=self::styles().self::open($title,$show);if(!$rows)return$o.'<p>'.esc_html__('No public workouts are available for this selection.','chriss-swim-training-progress-evaluation').'</p>'.($close?self::close():'');
         $o.='<div class="swimlog-table-wrap"><table><thead><tr><th>'.esc_html__('Date','chriss-swim-training-progress-evaluation').'</th><th>'.esc_html__('Type','chriss-swim-training-progress-evaluation').'</th><th>'.esc_html__('Distance','chriss-swim-training-progress-evaluation').'</th><th>'.esc_html__('Course / Stroke','chriss-swim-training-progress-evaluation').'</th><th>'.esc_html__('Elapsed Time','chriss-swim-training-progress-evaluation').'</th></tr></thead><tbody>';
-        $totals=array();foreach($rows as$w){$type=$w['workout_type'];$label=array('pool'=>__('Pool','chriss-swim-training-progress-evaluation'),'open_water'=>__('Open Water','chriss-swim-training-progress-evaluation'),'running'=>__('Running','chriss-swim-training-progress-evaluation'),'walking'=>__('Walking','chriss-swim-training-progress-evaluation'))[$type];
+        $totals=array();foreach($rows as$w){$type=$w['workout_type'];$label=array_merge(array('pool'=>__('Pool','chriss-swim-training-progress-evaluation'),'open_water'=>__('Open Water','chriss-swim-training-progress-evaluation')),Land_Activity::labels())[$type];
             $unit=in_array($w['original_distance_unit'],array('m','yd'),true)?$w['original_distance_unit']:'m';$distance=null!==$w['original_distance']&&in_array($w['original_distance_unit'],array('m','yd'),true)?$w['original_distance']:$w['total_distance_m'];
             $distance_display=null===$distance?'—':number_format_i18n($distance,2).' '.$unit;
             if(Land_Activity::is_land($type)){$distance_display=null!==$w['total_distance_m']?Unit_Preferences::distance($w['total_distance_m'],$type,$owner):'—';$unit='land';$distance=$w['total_distance_m'];}

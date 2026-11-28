@@ -3,6 +3,8 @@ namespace SwimLogEvaluation;
 if(!defined('ABSPATH')){exit;}
 
 /** Minimal defensive FIT decoder for swimming Session/Lap/Length messages. */
+require_once __DIR__ . '/class-land-activity.php';
+
 final class FIT_Importer {
 	const VERSION='0.3';
 	private $defs=array();
@@ -35,10 +37,10 @@ final class FIT_Importer {
 			}
 			$msg=$this->read_data($bin,$p,$end,$local); if(is_wp_error($msg))return $msg; $this->collect($out,$msg);
 		}
-		if(!$out['session'])return new \WP_Error('swimlog_fit_swim',__('FIT file does not contain a usable swimming session.','chriss-swim-training-progress-evaluation'));
+		if(!$out['session'])return new \WP_Error('swimlog_fit_swim',__('FIT file does not contain a usable activity session.','chriss-swim-training-progress-evaluation'));
 		if ( $out['session_count'] > 1 ) return new \WP_Error( 'swimlog_fit_multisession', __( 'Multisession FIT files require explicit review and cannot be imported as one workout.', 'chriss-swim-training-progress-evaluation' ) );
 		$workout_type=$this->workout_type($out['session'],$out['lengths']);
-		if(in_array($workout_type,array('running','walking'),true))return $this->normalize_land($out,$workout_type);
+		if(Land_Activity::is_land($workout_type))return $this->normalize_land($out,$workout_type);
 		if('open_water'===$workout_type)return $this->normalize_open_water($out);
 		if('pool'!==$workout_type)return new \WP_Error('swimlog_fit_swim_type',__('FIT swimming session could not be classified safely as pool or open-water swimming.','chriss-swim-training-progress-evaluation'));
 		if(empty($out['lengths']))return new \WP_Error('swimlog_fit_swim',__('FIT file does not contain usable pool-swim lengths.','chriss-swim-training-progress-evaluation'));
@@ -68,11 +70,13 @@ final class FIT_Importer {
 	private function u32($s,$a){return unpack($a?'N':'V',substr($s,0,4))[1];}
 	private function collect(&$out,$m){if($m['global']===18){$out['session']=$m['fields'];$out['session_count']=($out['session_count']??0)+1;}elseif($m['global']===19)$out['laps'][]=$m['fields'];elseif($m['global']===20)$out['records'][]=$m['fields'];elseif($m['global']===101)$out['lengths'][]=$m['fields'];elseif($m['global']===23)$out['device'][]=$m['fields'];elseif($m['global']===34)$out['activity'][]=$m['fields'];}
 	private function workout_type($session,$lengths){
-		// FIT Profile: sport 5 = swimming; sub_sport 17 = lap_swimming; 18 = open_water.
+		// FIT Profile: running=1, walking=11, fitness equipment=4, rowing=15, hiking=17, swimming=5.
 		$sport=isset($session[5])&&is_numeric($session[5])?(int)$session[5]:null;
 		$sub_sport=isset($session[6])&&is_numeric($session[6])?(int)$session[6]:null;
 		if(1===$sport && in_array($sub_sport,array(null,0,1,2,3,4,45,67),true))return 'running';
 		if(11===$sport && in_array($sub_sport,array(null,0,27,30,31),true))return 'walking';
+        if(17===$sport && in_array($sub_sport,array(null,0),true))return 'hiking';
+        if(in_array($sport,array(4,15),true) && 14===$sub_sport)return 'indoor_rowing';
 		if(5!==$sport)return null;
 		if(17===$sub_sport)return 'pool';
 		if(18===$sub_sport)return 'open_water';
@@ -143,7 +147,7 @@ final class FIT_Importer {
         $w = &$p['workout'];
         $w['workout_type'] = $type;
         $sub = $s[6] ?? null;
-        $w['activity_environment'] = in_array( $sub, array( 1, 27, 45 ), true ) ? 'indoor' : ( in_array( $sub, array( 2, 3, 4 ), true ) ? 'outdoor' : null );
+        $w['activity_environment'] = 'indoor_rowing' === $type ? 'indoor' : ( 'hiking' === $type ? 'outdoor' : ( in_array( $sub, array( 1, 27, 45 ), true ) ? 'indoor' : ( in_array( $sub, array( 2, 3, 4 ), true ) ? 'outdoor' : null ) ) );
         $w['moving_time_ms'] = isset( $s[59] ) && is_numeric( $s[59] ) && $s[59] >= 0 && $s[59] < 4294967295 ? (int) $s[59] : null;
         foreach ( array( 7 => 'elapsed_time_ms', 9 => 'total_distance_m' ) as $field => $key ) if ( isset( $s[$field] ) && $s[$field] >= 4294967295 ) $w[$key] = null;
         $w['original_distance'] = $w['total_distance_m'];

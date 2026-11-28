@@ -13,12 +13,29 @@ global $wpdb;
 $previous_user = get_current_user_id();
 $old_application = get_option( OAuth::APP_OPTION, null );
 $users = array();
-$payload_unit = 'mmHg';
+$payload_unit = 0;
+$response_status = 200;
+$provider_error = false;
+$empty_page = false;
 $timestamp = time() - 3600;
 $checks = 0;
 $verify = static function ( $condition, $message ) use ( &$checks ) { ++$checks; if ( ! $condition ) throw new RuntimeException( $message ); };
-$mock = static function ( $pre, $args, $url ) use ( &$payload_unit, $timestamp ) {
+$mock = static function ( $pre, $args, $url ) use ( &$payload_unit, &$response_status, &$provider_error, &$empty_page, $timestamp ) {
     if ( false !== strpos( $url, '/bp.json/' ) ) {
+        if ( $provider_error ) {
+            return array( 'response' => array( 'code' => 200 ), 'body' => wp_json_encode( array(
+                'BackValue' => 'null', 'Error' => 'limits_hour_error', 'ErrorCode' => '503',
+                'ErrorDescription' => 'synthetic private provider diagnostic that must not be shown',
+            ) ) );
+        }
+        if ( 503 === $response_status ) {
+            return array( 'response' => array( 'code' => 503 ), 'body' => wp_json_encode( array( 'Error' => 'limits_hour_error', 'ErrorCode' => '503' ) ) );
+        }
+        if ( $empty_page ) {
+            return array( 'response' => array( 'code' => 200 ), 'body' => wp_json_encode( array(
+                'BPDataList' => array(), 'PageLength' => 25, 'RecordCount' => 0, 'NextPageUrl' => '',
+            ) ) );
+        }
         return array( 'response' => array( 'code' => 200 ), 'body' => wp_json_encode( array(
             'BPUnit' => $payload_unit,
             'BPDataList' => array( array(
@@ -78,12 +95,30 @@ try {
 
     $payload_unit = 'kPa';
     $unsupported = Importer::import_page( $owner, $start, $today, 1 );
-    $verify( is_wp_error( $unsupported ), 'Unsupported BP unit fails closed.' );
+    $verify( is_wp_error( $unsupported ) && 'unsupported_unit' === Importer::failure_reason( $unsupported ), 'Unsupported BP unit fails closed with a safe diagnostic category.' );
     $verify( 1 === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d AND provider = %s AND category = %s', $table, $owner, 'ihealth', 'blood_pressure' ) ), 'Unsupported-unit response does not add or alter a stored reading.' );
+
+    $payload_unit = 'mmHg';
+    $response_status = 503;
+    $limited = Importer::import_page( $owner, $start, $today, 1 );
+    $verify( is_wp_error( $limited ) && 'rate_limited' === Importer::failure_reason( $limited ), 'HTTP 503 receives the safe rate-limit diagnostic category.' );
+    $verify( false === strpos( $limited->get_error_message(), 'synthetic private provider diagnostic' ), 'HTTP errors never expose provider response bodies.' );
+
+    $response_status = 200;
+    $provider_error = true;
+    $body_limited = Importer::import_page( $owner, $start, $today, 1 );
+    $verify( is_wp_error( $body_limited ) && 'rate_limited' === Importer::failure_reason( $body_limited ), 'HTTP 200 provider error payload receives the safe rate-limit category.' );
+    $verify( false === strpos( $body_limited->get_error_message(), 'synthetic private provider diagnostic' ), 'JSON provider diagnostics are not exposed.' );
+
+    $provider_error = false;
+    $empty_page = true;
+    $empty = Importer::import_page( $owner, $start, $today, 1 );
+    $verify( ! is_wp_error( $empty ) && 0 === $empty['added'] && 0 === $empty['invalid'], 'An empty page without an irrelevant unit field is a successful no-op.' );
+    $empty_page = false;
 
     wp_set_current_user( $users['other'] );
     $verify( null === Store::get_for_user( (int) $row->id, $users['other'] ), 'A different signed-in user cannot read the private BP record.' );
-    WP_CLI::success( 'Synthetic iHealth BP import passed ' . $checks . ' assertions: OAuth scope/signing, bounded import, idempotence, mmHg/pulse mapping, source-field exclusion, owner-only calendar access and unknown-unit rejection.' );
+    WP_CLI::success( 'Synthetic iHealth BP import passed ' . $checks . ' assertions: OAuth scope/signing, bounded import, idempotence, mmHg/pulse mapping, source-field exclusion, owner-only calendar access, safe provider-error classification, empty pages and unknown-unit rejection.' );
 } finally {
     remove_filter( 'pre_http_request', $mock, 10 );
     foreach ( $users as $id ) {

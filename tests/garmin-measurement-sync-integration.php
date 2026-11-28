@@ -21,9 +21,13 @@ $http = static function ( $preempt, $args, $url ) use ( &$calls, &$scenario ) {
     if ( false !== strpos( $url, 'personal-api-key/token' ) ) return array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => 'synthetic.token.fixture' );
     if ( 'exception' === $scenario ) throw new RuntimeException( 'synthetic transport exception' );
     $day = substr( $url, -10 );
-    $body = false !== strpos( $url, 'weight/all/' )
-        ? wp_json_encode( array( array( 'calendarDate' => $day, 'timestampGMT' => $day . 'T06:00:00Z', 'weight' => 82.5, 'bmi' => 24.1 ) ) )
-        : wp_json_encode( array( 'calendarDate' => $day, 'averageSpO2' => 'correction' === $scenario ? 97 : 96 ) );
+    if ( false !== strpos( $url, 'weight/all/' ) ) {
+        $body = wp_json_encode( array( array( 'calendarDate' => $day, 'timestampGMT' => $day . 'T06:00:00Z', 'weight' => 82.5, 'bmi' => 24.1 ) ) );
+    } elseif ( false !== strpos( $url, 'dailyHeartRate' ) ) {
+        $body = wp_json_encode( array( 'calendarDate' => $day, 'restingHeartRate' => 52, 'lastSevenDaysAvgRestingHeartRate' => 55, 'maxHeartRate' => 140, 'minHeartRate' => 41 ) );
+    } else {
+        $body = wp_json_encode( array( 'calendarDate' => $day, 'averageSpO2' => 'correction' === $scenario ? 97 : 96 ) );
+    }
     return array( 'response' => array( 'code' => '429' === $scenario ? 429 : ( '500' === $scenario ? 500 : 200 ) ), 'headers' => array( 'retry-after' => '7200' ), 'body' => $body );
 };
 $run = static function () use ( &$owner ) {
@@ -41,7 +45,7 @@ try {
     $verify( array() === Sync::categories( $owner ) && ! wp_next_scheduled( Sync::HOOK, array( $owner ) ), 'Default off.' );
     $verify( ! Sync::configure( array( 'blood_pressure' ) ) && ! Sync::configure( array( array( 'weight' ) ) ), 'Reject unsupported/nested categories.' );
     $verify( ! is_wp_error( API::save_key( $owner, 'synthetic-only-schedule-key' ) ), 'Configure synthetic key.' );
-    $verify( Sync::configure( array( 'weight', 'body_composition', 'spo2' ) ), 'Owner opts in.' );
+    $verify( Sync::configure( array( 'weight', 'body_composition', 'spo2', 'heart_rate' ) ), 'Owner opts in.' );
     $verify( (bool) wp_next_scheduled( Sync::HOOK, array( $owner ) ), 'Hourly event scheduled.' );
     $verify( ! get_user_meta( $owner, 'swimlog_garmin_sync_enabled', true ), 'Activity sync remains independent.' );
     wp_set_current_user( 0 );
@@ -54,12 +58,12 @@ try {
     $state = $run();
     $today = wp_date( 'Y-m-d', null, wp_timezone() );
     $verify( 0 === get_current_user_id(), 'Anonymous cron identity restored.' );
-    $verify( 6 === count( $state['pending'] ) && 3 === count( $state['results'] ), 'One day all selected categories; six remain.' );
+    $verify( 6 === count( $state['pending'] ) && 4 === count( $state['results'] ), 'One day all selected categories; six remain.' );
     $verify( $today === reset( $state['results'] )['date'], 'Latest day first.' );
-    $verify( 3 === count( $calls ), 'Token plus shared weight/BMI and SpO2 request.' );
+    $verify( 4 === count( $calls ), 'Token plus shared weight/BMI, SpO2 and daily heart-rate requests.' );
     $verify( (bool) wp_next_scheduled( Sync::RETRY_HOOK, array( $owner ) ), 'Continuation scheduled.' );
     for ( $i = 0; $i < 6; ++$i ) $state = $run();
-    $verify( 'complete' === $state['status'] && 21 === count( $state['results'] ) && ! $state['pending'], 'Entire seven-day window completes.' );
+    $verify( 'complete' === $state['status'] && 28 === count( $state['results'] ) && ! $state['pending'], 'Entire seven-day window completes.' );
     $verify( ! wp_next_scheduled( Sync::RETRY_HOOK, array( $owner ) ), 'Completed window has no orphan continuation.' );
     $count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d', Database::table( 'health_measurements' ), $owner ) );
     $verify( 14 === $count, 'Two distinct measurement categories per day, no fabricated SpO2 samples.' );
@@ -125,18 +129,18 @@ try {
 
     // Actual nonce-protected controls: successful configuration, invalid nonce and disabling.
     wp_set_current_user( $owner );
-    $_POST = array( 'swimlog_measurement_schedule' => '1', '_wpnonce' => wp_create_nonce( 'swimlog_measurement_schedule' ), 'scheduled_categories' => array( 'weight' ) );
+    $_POST = array( 'swimlog_measurement_schedule' => '1', '_wpnonce' => wp_create_nonce( 'swimlog_measurement_schedule' ), 'scheduled_categories' => array( 'weight', 'heart_rate' ) );
     $_REQUEST = $_POST;
     $verify( true === API::test_connection( $owner ), 'Test current synthetic credential before showing schedule controls.' );
     ob_start(); SwimLogEvaluation\Admin_Garmin_Measurements::schedule_controls(); $html = ob_get_clean();
-    $verify( array( 'weight' ) === Sync::categories( $owner ) && false !== strpos( $html, 'Measurement schedule saved.' ), 'Actual settings form saves opt-in.' );
+    $verify( array( 'weight', 'heart_rate' ) === Sync::categories( $owner ) && false !== strpos( $html, 'Measurement schedule saved.' ), 'Actual settings form saves opt-in.' );
     $verify( false === strpos( $html, 'synthetic-only-schedule-key' ) && false === strpos( $html, '82.5' ), 'Schedule UI exposes no payload/key.' );
     $nonce_filter = static function () { return static function () { throw new RuntimeException( 'nonce denied' ); }; };
     add_filter( 'wp_die_handler', $nonce_filter ); add_filter( 'wp_die_ajax_handler', $nonce_filter );
     $_POST['_wpnonce'] = 'bad'; $_POST['scheduled_categories'] = array( 'spo2' ); $_REQUEST = $_POST;
     $denied = false; ob_start();
     try { SwimLogEvaluation\Admin_Garmin_Measurements::schedule_controls(); } catch ( RuntimeException $error ) { $denied = 'nonce denied' === $error->getMessage(); } finally { ob_end_clean(); }
-    $verify( $denied && array( 'weight' ) === Sync::categories( $owner ), 'Invalid nonce cannot alter schedule.' );
+    $verify( $denied && array( 'weight', 'heart_rate' ) === Sync::categories( $owner ), 'Invalid nonce cannot alter schedule.' );
     $_POST = array(); $_REQUEST = array();
     $verify( Sync::configure( array() ) && ! Sync::categories( $owner ) && ! wp_next_scheduled( Sync::HOOK, array( $owner ) ) && ! wp_next_scheduled( Sync::RETRY_HOOK, array( $owner ) ), 'Opt-out removes both job types.' );
     $verify( $count === (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE user_id = %d', Database::table( 'health_measurements' ), $owner ) ), 'Disabling preserves all existing observations.' );

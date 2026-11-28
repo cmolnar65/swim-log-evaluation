@@ -10,7 +10,7 @@ All routes use the WordPress REST namespace `swimlog/v1`:
 https://example.com/wp-json/swimlog/v1
 ```
 
-The existing **GET-only read routes** are unchanged. One owner-scoped **POST** receiver is available for the Android Health Connect app. It only creates private, supported records; it does not provide general workout editing or deletion.
+The existing **GET-only read routes** are unchanged. The Android Health Connect app uses a browser-based authorization flow and one owner-scoped **POST** import receiver. The receiver only creates private, supported records; it does not provide general workout editing or deletion.
 
 ## Authorization
 
@@ -44,13 +44,34 @@ Do not store Application Passwords in source control, client-side JavaScript, pu
 - Optional source measurements can be `null`; missing measurements are not manufactured.
 - The API deliberately excludes workout notes, preserved source files/paths, original uploaded filenames, import records, open-water coordinates, and GPS trackpoints.
 
+## Health Connect Android authorization
+
+The Android app uses WordPress sign-in in the device browser; it never collects or receives the WordPress password. The browser consent page is:
+
+```text
+https://example.com/wp-admin/admin.php?page=swimlog-health-connect-authorize
+```
+
+The app adds `response_type=code`, `client_id=swimlog_android`, `redirect_uri=com.cmolnar65.swimlog:/oauth2redirect`, `code_challenge=<base64url-SHA256-of-verifier>`, `code_challenge_method=S256`, and a random `state`. This is an OAuth authorization-code flow protected by PKCE S256. WordPress requires an authenticated user with `swimlog_manage_own_workouts`, displays the data scope, and issues a code only after the user selects **Authorize Swim Log Android**. **Cancel** returns `error=access_denied` and the same state. The app must verify state before continuing. The consent POST is processed by the authenticated `admin-post.php` action before WordPress outputs admin-page markup. The response attempts to open the custom-scheme callback automatically and shows a **Return to Swim Log Android** link if the browser does not hand off automatically. The owner comes from the WordPress login session; clients cannot supply an owner ID. The redirect URI and client ID are fixed; no client secret is used.
+
+The authorization code is high-entropy, expires after five minutes, is stored only as a hash, and is atomically consumed once. The app exchanges it immediately over HTTPS:
+
+```text
+POST /wp-json/swimlog/v1/health-connect/token
+Content-Type: application/json
+```
+
+Request fields are `grant_type` (`authorization_code`), `client_id`, the exact `redirect_uri`, the returned `code`, and the original `code_verifier` (43–128 RFC 7636 unreserved characters). Extra fields, including `owner_id`, are rejected. The server checks S256, code expiry, client and redirect binding, and one-time use, then returns `access_token` and `token_type` in a private no-store response. The token is the same owner-scoped token accepted by the import-batch route; the server keeps only its keyed hash. Only one token is active per owner, so a successful authorization replaces the previous token. Revoke it under **Swim Training → Swimmer Configuration → Health Connect App Sync**. The existing manual generate/revoke controls remain available.
+
+The token endpoint accepts only HTTPS requests. Invalid, expired, replayed, or mismatched codes return 401; non-HTTPS requests return 403. Never log the authorization code, verifier, token, WordPress cookies, or Health Connect values.
+
 ## Health Connect app receiver
 
 `POST /health-connect/import-batch` accepts batches from the Swim Log Android app. It uses a dedicated owner-scoped bearer token, separate from WordPress Application Passwords and from read API access. Generate or revoke the token in **Swim Training → Swimmer Configuration → Health Connect App Sync**. The plaintext one-time token is shown once. The server stores only a keyed token hash. Send it only over HTTPS in the `Authorization: Bearer …` header; the route rejects non-HTTPS requests.
 
 The token can write only to the swimmer who generated it. The request has no owner ID, and an owner ID in the payload is rejected. Records are private by default; Health Connect measurements are accessible only through the owner's existing private calendar measurement view. The receiver never returns measurement values or heart-rate sample values in its response.
 
-The contract is version 1, with a 512 KiB maximum body, at most 50 workouts, and at most 500 measurement observations. Each workout supports up to 2,000 within-session heart-rate samples. Unsupported records are rejected individually; successful records in the same batch remain successful. The Android app can retry the same batch safely.
+The contract is version 1, with a 2 MiB maximum body, at most 50 workouts, and at most 500 measurement observations. Each workout supports up to 2,000 heart-rate samples, 1,000 laps, 1,000 segments, 5,000 route points, and up to 2,000 samples per bounded metric series. Unsupported records are rejected individually; successful records in the same batch remain successful. The Android app sends one workout per request and can retry it safely.
 
 ```json
 {
@@ -77,7 +98,7 @@ The contract is version 1, with a 512 KiB maximum body, at most 50 workouts, and
 }
 ```
 
-Workout `activity` must be exactly `pool_swimming`, `open_water_swimming`, `running`, `running_treadmill`, or `walking`. These values are explicit activity classifications; missing GPS never changes them. `running_treadmill` is stored as running with indoor environment. Other running sessions can optionally specify `environment` as `indoor` or `outdoor`. Cycling and other activities are not accepted. Distance is meters. Pool length carries its original `m` or `yd` value/unit and is normalized to meters for storage; absent pool-course information stays unclassified. Summary-only workouts are stored without invented laps, lengths, strokes, or GPS data. Heart-rate samples must have the same data origin as their workout, lie within its session interval, and are stored in a private owner-scoped table. The receiver does not invent average or maximum heart-rate summaries from the sample series.
+Workout `activity` must be exactly `pool_swimming`, `open_water_swimming`, `running`, `running_treadmill`, `walking`, or `cycling`. These are explicit classifications; missing GPS never changes them. Treadmill running and stationary cycling are stored as indoor; generic cycling does not assume an environment. Swimming, running, walking, and cycling remain separate activity totals. Distance is meters. Pool length carries its original `m` or `yd` value/unit and is normalized to meters for storage; absent course information stays unclassified. Optional `details` contains validated lap intervals and segments (including recognized segment labels), speed samples/summary, total and active energy in kcal, elevation gain in meters, floors climbed, step-cadence samples, cycling-cadence samples in rpm, power samples in watts, and GPS route points with optional altitude/accuracy. All time intervals must be inside the session. Metric samples are attached only when their source and time identify one supported workout. Invalid coordinates, excessive counts, or out-of-range values reject that workout. The receiver includes optional details in the source content hash, so changed details under the same record identity conflict instead of overwriting an existing import. Details are stored only in the owner's private Health Connect activity row and shown on the owner's private activity page; the importer does not create a public post or public route. Android requests route access in the foreground through Health Connect's route consent contract; background imports omit routes that require consent. Heart-rate samples must have the same data origin as their workout and lie within its session interval. The receiver does not invent average or maximum heart-rate summaries from samples.
 
 Measurements accept `weight` (`weight` in kg), `body_composition` (`weight` in kg, `body_fat` in %, `lean_body_mass` in kg), and `blood_pressure` (`systolic` and `diastolic` in mmHg). Timestamps must include `Z` or an explicit UTC offset, with at most microsecond precision. The source local date and offset are retained with UTC time. Unknown measurement types, fields, or units are rejected; no medical interpretation or conflicting-record merge is performed.
 

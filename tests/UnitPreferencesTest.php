@@ -11,7 +11,7 @@ final class UnitPreferencesTest extends TestCase {
 
 	private function prefs( $overrides = array() ) {
 		return array_merge( array(
-			'swim_course' => 'm', 'running' => 'km', 'walking' => 'km', 'cycling' => 'km', 'weight' => 'kg', 'show_secondary' => false,
+			'swim_course' => 'm', 'running' => 'km', 'walking' => 'km', 'cycling' => 'km', 'hiking' => 'km', 'indoor_rowing' => 'm', 'weight' => 'kg', 'show_secondary' => false,
 		), $overrides );
 	}
 
@@ -19,6 +19,8 @@ final class UnitPreferencesTest extends TestCase {
 		$GLOBALS['swimlog_test_options']['swimlog_default_course_unit'] = 'yd';
 		$this->assertSame( 'yd', Preferences::defaults()['swim_course'] );
 		$this->assertSame( '2.00 km', Preferences::distance( 2000, 'running', 9 ) );
+		$this->assertSame( '2.00 km', Preferences::distance( 2000, 'hiking', 9 ) );
+		$this->assertSame( '2,000 m', Preferences::distance( 2000, 'indoor_rowing', 9 ) );
 		$this->assertSame( '70.0 kg', Preferences::weight( 70, 9 ) );
 	}
 

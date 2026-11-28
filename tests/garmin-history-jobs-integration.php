@@ -25,7 +25,13 @@ $http = static function ( $pre, $args, $url ) use ( &$calls, &$mode, &$active_id
         $body = wp_json_encode( $rows );
     } else {
         $day = substr( $url, -10 );
-        $body = false !== strpos( $url, 'weight/all/' ) ? wp_json_encode( array( array( 'calendarDate' => $day, 'timestampGMT' => $day . 'T06:00:00Z', 'weight' => 82.5, 'bmi' => 24.1 ) ) ) : wp_json_encode( array( 'calendarDate' => $day, 'averageSpO2' => 96.4 ) );
+        if ( false !== strpos( $url, 'weight/all/' ) ) {
+            $body = wp_json_encode( array( array( 'calendarDate' => $day, 'timestampGMT' => $day . 'T06:00:00Z', 'weight' => 82.5, 'bmi' => 24.1 ) ) );
+        } elseif ( false !== strpos( $url, 'dailyHeartRate' ) ) {
+            $body = wp_json_encode( array( 'calendarDate' => $day, 'restingHeartRate' => 52, 'lastSevenDaysAvgRestingHeartRate' => 55, 'maxHeartRate' => 140, 'minHeartRate' => 41 ) );
+        } else {
+            $body = wp_json_encode( array( 'calendarDate' => $day, 'averageSpO2' => 96.4 ) );
+        }
         if ( 'partial' === $mode && false !== strpos( $url, 'spo2acclimation' ) ) $code = 500;
         if ( 'empty' === $mode ) $body = false !== strpos( $url, 'weight/all/' ) ? '[]' : '{}';
     }
@@ -74,14 +80,14 @@ try {
     $verify( 'cancelled' === Jobs::control( $id, 'cancel' )['status'] && is_wp_error( Jobs::control( $id, 'resume' ) ), 'Cancel terminal; cannot resurrect.' );
 
     foreach ( array( 12345, 12346 ) as $activity ) Database::write( 'insert', Database::table( 'imports' ), array( 'user_id' => $owner, 'source_type' => 'fit', 'source_provider' => 'garmin', 'external_activity_id' => (string) $activity, 'original_filename' => 'synthetic.fit', 'file_hash' => hash( 'sha256', (string) $activity ), 'import_status' => 'pending', 'imported_at' => current_time( 'mysql' ), 'updated_at' => current_time( 'mysql' ) ) );
-    $job = Jobs::start( '2018-01-01', '2018-01-02', array( 'lap_swimming', 'weight', 'body_composition', 'spo2' ) ); $id = $job['id']; $active_id = $id;
+    $job = Jobs::start( '2018-01-01', '2018-01-02', array( 'lap_swimming', 'weight', 'body_composition', 'spo2', 'heart_rate' ) ); $id = $job['id']; $active_id = $id;
     wp_set_current_user( $other );
     $verify( null === Jobs::get( $id ) && is_wp_error( Jobs::control( $id, 'cancel' ) ) && ! Jobs::units( $id ), 'Foreign owner cannot view/control results.' );
     wp_set_current_user( $owner );
     $job = $drain( $id );
     $verify( 'completed' === $job['status'] && ! $job['ready'] && ! $job['failed'] && ! Jobs::next( $id ), 'Discovery, import queue and measurement chain complete durably.' );
     $verify( 2 === $job['counts']['discovered'] && 2 === $job['counts']['activity_days'] && 2 === $job['counts']['measurement_days'], 'Distinct discovery/day counts.' );
-    $verify( 2 === $job['counts']['activity_review'] && 4 === $job['counts']['added'] && 6 === $job['counts']['reports_added'], 'Pending activities stay review; distinct report/reading counts.' );
+    $verify( 2 === $job['counts']['activity_review'] && 4 === $job['counts']['added'] && 8 === $job['counts']['reports_added'], 'Pending activities stay review; distinct report/reading counts.' );
     ob_start(); UI::status( $job, 0, 'review' ); $review_html = ob_get_clean();
     WP_CLI::log( 'SWIMLOG_HISTORY_REVIEW_HTML_BASE64=' . base64_encode( $review_html ) );
     $review = Jobs::units( $id, 0, 'review' ); $verify( 2 === $review['total'], 'Review filtering returns both pending activities.' );

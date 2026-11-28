@@ -99,8 +99,9 @@ final class Garmin_Personal_API {
 			return array();
 		}
 		$activities = array_values( array_filter( $activities, static function ( $activity ) use ( $activity_types ) {
-			return isset( $activity['activityType']['typeKey'] ) && in_array( (string) $activity['activityType']['typeKey'], $activity_types, true );
-		} ) );
+            $type = isset( $activity['activityType']['typeKey'] ) ? Land_Activity::normalize_garmin_type( $activity['activityType']['typeKey'] ) : '';
+            return '' !== $type && in_array( $type, $activity_types, true );
+        } ) );
 		return $activities;
 	}
 
@@ -620,9 +621,9 @@ final class Garmin_Personal_API {
 	private static function scheduled_sync_for_owner( $user_id ) {
 		$user_id=absint($user_id);if(!$user_id||!self::is_configured($user_id))return new \WP_Error('swimlog_garmin_not_configured',__('No Garmin Connect Personal API key is configured.','chriss-swim-training-progress-evaluation'));
 		update_user_meta($user_id,'swimlog_garmin_sync_last_attempt',current_time('mysql'));
-		$end=wp_date('Y-m-d');$start=wp_date('Y-m-d',current_time('timestamp')-(7*DAY_IN_SECONDS));$types=self::scheduled_types($user_id);if(!Land_Activity::authorized($user_id)||!current_user_can('swimlog_upload_workouts'))$types=array_values(array_diff($types,array('running','walking')));if(!$types)return array('imported'=>0,'already'=>0,'pending'=>0,'open_water_review'=>0,'failed'=>0);$activities=self::recent_activities($user_id,100,$start,$end,$types);if(is_wp_error($activities)){update_user_meta($user_id,'swimlog_garmin_sync_last_error',array('code'=>$activities->get_error_code(),'message'=>$activities->get_error_message()));return $activities;}
+		$end=wp_date('Y-m-d');$start=wp_date('Y-m-d',current_time('timestamp')-(7*DAY_IN_SECONDS));$types=self::scheduled_types($user_id);if(!Land_Activity::authorized($user_id)||!current_user_can('swimlog_upload_workouts'))$types=array_values(array_diff($types,array_keys(Land_Activity::labels())));if(!$types)return array('imported'=>0,'already'=>0,'pending'=>0,'open_water_review'=>0,'failed'=>0);$activities=self::recent_activities($user_id,100,$start,$end,$types);if(is_wp_error($activities)){update_user_meta($user_id,'swimlog_garmin_sync_last_error',array('code'=>$activities->get_error_code(),'message'=>$activities->get_error_message()));return $activities;}
 		$result=array('imported'=>0,'already'=>0,'pending'=>0,'open_water_review'=>0,'failed'=>0);
-		foreach((array)$activities as$activity){$id=absint($activity['activityId']??0);$type=(string)($activity['activityType']['typeKey']??'');if(!$id)continue;
+		foreach((array)$activities as$activity){$id=absint($activity['activityId']??0);$type=Land_Activity::normalize_garmin_type($activity['activityType']['typeKey']??'');if(!$id)continue;
 			if(!in_array($type,$types,true))continue;$import=self::import_activity($user_id,$id,0,'open_water_swimming'===$type);if(is_wp_error($import)){if('swimlog_ows_location_review'===$import->get_error_code())$result['open_water_review']++;else$result['failed']++;continue;}$status=(string)($import['status']??'');
 			if('imported'===$status)$result['imported']++;elseif('pending_review'===$status)$result['pending']++;elseif(in_array($status,array('already_associated','associated','file_exists'),true))$result['already']++;else$result['failed']++;
 		}
@@ -636,7 +637,7 @@ final class Garmin_Personal_API {
             return new \WP_Error( 'swimlog_health_forbidden', __( 'You cannot import these measurements.', 'chriss-swim-training-progress-evaluation' ) );
         }
         $parsed = is_string( $date ) ? \DateTimeImmutable::createFromFormat( '!Y-m-d', $date, new \DateTimeZone( 'UTC' ) ) : false;
-        if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || ! in_array( $kind, array( 'weight', 'spo2' ), true ) ) {
+        if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || ! in_array( $kind, array( 'weight', 'spo2', 'heart_rate' ), true ) ) {
             return new \WP_Error( 'swimlog_health_request', __( 'Invalid measurement request.', 'chriss-swim-training-progress-evaluation' ) );
         }
         $cooldown = (int) get_transient( 'swimlog_health_retry_' . $user_id );
@@ -645,7 +646,7 @@ final class Garmin_Personal_API {
         if ( ! isset( $tokens[ $user_id ] ) ) $tokens[ $user_id ] = self::access_token( $user_id );
         $token = $tokens[ $user_id ];
         if ( is_wp_error( $token ) ) return $token;
-        $path = 'weight' === $kind ? 'weight-service/weight/all/' . $date . '/' . $date : 'wellness-service/wellness/daily/spo2acclimation/' . $date;
+        $path = 'weight' === $kind ? 'weight-service/weight/all/' . $date . '/' . $date : ( 'spo2' === $kind ? 'wellness-service/wellness/daily/spo2acclimation/' . $date : 'wellness-service/wellness/dailyHeartRate?date=' . rawurlencode( $date ) );
         $response = wp_remote_get( self::API_BASE . $path, array(
             'timeout' => 8, 'redirection' => 0, 'limit_response_size' => 1048577,
             'headers' => array( 'Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json' ),
@@ -666,7 +667,7 @@ final class Garmin_Personal_API {
         $body = wp_remote_retrieve_body( $response );
         if ( strlen( $body ) > 1048576 || '' === trim( $body ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an empty or oversized response. Nothing from this response was imported.', 'chriss-swim-training-progress-evaluation' ) );
         $first = substr( ltrim( $body ), 0, 1 );
-        if ( ( 'weight' === $kind && '[' !== $first ) || ( 'spo2' === $kind && '{' !== $first ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an unexpected measurement structure.', 'chriss-swim-training-progress-evaluation' ) );
+        if ( ( 'weight' === $kind && '[' !== $first ) || ( 'spo2' === $kind && '{' !== $first ) || ( 'heart_rate' === $kind && '{' !== $first ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an unexpected measurement structure.', 'chriss-swim-training-progress-evaluation' ) );
         $data = json_decode( $body, true, 32 );
         if ( JSON_ERROR_NONE !== json_last_error() || ! is_array( $data ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an invalid measurement response. Nothing from this response was imported.', 'chriss-swim-training-progress-evaluation' ) );
         return $data;

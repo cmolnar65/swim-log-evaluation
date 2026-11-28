@@ -23,9 +23,13 @@ $http = static function ( $preempt, $args, $url ) use ( &$calls, &$scenario ) {
     $calls[] = array( 'url' => $url, 'timeout' => $args['timeout'] );
     if ( false !== strpos( $url, 'personal-api-key/token' ) ) return array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => 'synthetic.token.fixture' );
     if ( 'timeout' === $scenario ) return new WP_Error( 'http_request_failed', 'synthetic timeout' );
-    $body = false !== strpos( $url, 'weight/all' )
-        ? wp_json_encode( array( array( 'calendarDate' => '2026-10-01', 'timestampGMT' => '2026-10-01T06:00:00Z', 'date' => '2026-10-01T00:00:00', 'weight' => 82.5, 'bmi' => 24.1, 'bodyFat' => 19.2, 'boneMass' => 4000 ), array( 'calendarDate' => '2026-10-01', 'timestampGMT' => '2026-10-01T07:00:00Z', 'weight' => 82.6, 'bmi' => 24.2 ) ) )
-        : wp_json_encode( array( 'calendarDate' => '2026-10-01', 'averageSpO2' => 96.33333333333333, 'lowestSpO2' => 91, 'avgSleepSpO2' => 95.12345678912345, 'startTimestampGMT' => '2026-10-01T06:00:00', 'endTimestampGMT' => '2026-10-02T06:00:00', 'spO2SingleValues' => array( array( 1790834400000, 94 ) ) ) );
+    if ( false !== strpos( $url, 'weight/all' ) ) {
+        $body = wp_json_encode( array( array( 'calendarDate' => '2026-10-01', 'timestampGMT' => '2026-10-01T06:00:00Z', 'date' => '2026-10-01T00:00:00', 'weight' => 82.5, 'bmi' => 24.1, 'bodyFat' => 19.2, 'boneMass' => 4000 ), array( 'calendarDate' => '2026-10-01', 'timestampGMT' => '2026-10-01T07:00:00Z', 'weight' => 82.6, 'bmi' => 24.2 ) ) );
+    } elseif ( false !== strpos( $url, 'dailyHeartRate' ) ) {
+        $body = wp_json_encode( array( 'calendarDate' => '2026-10-01', 'restingHeartRate' => 52, 'lastSevenDaysAvgRestingHeartRate' => 55, 'maxHeartRate' => 143, 'minHeartRate' => 42 ) );
+    } else {
+        $body = wp_json_encode( array( 'calendarDate' => '2026-10-01', 'averageSpO2' => 96.33333333333333, 'lowestSpO2' => 91, 'avgSleepSpO2' => 95.12345678912345, 'startTimestampGMT' => '2026-10-01T06:00:00', 'endTimestampGMT' => '2026-10-02T06:00:00', 'spO2SingleValues' => array( array( 1790834400000, 94 ) ) ) );
+    }
     if ( 'milliseconds' === $scenario && false !== strpos( $url, 'weight/all' ) ) {
         $entries = json_decode( $body, true );
         foreach ( $entries as $index => &$entry ) {
@@ -54,15 +58,17 @@ try {
     ( new WP_User( $owner ) )->add_cap( 'swimlog_manage_own_workouts' );
     wp_set_current_user( 0 ); wp_set_current_user( $owner );
     $verify( ! is_wp_error( API::save_key( $owner, 'synthetic-only-not-a-real-key' ) ), 'Save encrypted synthetic key.' );
-    $result = Importer::run( $owner, '2026-10-01', '2026-10-01', array( 'weight', 'body_composition', 'spo2' ) );
-    $verify( is_array( $result ) && 3 === count( $result ), 'Return all selected category results.' );
+    $result = Importer::run( $owner, '2026-10-01', '2026-10-01', array( 'weight', 'body_composition', 'spo2', 'heart_rate' ) );
+    $verify( is_array( $result ) && 4 === count( $result ), 'Return all selected category results.' );
     $verify( 'complete' === $result[0]['status'] && 2 === $result[0]['added'], 'Import individual weight readings.' );
     $verify( 'complete' === $result[1]['status'] && 2 === $result[1]['added'] && 2 === $result[1]['excluded'], 'Import BMI; exclude unknown units.' );
     $verify( 'complete' === $result[2]['status'] && 1 === $result[2]['reports_added'] && 0 === $result[2]['added'] && 1 === $result[2]['excluded'], 'Import provider SpO2 report without guessed samples.' );
-    $verify( 3 === count( $calls ), 'One token and two bounded data requests; shared weight response.' );
-    $verify( 8 === $calls[1]['timeout'] && 8 === $calls[2]['timeout'], 'Measurement timeout bounded.' );
-    $repeat = Importer::run( $owner, '2026-10-01', '2026-10-01', array( 'weight', 'body_composition', 'spo2' ) );
-    $verify( 2 === $repeat[0]['skipped'] && 0 === $repeat[0]['added'] && 1 === $repeat[2]['reports_skipped'], 'Reimport is duplicate safe.' );
+    $verify( 'complete' === $result[3]['status'] && 1 === $result[3]['reports_added'] && 2 === $result[3]['excluded'], 'Import only Garmin daily resting heart rate; exclude all-day extrema.' );
+    $verify( 4 === count( $calls ), 'One token and three bounded data requests; shared weight response.' );
+    $verify( false !== strpos( $calls[3]['url'], '/wellness-service/wellness/dailyHeartRate?date=2026-10-01' ), 'Use Garmin daily-heart-rate endpoint for resting values.' );
+    $verify( 8 === $calls[1]['timeout'] && 8 === $calls[2]['timeout'] && 8 === $calls[3]['timeout'], 'Measurement timeout bounded.' );
+    $repeat = Importer::run( $owner, '2026-10-01', '2026-10-01', array( 'weight', 'body_composition', 'spo2', 'heart_rate' ) );
+    $verify( 2 === $repeat[0]['skipped'] && 0 === $repeat[0]['added'] && 1 === $repeat[2]['reports_skipped'] && 1 === $repeat[3]['reports_skipped'], 'Reimport is duplicate safe.' );
     $scenario = 'milliseconds';
     $millisecond_repeat = Importer::run( $owner, '2026-10-01', '2026-10-01', array( 'weight', 'body_composition' ) );
     $verify( 'complete' === $millisecond_repeat[0]['status'] && 2 === $millisecond_repeat[0]['skipped'] && 0 === $millisecond_repeat[0]['added'], 'Live integer GMT timestamps identify existing string-format weight readings.' );
@@ -133,7 +139,7 @@ try {
     $scenario = 'normal';
 
     // Render and submit the actual owner form, including nonce rejection.
-    $_POST = array( 'swimlog_measurement_import' => '1', '_wpnonce' => wp_create_nonce( 'swimlog_garmin_measurements' ), 'measurement_start' => '2026-10-01', 'measurement_end' => '2026-10-01', 'measurement_categories' => array( 'weight', 'spo2' ) );
+    $_POST = array( 'swimlog_measurement_import' => '1', '_wpnonce' => wp_create_nonce( 'swimlog_garmin_measurements' ), 'measurement_start' => '2026-10-01', 'measurement_end' => '2026-10-01', 'measurement_categories' => array( 'weight', 'spo2', 'heart_rate' ) );
     $_REQUEST = $_POST;
     ob_start();
     $verify( true === API::test_connection( $owner ), 'Test current synthetic credential before showing import controls.' );

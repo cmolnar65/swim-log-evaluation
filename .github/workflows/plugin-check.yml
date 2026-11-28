@@ -39,6 +39,8 @@ jobs:
         uses: wordpress/plugin-check-action@v1
         with:
           strict: true
+          # The custom-scheme Android callback cannot use wp_safe_redirect().
+          ignore-codes: WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
           build-dir: ${{ runner.temp }}/plugin-build/chriss-swim-training-progress-evaluation
 
       - name: Verify canonical workout visibility migration and read-only public access
@@ -76,6 +78,11 @@ jobs:
         run: |
           set -euo pipefail
           wp-env run cli wp eval "$(tail -n +2 tests/health-schema-integration.php)"
+
+      - name: Verify Health Connect browser consent and PKCE exchange
+        run: |
+          set -euo pipefail
+          wp-env run cli wp eval "$(tail -n +2 tests/health-connect-authorization-integration.php)"
 
       - name: Verify private running and walking import logs and maps
         run: |
@@ -121,6 +128,11 @@ jobs:
         run: |
           set -euo pipefail
           wp-env run cli wp eval "$(tail -n +2 tests/ihealth-blood-pressure-import-integration.php)"
+
+      - name: Verify iHealth background measurement sync
+        run: |
+          set -euo pipefail
+          wp-env run cli wp eval "$(tail -n +2 tests/ihealth-background-sync-integration.php)"
 
       - name: Verify manual Garmin measurement import
         run: |

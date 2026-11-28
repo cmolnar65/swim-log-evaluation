@@ -42,7 +42,7 @@ async function scenario(engine, name, options) {
   });
   await page.goto('https://calendar.test/');
   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;font:16px sans-serif}header{height:250px}footer{height:900px}</style><header>Test calendar host</header>'+html+'<footer>End of synthetic host</footer>');
-  await page.evaluate(()=>{document.querySelectorAll('[data-swimlog-calendar]').forEach(el=>{el.dataset.restUrl=location.origin+'/calendar';});window.wpApiSettings={nonce:'synthetic-rest-nonce'};window.swimlogCalendarSettings={ajaxUrl:'https://calendar.test/ajax',planNonce:'synthetic-plan-nonce',eventNonce:'synthetic-event-nonce'};});
+  await page.evaluate(today=>{document.querySelectorAll('[data-swimlog-calendar]').forEach(el=>{el.dataset.restUrl=location.origin+'/calendar';el.dataset.siteToday=today;});window.wpApiSettings={nonce:'synthetic-rest-nonce'};window.swimlogCalendarSettings={ajaxUrl:'https://calendar.test/ajax',planNonce:'synthetic-plan-nonce',eventNonce:'synthetic-event-nonce'};},data.date);
   await page.addStyleTag({path:path.resolve('assets/css/calendar.css')});
   await page.addScriptTag({path:path.resolve('blocks/calendar/view.js')});
   await page.evaluate(()=>document.dispatchEvent(new Event('DOMContentLoaded')));
@@ -56,6 +56,7 @@ async function scenario(engine, name, options) {
   const state=await root.evaluate(el=>({view:el.dataset.view,date:el.dataset.focusDate,user:el.dataset.user}));
   await page.waitForFunction(()=>document.querySelectorAll('[data-calendar-measurement]').length>=6);
   const preview=dayArea().locator('[data-date="'+data.date+'"]');
+  assert(await preview.evaluate(el=>el.classList.contains('is-today')),'Current site date is highlighted in the rendered calendar view.');
   const goalMarker=preview.locator('[data-calendar-goal]');
   assert.equal(await goalMarker.count(),1,'Calendar displays a private swimming goal boundary.');
   assert.match(await goalMarker.innerText(),/Goal · Starts/);
@@ -142,6 +143,7 @@ async function scenario(engine, name, options) {
   await page.waitForFunction(()=>!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading'));
   await root.locator('[data-calendar-go-date]').fill(data.date); await root.locator('[data-calendar-go]').click();
   await page.waitForFunction(date=>document.querySelector('[data-swimlog-calendar]').dataset.focusDate===date&&!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading'),data.date);
+  assert(await dayArea().locator('[data-date="'+data.date+'"]').evaluate(el=>el.classList.contains('is-today')),'Current date remains highlighted in week view and the mobile agenda.');
   await open(data.date); assert.equal(await page.getByRole('dialog').locator('[data-calendar-planned-workout]').count(),12); await close();
   assert.equal(await root.getAttribute('data-view'),'week');
   // Adjacent-month dates use the existing authorized range endpoint; failures stay explicit.

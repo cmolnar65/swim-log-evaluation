@@ -2,6 +2,7 @@
 // Disposable synthetic FIT/HTTP data only; production imports and owner privacy.
 use SwimLogEvaluation\Database;
 use SwimLogEvaluation\Importer;
+use SwimLogEvaluation\Manual_Land_Activity;
 use SwimLogEvaluation\Land_Activity;
 use SwimLogEvaluation\Garmin_Personal_API as API;
 use SwimLogEvaluation\Garmin_History;
@@ -10,7 +11,7 @@ use SwimLogEvaluation\Workout;
 use SwimLogEvaluation\Admin_Workouts;
 use SwimLogEvaluation\Admin_Land_Activities;
 use SwimLogEvaluation\Tests\Land_Fixture;
-foreach(array('land-activity','importer','fit-importer','csv-importer','location','workout','garmin-personal-api','garmin-history','garmin-history-jobs') as $file)require_once SWIMLOG_EVALUATION_DIR.'includes/class-'.$file.'.php';
+foreach(array('land-activity','manual-land-activity','importer','fit-importer','csv-importer','location','workout','garmin-personal-api','garmin-history','garmin-history-jobs') as $file)require_once SWIMLOG_EVALUATION_DIR.'includes/class-'.$file.'.php';
 require_once SWIMLOG_EVALUATION_DIR.'admin/class-admin-workouts.php';
 require_once SWIMLOG_EVALUATION_DIR.'admin/class-admin-land-activities.php';
 if(!class_exists(Land_Fixture::class))WP_CLI::error('Synthetic FIT fixture class was not loaded.');
@@ -32,7 +33,21 @@ try{
  $verify(!is_wp_error($run)&&!empty($run['workout_id']),'Import outdoor run without OWS location');
  $w=Workout::get_for_user($run['workout_id'],$owner);
  $verify('running'===$w->workout_type&&'outdoor'===$w->activity_environment,'Persist sport and environment');
+ $rowing_path=Land_Fixture::path(15,14,false);$paths[]=$rowing_path;
+ $rowing_fit=Importer::import_trusted_fit($owner,$rowing_path,'indoor-rowing.fit');
+ $verify(!is_wp_error($rowing_fit)&&!empty($rowing_fit['workout_id']),'Import indoor rowing FIT using the Garmin rowing sport and indoor-rowing subtype');
+ $rowing_fit_row=Workout::get_for_user($rowing_fit['workout_id'],$owner);
+ $verify('indoor_rowing'===$rowing_fit_row->workout_type&&'indoor'===$rowing_fit_row->activity_environment&&5000.0===(float)$rowing_fit_row->total_distance_m,'Persist imported rowing summary and indoor environment');
  $verify(null===$w->avg_swolf&&null===$w->equivalent_steps&&null===$w->pool_length_m,'No swim-only derivations');
+ $hike=Manual_Land_Activity::save($owner,array('activity'=>'hiking','start'=>wp_date('Y-m-d\\TH:i'),'distance'=>'2','distance_unit'=>'km','duration_minutes'=>'30'));
+ $verify(!is_wp_error($hike),'Manual hiking activity saves');
+ $hike_row=Workout::get_for_user($hike,$owner);
+ $verify('hiking'===$hike_row->workout_type&&'outdoor'===$hike_row->activity_environment&&2000.0===(float)$hike_row->total_distance_m&&'manual'===$hike_row->source_type,'Manual hiking activity persists normalized values');
+ $rowing=Manual_Land_Activity::save($owner,array('activity'=>'indoor_rowing','start'=>wp_date('Y-m-d\\TH:i'),'distance'=>'5000','distance_unit'=>'m','duration_minutes'=>'20'));
+ $verify(!is_wp_error($rowing),'Manual indoor rowing activity saves');
+ $rowing_row=Workout::get_for_user($rowing,$owner);
+ $verify('indoor_rowing'===$rowing_row->workout_type&&'indoor'===$rowing_row->activity_environment,'Manual indoor rowing activity persists');
+
  $verify(3===count(Workout::trackpoints($w->id,$owner))&&array()===Workout::lengths($w->id,$owner),'Keep GPS without swim lengths');
  $verify(array()===Workout::performances($w->id,$owner),'No swim evaluations');
  $duplicate=Importer::import_trusted_fit($owner,$path,'run.fit');
@@ -87,16 +102,18 @@ try{
  $pool=array('user_id'=>$owner,'workout_start'=>$w->workout_start,'workout_type'=>'pool','total_distance_m'=>1000,'original_distance'=>1000,'original_distance_unit'=>'m','elapsed_time_ms'=>1800000,'pool_length_m'=>25,'pool_length_unit'=>'m','created_at'=>current_time('mysql'),'updated_at'=>current_time('mysql'));
  $verify(false!==Database::write('insert',Database::table('workouts'),$pool),'Seed mixed-activity swim');$pool_id=(int)$wpdb->insert_id;$pool_w=Workout::get_for_user($pool_id,$owner);
  $all=Workout::query_for_user($owner,array(),1,100);$swim=Workout::query_for_user($owner,array('swim_only'=>true),1,100);
- $verify(3===$all['total']&&1===$swim['total'],'Private workout log includes run/walk; swim query excludes them');
+ $verify(6===$all['total']&&1===$swim['total'],'Private workout log includes imported and manually entered land activities; swim query excludes them');
  $verify(1===Workout::query_for_user($owner,array('workout_type'=>'running'))['total']&&1===count(Workout::recent_for_user($owner,20)),'Sport filter and swim-only latest widget');
  $date=substr($w->workout_start,0,10);$year=(int)substr($date,0,4);$month=(int)substr($date,5,2);
- $verify(1===count(Workout::for_month($owner,$year,$month))&&3===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
+ $verify(1===count(Workout::for_month($owner,$year,$month))&&4===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
  $summary=\SwimLogEvaluation\Training_Trends::summarize_workouts(array($w,$walk_w,$pool_w));
  $verify(1000.0===$summary['distance_m']&&1===$summary['workout_count'],'Trend aggregation counts only swimming distance and sessions');
  $dashboard=\SwimLogEvaluation\Admin_Dashboard::summary($owner,'all');
  $verify(1000.0===(float)$dashboard['totals']->meters&&1===(int)$dashboard['totals']->sessions,'Dashboard swimming total excludes land distance and sessions');
  $calendar=\SwimLogEvaluation\Calendar::for_user($owner,$date,$date,true);$week=null;foreach($calendar['weeks'] as $candidate)if($candidate['workout_count'])$week=$candidate;
- $verify(3===count($calendar['workouts'])&&1000.0===$week['distance_m']&&5000.0===$week['running_distance_m']&&5000.0===$week['walking_distance_m'],'Calendar keeps swimming, running and walking distance totals separate');
+ $today=wp_date('Y-m-d');$manual_calendar=\SwimLogEvaluation\Calendar::for_user($owner,$today,$today,true);$manual_week=$manual_calendar['weeks'][0];
+ $verify(2000.0===$manual_week['hiking_distance_m']&&1===$manual_week['hiking_count']&&5000.0===$manual_week['indoor_rowing_distance_m']&&1===$manual_week['indoor_rowing_count'],'Weekly calendar totals retain manual hiking and indoor rowing separately');
+ $verify(4===count($calendar['workouts'])&&1000.0===$week['distance_m']&&5000.0===$week['running_distance_m']&&5000.0===$week['walking_distance_m'],'Calendar keeps swimming, running and walking distance totals separate');
  $verify(1===count(\SwimLogEvaluation\Calendar::for_user($owner,$date,$date)['workouts']),'Calendar defaults exclude private land activities');
  $log=\SwimLogEvaluation\Shortcodes::render_log(array('user'=>$owner,'year'=>$year,'month'=>$month));
  $verify(false!==strpos($log,'unavailable')&&false===strpos($log,'Running')&&false===strpos($log,'Walking'),'Public embed never previews private owner land history; private calendar/log still include all sports');
@@ -115,7 +132,7 @@ try{
  $verify(1===count($external['workouts'])&&is_wp_error(\SwimLogEvaluation\REST_API::workout($request)),'Existing portability REST routes do not expose private land activities');
  $verify(1===count(\SwimLogEvaluation\REST_API::calendar($request)->get_data()['workouts']),'REST without owner login cookie excludes land calendar');
  $old_cookie=$_COOKIE[LOGGED_IN_COOKIE]??null;$_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($owner,time()+3600,'logged_in');$request->set_header('X-WP-Nonce',wp_create_nonce('wp_rest'));
- try{$private=\SwimLogEvaluation\REST_API::calendar($request);$verify(3===count($private->get_data()['workouts'])&&'private, no-store'===$private->get_headers()['Cache-Control'],'Owner cookie and nonce permit private no-store land calendar');}finally{if(null===$old_cookie)unset($_COOKIE[LOGGED_IN_COOKIE]);else $_COOKIE[LOGGED_IN_COOKIE]=$old_cookie;}
+ try{$private=\SwimLogEvaluation\REST_API::calendar($request);$verify(4===count($private->get_data()['workouts'])&&'private, no-store'===$private->get_headers()['Cache-Control'],'Owner cookie and nonce permit private no-store land calendar');}finally{if(null===$old_cookie)unset($_COOKIE[LOGGED_IN_COOKIE]);else $_COOKIE[LOGGED_IN_COOKIE]=$old_cookie;}
  update_user_meta($owner,'swimlog_public_results','1');update_user_meta($owner,'swimlog_public_ows_routes','1');
  $state=\SwimLogEvaluation\Workout_Visibility::get_for_owner($pool_id);$grant=\SwimLogEvaluation\Workout_Visibility::set_for_owner($pool_id,array('visibility'=>'public','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$pool_id),$state['revision']);$verify(!is_wp_error($grant),'Explicitly share synthetic swim without sharing land history');
  wp_set_current_user(0);$public=\SwimLogEvaluation\Shortcodes::render_log(array('user'=>$owner,'year'=>$year,'month'=>$month));
@@ -130,7 +147,7 @@ try{
  try{Admin_Land_Activities::render($w,$owner);}catch(RuntimeException $e){$denied='expected owner denial'===$e->getMessage();}
  $verify($denied,'Different owner cannot render land route');
  remove_filter('swimlog_land_activity_imports_enabled',$enable);
- $verify(Land_Activity::enabled()&&array('lap_swimming','open_water_swimming','running','walking')===Land_Activity::garmin_types(),'Production run/walk imports enabled; swim types preserved');
+ $verify(Land_Activity::enabled()&&array('lap_swimming','open_water_swimming','running','walking','hiking','indoor_rowing')===Land_Activity::garmin_types(),'Production run/walk imports enabled; swim types preserved');
  WP_CLI::success('Running/walking foundation passed '.$checks.' assertions: gated import, owner persistence, sport-safe duplicates, rebuild, discovery/history, map gaps and privacy.');
 }finally{
  remove_filter('swimlog_land_activity_imports_enabled',$disable);remove_filter('swimlog_land_activity_imports_enabled',$enable);if($http)remove_filter('pre_http_request',$http,10);if($die)remove_filter('wp_die_handler',$die);

@@ -6,7 +6,7 @@ final class ManualWorkoutAdminTest extends TestCase {
   $admin=file_get_contents(dirname(__DIR__).'/admin/class-admin-manual-workout.php');
   $plugin=file_get_contents(dirname(__DIR__).'/includes/class-plugin.php');
   $menu=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');
-  $this->assertStringContainsString("'swimlog-manual-workout', 'manual_workout'",$menu);
+  $this->assertStringContainsString("'swimlog-manual-workout', array( \$this, 'manual_workout' )",$menu);
   $this->assertStringContainsString("'update' === \$action ? 'swimlog_update_manual_workout_' . \$workout_id : 'swimlog_create_manual_workout'",$admin);
   $this->assertStringContainsString('Manual_Workout::save( $user_id, $document, $workout_id )',$admin);
   $this->assertStringContainsString("'segments' => array()",$admin);

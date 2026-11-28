@@ -3,6 +3,7 @@ namespace SwimLogEvaluation;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-ihealth-oauth.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-ihealth-background-sync.php';
 
 /** Administration screen and nonce-protected routes for global iHealth app setup. */
 final class Admin_IHealth {
@@ -37,7 +38,7 @@ final class Admin_IHealth {
      * @return string
      */
     private static function notice_parameter( $key ) {
-        $allowed = array( 'ihealth_status', 'ihealth_added', 'ihealth_updated', 'ihealth_skipped', 'ihealth_duplicates', 'ihealth_possible_duplicates', 'ihealth_conflicts', 'ihealth_invalid', 'ihealth_page', 'ihealth_has_more', 'ihealth_bp_added', 'ihealth_bp_updated', 'ihealth_bp_skipped', 'ihealth_bp_invalid', 'ihealth_bp_page', 'ihealth_bp_has_more' );
+        $allowed = array( 'ihealth_status', 'ihealth_added', 'ihealth_updated', 'ihealth_skipped', 'ihealth_duplicates', 'ihealth_possible_duplicates', 'ihealth_conflicts', 'ihealth_invalid', 'ihealth_page', 'ihealth_has_more', 'ihealth_bp_added', 'ihealth_bp_updated', 'ihealth_bp_skipped', 'ihealth_bp_invalid', 'ihealth_bp_page', 'ihealth_bp_has_more', 'ihealth_bp_problem', 'ihealth_sync_status' );
         if ( ! in_array( $key, $allowed, true ) ) {
             return '';
         }
@@ -98,9 +99,25 @@ final class Admin_IHealth {
         $page = isset( $_POST['page_index'] ) ? absint( wp_unslash( $_POST['page_index'] ) ) : 1;
         $result = IHealth_Blood_Pressure_Import::import_page( (int) get_current_user_id(), $start, $end, $page );
         $args = array( 'page' => self::PAGE, 'ihealth_status' => is_wp_error( $result ) ? 'bp_import_failed' : 'bp_imported' );
-        if ( ! is_wp_error( $result ) ) foreach ( array( 'added', 'updated', 'skipped', 'invalid', 'page', 'has_more' ) as $key ) $args[ 'ihealth_bp_' . $key ] = $result[ $key ];
+        if ( is_wp_error( $result ) ) {
+            $args['ihealth_bp_problem'] = IHealth_Blood_Pressure_Import::failure_reason( $result );
+        } else {
+            foreach ( array( 'added', 'updated', 'skipped', 'invalid', 'page', 'has_more' ) as $key ) $args[ 'ihealth_bp_' . $key ] = $result[ $key ];
+        }
         wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
         exit;
+    }
+
+    /** Save the owner-scoped hourly sync settings after nonce and capability checks. */
+    public function save_background_sync() {
+        self::require_admin();
+        check_admin_referer( 'swimlog_ihealth_background_sync' );
+        $enabled = isset( $_POST['background_sync_enabled'] ) && is_string( $_POST['background_sync_enabled'] )
+            && '1' === sanitize_text_field( wp_unslash( $_POST['background_sync_enabled'] ) );
+        $submitted = isset( $_POST['background_sync_categories'] ) ? map_deep( wp_unslash( $_POST['background_sync_categories'] ), 'sanitize_text_field' ) : array();
+        $categories = is_array( $submitted ) ? array_values( array_filter( $submitted, 'is_string' ) ) : array();
+        $saved = IHealth_Background_Sync::configure( $enabled, $categories );
+        self::return_to_page( $saved ? 'sync_saved' : 'sync_save_failed' );
     }
 
     public function callback() {
@@ -118,7 +135,11 @@ final class Admin_IHealth {
     public function page() {
         self::require_admin();
         $app = IHealth_OAuth::application_view();
-        $connection = IHealth_OAuth::connection( (int) get_current_user_id() );
+        $owner = (int) get_current_user_id();
+        $connection = IHealth_OAuth::connection( $owner );
+        $sync_settings = IHealth_Background_Sync::settings( $owner );
+        $sync_state = get_user_meta( $owner, IHealth_Background_Sync::STATE, true );
+        if ( ! is_array( $sync_state ) ) $sync_state = array();
         $statuses = array(
             'saved' => __( 'The encrypted iHealth app settings were saved. Authorize below to verify them.', 'chriss-swim-training-progress-evaluation' ),
             'verified' => __( 'iHealth confirmed the selected categories and the app credentials were verified.', 'chriss-swim-training-progress-evaluation' ),
@@ -126,6 +147,8 @@ final class Admin_IHealth {
             'authorization_failed' => __( 'iHealth authorization did not complete. Check the credentials, selected categories and registered redirect, then try again.', 'chriss-swim-training-progress-evaluation' ),
             'import_failed' => __( 'The private iHealth import could not be completed. No provider payload was displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
             'bp_import_failed' => __( 'The private iHealth blood-pressure import could not be completed. No provider payload was displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+            'sync_saved' => __( 'iHealth background sync settings were saved.', 'chriss-swim-training-progress-evaluation' ),
+            'sync_save_failed' => __( 'iHealth background sync could not be enabled. Confirm the account is authorized for each selected category and try again.', 'chriss-swim-training-progress-evaluation' ),
         );
         $status = sanitize_key( self::notice_parameter( 'ihealth_status' ) );
         $host = wp_parse_url( IHealth_OAuth::callback_url(), PHP_URL_HOST );
@@ -134,7 +157,25 @@ final class Admin_IHealth {
         <div class="wrap">
             <h1><?php esc_html_e( 'iHealth App Setup', 'chriss-swim-training-progress-evaluation' ); ?></h1>
             <?php if ( isset( $statuses[ $status ] ) ) : ?>
-                <div class="notice <?php echo in_array( $status, array( 'saved', 'verified' ), true ) ? 'notice-success' : 'notice-error'; ?> is-dismissible"><p><?php echo esc_html( $statuses[ $status ] ); ?></p></div>
+                <?php
+                $notice = $statuses[ $status ];
+                if ( 'bp_import_failed' === $status ) {
+                    $bp_messages = array(
+                        'rate_limited' => __( 'iHealth is temporarily limiting requests. Wait and retry later. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'authorization' => __( 'iHealth rejected the request. Confirm Blood Pressure is authorized and the SC and Blood Pressure API SV settings are current, then reauthorize and retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'reauthorize' => __( 'The iHealth access grant needs to be renewed. Reauthorize the account, then retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_unavailable' => __( 'iHealth could not complete the request. Wait and retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_rejected' => __( 'iHealth rejected the request. Confirm the Blood Pressure API settings and authorization, then retry. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'provider_response' => __( 'iHealth returned a response the importer could not read. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'unsupported_unit' => __( 'iHealth returned blood-pressure readings without a recognized mmHg unit. The values were not imported. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'storage' => __( 'The readings could not be saved to private measurements. Retry the import; duplicate checks protect existing readings. No provider readings were displayed or logged.', 'chriss-swim-training-progress-evaluation' ),
+                        'invalid_request' => __( 'The selected dates or page number are invalid. Choose valid dates within 90 days and retry.', 'chriss-swim-training-progress-evaluation' ),
+                    );
+                    $problem = sanitize_key( self::notice_parameter( 'ihealth_bp_problem' ) );
+                    $notice = $bp_messages[ $problem ] ?? $notice;
+                }
+                ?>
+                <div class="notice <?php echo in_array( $status, array( 'saved', 'verified' ), true ) ? 'notice-success' : 'notice-error'; ?> is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div>
             <?php endif; ?>
             <?php if ( 'imported' === $status ) : ?>
                 <div class="notice notice-success is-dismissible"><p><?php
@@ -180,10 +221,56 @@ final class Admin_IHealth {
                 <?php submit_button( __( 'Save iHealth app settings', 'chriss-swim-training-progress-evaluation' ) ); ?>
             </form>
 
+            <hr>
+            <h2><?php esc_html_e( 'iHealth background sync', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+            <p><?php esc_html_e( 'Background sync is off by default. When enabled, WordPress checks hourly for iHealth weight/body-composition and blood-pressure/pulse updates from the last seven days. Select the authorized categories to sync. Each category is processed independently, so a failure in one does not block the other. WordPress scheduled tasks run when the site receives visits unless a system cron is configured.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+            <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+                <input type="hidden" name="action" value="swimlog_ihealth_save_background_sync">
+                <?php wp_nonce_field( 'swimlog_ihealth_background_sync' ); ?>
+                <label><input type="checkbox" name="background_sync_enabled" value="1" <?php checked( $sync_settings['enabled'] ); ?>> <?php esc_html_e( 'Enable hourly iHealth background sync', 'chriss-swim-training-progress-evaluation' ); ?></label>
+                <fieldset>
+                    <legend><?php esc_html_e( 'Categories to sync', 'chriss-swim-training-progress-evaluation' ); ?></legend>
+                    <?php
+                    $weight_ready = is_array( $connection ) && in_array( 'OpenApiWeight', $connection['api_names'], true ) && in_array( 'OpenApiWeight', $app['api_names'], true ) && $app['has_sc'] && $app['has_weight_sv'];
+                    $bp_ready = is_array( $connection ) && in_array( 'OpenApiBP', $connection['api_names'], true ) && in_array( 'OpenApiBP', $app['api_names'], true ) && $app['has_sc'] && $app['has_blood_pressure_sv'];
+                    ?>
+                    <label class="ihealth-api-category"><input type="checkbox" name="background_sync_categories[]" value="weight" <?php checked( in_array( 'weight', $sync_settings['categories'], true ) ); ?> <?php disabled( ! $weight_ready ); ?>> <?php esc_html_e( 'Weight and body composition', 'chriss-swim-training-progress-evaluation' ); ?></label>
+                    <label class="ihealth-api-category"><input type="checkbox" name="background_sync_categories[]" value="blood_pressure" <?php checked( in_array( 'blood_pressure', $sync_settings['categories'], true ) ); ?> <?php disabled( ! $bp_ready ); ?>> <?php esc_html_e( 'Blood pressure and pulse', 'chriss-swim-training-progress-evaluation' ); ?></label>
+                    <?php if ( ! $weight_ready || ! $bp_ready ) : ?><p class="description"><?php esc_html_e( 'A category becomes selectable after its iHealth API scope and signing code are configured and authorized above.', 'chriss-swim-training-progress-evaluation' ); ?></p><?php endif; ?>
+                </fieldset>
+                <?php submit_button( __( 'Save background sync settings', 'chriss-swim-training-progress-evaluation' ), 'secondary', 'submit', false ); ?>
+            </form>
+            <?php if ( $sync_state ) : ?>
+                <p class="description"><?php
+                    $status_labels = array(
+                        'scheduled' => __( 'Scheduled', 'chriss-swim-training-progress-evaluation' ),
+                        'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ),
+                        'complete' => __( 'Last run completed', 'chriss-swim-training-progress-evaluation' ),
+                        'complete_with_errors' => __( 'Last run completed with category errors', 'chriss-swim-training-progress-evaluation' ),
+                        'disabled' => __( 'Disabled', 'chriss-swim-training-progress-evaluation' ),
+                        'job_error' => __( 'Last run could not complete', 'chriss-swim-training-progress-evaluation' ),
+                        'schedule_error' => __( 'Schedule could not be created', 'chriss-swim-training-progress-evaluation' ),
+                    );
+                    $safe_status = sanitize_key( $sync_state['status'] ?? '' );
+                    echo esc_html( $status_labels[ $safe_status ] ?? __( 'Sync status unavailable', 'chriss-swim-training-progress-evaluation' ) );
+                    if ( ! empty( $sync_state['attempt_utc'] ) ) echo ' · ' . esc_html( $sync_state['attempt_utc'] . ' UTC' );
+                    if ( is_array( $sync_state['results'] ?? null ) ) {
+                        $summary = array();
+                        foreach ( $sync_state['results'] as $category => $result ) {
+                            if ( ! is_array( $result ) ) continue;
+                            $label = 'weight' === $category ? __( 'Weight/body composition', 'chriss-swim-training-progress-evaluation' ) : ( 'blood_pressure' === $category ? __( 'Blood pressure/pulse', 'chriss-swim-training-progress-evaluation' ) : '' );
+                            if ( '' === $label ) continue;
+                            $summary[] = sprintf( '%1$s: %2$d added, %3$d updated, %4$d unchanged%5$s', $label, absint( $result['added'] ?? 0 ), absint( $result['updated'] ?? 0 ), absint( $result['skipped'] ?? 0 ), ! empty( $result['error'] ) ? ' · ' . esc_html__( 'needs attention', 'chriss-swim-training-progress-evaluation' ) : '' );
+                        }
+                        if ( $summary ) echo '<br>' . esc_html( implode( ' · ', $summary ) );
+                    }
+                ?></p>
+            <?php endif; ?>
+
             <?php if ( is_array( $connection ) && in_array( 'OpenApiWeight', $connection['api_names'], true ) && $app['has_sc'] && $app['has_weight_sv'] ) : ?>
                 <hr>
                 <h2><?php esc_html_e( 'Import private iHealth weight data', 'chriss-swim-training-progress-evaluation' ); ?></h2>
-                <p><?php esc_html_e( 'This manual import requests one bounded Personal API page. Normalized weight is stored in kilograms when iHealth supplies a recognized weight unit. Other returned composition numbers are retained privately with their original field names and unit marked unknown; they are not displayed, converted, interpreted or used in calculations. Same-instant weights matching another provider at gram precision are marked as duplicates and omitted from the calendar; same-day readings at different times are retained and flagged as possible duplicates. No automatic sync is enabled.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+                <p><?php esc_html_e( 'This manual import requests one bounded Personal API page. Normalized weight is stored in kilograms when iHealth supplies a recognized weight unit. Other returned composition numbers are retained privately with their original field names and unit marked unknown; they are not displayed, converted, interpreted or used in calculations. Same-instant weights matching another provider at gram precision are marked as duplicates and omitted from the calendar; same-day readings at different times are retained and flagged as possible duplicates. Background sync is separately configurable above and is off by default.', 'chriss-swim-training-progress-evaluation' ); ?></p>
                 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                     <input type="hidden" name="action" value="swimlog_ihealth_import_weight">
                     <?php wp_nonce_field( 'swimlog_ihealth_import_weight' ); ?>
@@ -195,7 +282,7 @@ final class Admin_IHealth {
             <?php if ( is_array( $connection ) && in_array( 'OpenApiBP', $connection['api_names'], true ) && $app['has_sc'] && $app['has_blood_pressure_sv'] ) : ?>
                 <hr>
                 <h2><?php esc_html_e( 'Import private iHealth blood pressure and pulse', 'chriss-swim-training-progress-evaluation' ); ?></h2>
-                <p><?php esc_html_e( 'This manual import requests one bounded Personal API page. Pressure is imported only when iHealth reports mmHg. Readings remain private to this connected WordPress administrator and are shown only in the private calendar. Device flags, notes, location fields and source metadata are not imported. Repeating a page is safe and reports counts only; no automatic sync is enabled.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+                <p><?php esc_html_e( 'This manual import requests one bounded Personal API page. Pressure is imported only when iHealth reports mmHg. Readings remain private to this connected WordPress administrator and are shown only in the private calendar. Device flags, notes, location fields and source metadata are not imported. Repeating a page is safe and reports counts only; background sync can be enabled above and is off by default.', 'chriss-swim-training-progress-evaluation' ); ?></p>
                 <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                     <input type="hidden" name="action" value="swimlog_ihealth_import_blood_pressure">
                     <?php wp_nonce_field( 'swimlog_ihealth_import_blood_pressure' ); ?>

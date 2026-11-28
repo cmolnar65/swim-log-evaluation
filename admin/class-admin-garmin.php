@@ -15,11 +15,11 @@ final class Admin_Garmin {
         if ( ! Land_Activity::enabled() || ! isset( $values[$key] ) || ! is_array( $values[$key] ) ) return array();
         $selected = array();
         foreach ( $values[$key] as $value ) if ( is_string( $value ) ) $selected[] = sanitize_key( wp_unslash( $value ) );
-        return array_values( array_intersect( array( 'running', 'walking' ), $selected ) );
+        return array_values( array_intersect( array( 'running', 'walking', 'hiking', 'indoor_rowing' ), $selected ) );
     }
     private static function land_choices( $name, $selected ) {
         if ( ! Land_Activity::enabled() ) return;
-        foreach ( Land_Activity::labels() as $type => $label ) {
+        foreach ( array_intersect_key( Land_Activity::labels(), array_flip( array( 'running', 'walking', 'hiking', 'indoor_rowing' ) ) ) as $type => $label ) {
             ?><p><label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[]" value="<?php echo esc_attr( $type ); ?>" <?php checked( in_array( $type, $selected, true ) ); ?>> <?php echo esc_html( $label ); ?></label></p><?php
         }
     }
@@ -30,7 +30,7 @@ final class Admin_Garmin {
     }
     private static function scheduled_choices( $owner ) {
         $selected = Garmin_Personal_API::scheduled_types( $owner );
-        $labels = array( 'lap_swimming' => __( 'Pool swim', 'chriss-swim-training-progress-evaluation' ), 'open_water_swimming' => __( 'Open water', 'chriss-swim-training-progress-evaluation' ), 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ) );
+        $labels = array_merge( array( 'lap_swimming' => __( 'Pool swim', 'chriss-swim-training-progress-evaluation' ), 'open_water_swimming' => __( 'Open water', 'chriss-swim-training-progress-evaluation' ) ), Land_Activity::labels() );
         ?><input type="hidden" name="garmin_sync_types_present" value="1"><fieldset><legend><?php esc_html_e( 'Activities to synchronize', 'chriss-swim-training-progress-evaluation' ); ?></legend><?php
         foreach ( Land_Activity::garmin_types() as $type ) {
             ?><p><label><input type="checkbox" name="garmin_sync_types[]" value="<?php echo esc_attr( $type ); ?>" <?php checked( in_array( $type, $selected, true ) ); ?>> <?php echo esc_html( $labels[$type] ); ?></label></p><?php
@@ -54,7 +54,7 @@ final class Admin_Garmin {
 	}
 
 	private static function garmin_activity_match_status( $user_id, $activity ) {
-		$type = isset( $activity['activityType']['typeKey'] ) ? (string) $activity['activityType']['typeKey'] : '';
+		$type = isset( $activity['activityType']['typeKey'] ) ? Land_Activity::normalize_garmin_type( $activity['activityType']['typeKey'] ) : '';
 		if ( ! in_array( $type, Land_Activity::garmin_types(), true ) ) {
 			return 'none';
 		}
@@ -186,7 +186,7 @@ final class Admin_Garmin {
 				$requested_activity_id = isset( $_POST['garmin_activity_id'] ) ? absint( wp_unslash( $_POST['garmin_activity_id'] ) ) : 0;
 				if ( ! $requested_activity_id || $requested_activity_id !== $detail_id ) {
 					$error = __( 'Invalid Garmin activity import request.', 'chriss-swim-training-progress-evaluation' );
-				} elseif ( ! is_array( $activity_detail ) || ! isset( $activity_detail['activityTypeDTO']['typeKey'] ) || ! in_array( (string) $activity_detail['activityTypeDTO']['typeKey'], Land_Activity::garmin_types(), true ) ) {
+				} elseif ( ! is_array( $activity_detail ) || ! isset( $activity_detail['activityTypeDTO']['typeKey'] ) || '' === Land_Activity::normalize_garmin_type( $activity_detail['activityTypeDTO']['typeKey'] ) ) {
 					$error = __( 'This Garmin activity type is not enabled for import.', 'chriss-swim-training-progress-evaluation' );
 				} else {
 					$requested_location_id = isset( $_POST['location_id'] ) ? absint( wp_unslash( $_POST['location_id'] ) ) : 0;
@@ -219,12 +219,12 @@ final class Admin_Garmin {
 					$counts = array( 'imported' => 0, 'already' => 0, 'pending' => 0, 'failed' => 0 );
 					foreach ( $selected as $selected_id ) {
 						$detail = Garmin_Personal_API::activity( $user_id, $selected_id );
-						if ( is_wp_error( $detail ) || ! is_array( $detail ) || ! isset( $detail['activityTypeDTO']['typeKey'] ) || ! in_array( (string) $detail['activityTypeDTO']['typeKey'], Land_Activity::garmin_types(), true ) ) {
+						if ( is_wp_error( $detail ) || ! is_array( $detail ) || ! isset( $detail['activityTypeDTO']['typeKey'] ) || '' === Land_Activity::normalize_garmin_type( $detail['activityTypeDTO']['typeKey'] ) ) {
 							$batch_results[] = array( 'activity_id' => $selected_id, 'status' => 'failed', 'message' => is_wp_error( $detail ) ? $detail->get_error_message() : __( 'This Garmin activity type is not enabled for import.', 'chriss-swim-training-progress-evaluation' ) );
 							$counts['failed']++;
 							continue;
 						}
-						$selected_type = (string) $detail['activityTypeDTO']['typeKey'];
+						$selected_type = Land_Activity::normalize_garmin_type( $detail['activityTypeDTO']['typeKey'] );
 						$location_id = 'open_water_swimming' === $selected_type ? $garmin_batch_location_id : 0;
 						$result = Garmin_Personal_API::import_activity( $user_id, $selected_id, $location_id );
 						if ( is_wp_error( $result ) ) {

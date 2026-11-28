@@ -19,16 +19,16 @@ final class Garmin_Measurement_Sync {
 
     public static function categories( $owner ) {
         $saved = get_user_meta( $owner, self::PREF, true );
-        return is_array( $saved ) ? array_values( array_intersect( array( 'weight', 'body_composition', 'spo2' ), $saved ) ) : array();
+        return is_array( $saved ) ? array_values( array_intersect( array( 'weight', 'body_composition', 'spo2', 'heart_rate' ), $saved ) ) : array();
     }
 
     /** Called only for the current owner after the settings form's nonce check. */
     public static function configure( $categories ) {
         $owner = (int) get_current_user_id();
         if ( ! $owner || ! current_user_can( 'swimlog_manage_own_workouts' ) ) return false;
-        if ( ! is_array( $categories ) || count( $categories ) > 3 ) return false;
+        if ( ! is_array( $categories ) || count( $categories ) > 4 ) return false;
         foreach ( $categories as $category ) {
-            if ( ! is_string( $category ) || ! in_array( $category, array( 'weight', 'body_composition', 'spo2' ), true ) ) return false;
+            if ( ! is_string( $category ) || ! in_array( $category, array( 'weight', 'body_composition', 'spo2', 'heart_rate' ), true ) ) return false;
         }
         update_user_meta( $owner, self::GENERATION, wp_generate_uuid4() );
         self::clear( $owner );

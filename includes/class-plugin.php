@@ -17,12 +17,16 @@ final class Plugin {
 		// calendar, shortcode, block, and administration services. Load it before
 		// any of those services can be invoked through WordPress hooks or admin pages.
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
+        require_once SWIMLOG_EVALUATION_DIR . 'includes/class-ihealth-background-sync.php';
+        IHealth_Background_Sync::register();
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-unit-preferences.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-visibility.php';
         add_action('deleted_user',array('SwimLogEvaluation\\Workout_Visibility','deleted_user'));
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-measurement-store.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-connect-import.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-connect-authorization.php';
+		add_action( 'admin_post_swimlog_hc_authorize', array( 'SwimLogEvaluation\\Health_Connect_Authorization', 'handle_admin_post' ) );
 		Health_Connect_Import::register();
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-planned-workout.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout.php';
@@ -47,6 +51,7 @@ final class Plugin {
 			add_action( 'admin_post_swimlog_ihealth_connect', array( $ihealth_admin, 'connect' ) );
 			add_action( 'admin_post_swimlog_ihealth_import_weight', array( $ihealth_admin, 'import_weight' ) );
 			add_action( 'admin_post_swimlog_ihealth_import_blood_pressure', array( $ihealth_admin, 'import_blood_pressure' ) );
+            add_action( 'admin_post_swimlog_ihealth_save_background_sync', array( $ihealth_admin, 'save_background_sync' ) );
 			add_action( 'admin_post_swimlog_ihealth_oauth_callback', array( $ihealth_admin, 'callback' ) );
 			require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin.php';
 			$admin = new Admin();
