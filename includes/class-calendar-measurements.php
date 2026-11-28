@@ -10,12 +10,12 @@ final class Calendar_Measurements {
             && current_user_can( 'swimlog_view_own_results' ) && current_user_can( 'swimlog_manage_own_workouts' );
     }
 
-    public static function range( $start, $end ) {
+    public static function range( $start, $end, $maximum_span_days = 61 ) {
         if ( ! is_string( $start ) || ! is_string( $end ) ) return self::error( 'date', 400 );
         $tz = new \DateTimeZone( 'UTC' );
         $a = \DateTimeImmutable::createFromFormat( '!Y-m-d', $start, $tz );
         $b = \DateTimeImmutable::createFromFormat( '!Y-m-d', $end, $tz );
-        if ( ! $a || ! $b || $a->format( 'Y-m-d' ) !== $start || $b->format( 'Y-m-d' ) !== $end || $b < $a || $a->diff( $b )->days > 61 ) return self::error( 'date', 400 );
+        if ( ! $a || ! $b || $a->format( 'Y-m-d' ) !== $start || $b->format( 'Y-m-d' ) !== $end || $b < $a || $a->diff( $b )->days > absint( $maximum_span_days ) ) return self::error( 'date', 400 );
         return array( 'start' => $start, 'end' => $end, 'end_exclusive' => $b->modify( '+1 day' )->format( 'Y-m-d' ) );
     }
 
@@ -69,10 +69,10 @@ final class Calendar_Measurements {
     }
 
     /** Indexed, bounded owner queries; derived sleep does not alter stored measurement dates. */
-    public static function for_user( $owner, $start, $end ) {
+    public static function for_user( $owner, $start, $end, $maximum_span_days = 61 ) {
         global $wpdb;
         if ( ! self::authorized( $owner ) ) return self::error( 'forbidden' );
-        $range = self::range( $start, $end );
+        $range = self::range( $start, $end, $maximum_span_days );
         if ( is_wp_error( $range ) ) return $range;
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-measurement-store.php';
         $reports_table = Database::table( 'health_reports' );

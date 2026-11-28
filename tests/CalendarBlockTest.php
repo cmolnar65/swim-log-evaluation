@@ -219,4 +219,17 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringNotContainsString('swimlog_calendar',$shortcodes);
   $this->assertStringNotContainsString("self::table( 'calendar' )",$database);
  }
+ public function test_calendar_marks_site_today_in_month_week_and_mobile_agenda(){
+  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
+  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
+  $this->assertStringContainsString('data-site-today=', $blocks);
+  $this->assertStringContainsString("wp_date( 'Y-m-d', null, wp_timezone() )", $blocks);
+  $this->assertStringContainsString('function markToday( root, cell, date )',$view);
+  $this->assertSame(2,substr_count($view,"markToday( root, cell, key );"));
+  $this->assertStringContainsString("markToday( root, group, key );",$view);
+  $this->assertStringContainsString('.swimlog-calendar-day.is-today',$css);
+  $this->assertStringContainsString('.swimlog-calendar-agenda-day.is-today',$css);
+ }
+
 }

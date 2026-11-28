@@ -22,6 +22,7 @@ final class Admin {
 		// Overview.
 		$this->submenu( 'swimlog-dashboard', __( 'Dashboard', 'chriss-swim-training-progress-evaluation' ), 'swimlog_view_own_results', 'swimlog-dashboard', 'dashboard' );
 		$this->submenu( 'swimlog-dashboard', __( 'Calendar', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', 'swimlog-calendar', 'calendar' );
+		$this->submenu( 'swimlog-dashboard', __( 'Health Summary', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', 'swimlog-health-summary', 'health_summary' );
 
 		// Workout records, imports and prescriptions.
 		$this->submenu( 'swimlog-dashboard', __( 'Workouts', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', 'swimlog-workouts', 'workouts' );
@@ -69,6 +70,10 @@ final class Admin {
 			is_file( $admin_css ) ? SWIMLOG_EVALUATION_VERSION . '.' . filemtime( $admin_css ) : SWIMLOG_EVALUATION_VERSION
 		);
 		$admin_js = SWIMLOG_EVALUATION_DIR . 'assets/js/admin.js';
+		if ( false !== strpos( (string) $hook_suffix, 'swimlog-health-summary' ) ) {
+			$health_css = SWIMLOG_EVALUATION_DIR . 'assets/css/health-summary.css';
+			wp_enqueue_style( 'swimlog-health-summary', SWIMLOG_EVALUATION_URL . 'assets/css/health-summary.css', array( 'swimlog-admin' ), is_file( $health_css ) ? SWIMLOG_EVALUATION_VERSION . '.' . filemtime( $health_css ) : SWIMLOG_EVALUATION_VERSION );
+		}
 		if ( is_file( $admin_js ) ) {
 			wp_enqueue_script(
 				'swimlog-admin',
@@ -122,6 +127,11 @@ final class Admin {
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-calendar' );
 		echo Blocks::render_calendar_for_user( $user_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared calendar renderer returns escaped markup.
 		?></div><?php
+	}
+
+	public function health_summary() {
+		require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-health-summary.php';
+		Admin_Health_Summary::page();
 	}
 
 	public function handle_structured_workout_actions() {
