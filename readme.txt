@@ -39,7 +39,7 @@ PHP 7.4 through 8.5 and WordPress 6.2 or later are supported. See the Changelog 
 = 1.5-dev (unreleased) =
 * Group related administration pages under Workouts, Training Plans, Analytics, Events, and Configuration workspaces while retaining existing page URLs and capability checks.
 * Highlight the current site date in month and week calendars, including the responsive mobile agenda.
-* Add an owner-only printable health summary with configurable date ranges (last 30 days by default), blood pressure, weight, pulse oximetry and workout average heart rate.
+* Add an owner-only printable health summary with configurable date ranges (last 30 days by default), blood pressure, weight, pulse oximetry, Garmin daily resting heart rate and workout average heart rate, with range maximum, minimum and average resting heart rate.
 * Extend Health Connect workout imports to accept cycling, hiking, and indoor rowing; retain available laps/splits, exercise segments, speed samples, calorie summaries, and route coordinates.
 * Add hiking and indoor rowing to FIT, Health Connect, Garmin, private calendar summaries, and manual activity entry. Imported splits and GPS are stored owner-scoped and remain private; cycling stays separate from swimming totals.
 * Add additive private schema 1.9 detail storage. Validate detail counts, intervals, units, speed, calorie, cadence and power ranges, and GPS coordinates before persistence; include all details in the source-content hash so changed data conflicts instead of overwriting.

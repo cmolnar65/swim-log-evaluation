@@ -35,7 +35,7 @@ async function scenario(engine,name,options){
   const root=page.locator('#swimlog-garmin-history');
   assert.equal(await root.getByLabel('Start date',{exact:true}).count(),1);
   await root.getByLabel('Start date',{exact:true}).fill('2018-01-01');await root.getByLabel('End date',{exact:true}).fill('2018-12-31');
-  await root.getByLabel('Pool swims',{exact:true}).check();await root.getByLabel('Weight',{exact:true}).check();await root.getByLabel('SpO2 provider summaries',{exact:true}).check();
+  await root.getByLabel('Pool swims',{exact:true}).check();await root.getByLabel('Weight',{exact:true}).check();await root.getByLabel('SpO2 provider summaries',{exact:true}).check();await root.getByLabel('Resting heart rate',{exact:true}).check();
   await page.evaluate(()=>{window.historySubmissions=[];document.addEventListener('submit',event=>{event.preventDefault();window.historySubmissions.push(Object.fromEntries(new FormData(event.target)));});});
   await root.getByRole('button',{name:'Start historical import',exact:true}).click();
   let sent=await page.evaluate(()=>window.historySubmissions.pop());assert.equal(sent.history_start,'2018-01-01');assert.equal(sent.history_end,'2018-12-31');assert.equal(sent.swimlog_history_action,'start');assert(sent._wpnonce);assert(!('owner' in sent));

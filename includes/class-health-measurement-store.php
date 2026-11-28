@@ -54,6 +54,7 @@ final class Health_Measurement_Store {
     }
 
     private static function units( $category, $summary ) {
+        if ( 'heart_rate' === $category ) return $summary ? array( 'resting' => 'bpm', 'seven_day_average' => 'bpm' ) : array();
         if ( 'spo2' === $category ) {
             return array_fill_keys( $summary ? array( 'average', 'lowest', 'latest', 'sleep_average', 'next_sleep_average', 'seven_day_average' ) : array( 'spo2' ), '%' );
         }
@@ -65,7 +66,7 @@ final class Health_Measurement_Store {
     }
 
     public static function normalize_values( $category, $values, $summary = false ) {
-        if ( ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2' ), true ) ) return self::error( 'category' );
+        if ( ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ( 'heart_rate' === $category && ! $summary ) ) return self::error( 'category' );
         if ( ! is_array( $values ) || ( ! $summary && ! $values ) ) return self::error( 'values' );
         $units = self::units( $category, $summary );
         $out = array();
@@ -73,7 +74,7 @@ final class Health_Measurement_Store {
             if ( ! isset( $units[ $name ] ) || ! is_array( $entry ) || array_diff( array_keys( $entry ), array( 'value', 'unit' ) ) || ! isset( $entry['value'], $entry['unit'] ) || $units[ $name ] !== $entry['unit'] ) return self::error( 'unit' );
             $value = self::decimal( $entry['value'] );
             if ( is_wp_error( $value ) ) return $value;
-            if ( ( '%' === $entry['unit'] && (float) $value > 100 ) || ( ( 'spo2' === $category || in_array( $name, array( 'weight', 'lean_body_mass', 'systolic', 'diastolic', 'pulse' ), true ) ) && (float) $value <= 0 ) ) return self::error( 'value' );
+            if ( ( '%' === $entry['unit'] && (float) $value > 100 ) || ( ( 'spo2' === $category || in_array( $name, array( 'weight', 'lean_body_mass', 'systolic', 'diastolic', 'pulse', 'resting', 'seven_day_average' ), true ) ) && (float) $value <= 0 ) || ( 'heart_rate' === $category && (float) $value > 255 ) ) return self::error( 'value' );
             $out[ $name ] = array( 'value' => $value, 'unit' => $entry['unit'] );
         }
         if ( 'blood_pressure' === $category && ! $summary && ( ! isset( $out['systolic'] ) || ! isset( $out['diastolic'] ) ) ) return self::error( 'pair' );
@@ -219,8 +220,9 @@ final class Health_Measurement_Store {
         $provider = $report['provider'] ?? '';
         $category = $report['category'] ?? '';
         $day = $report['calendar_date'] ?? '';
-        if ( ! in_array( $provider, array( 'garmin', 'ihealth', 'health_connect' ), true ) || ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2' ), true ) || ! self::date( $day ) ) return self::error( 'report' );
+        if ( ! in_array( $provider, array( 'garmin', 'ihealth', 'health_connect' ), true ) || ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ! self::date( $day ) ) return self::error( 'report' );
         if ( $health_connect && 'health_connect' !== $provider ) return self::error( 'forbidden' );
+        if ( 'heart_rate' === $category && 'garmin' !== $provider ) return self::error( 'report' );
         if ( 'ihealth' === $provider && ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure' ), true ) ) return self::error( 'report' );
         if ( 'health_connect' === $provider && ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure' ), true ) ) return self::error( 'report' );
         $fetched = self::timestamp( $report['fetched_at_utc'] ?? '' );

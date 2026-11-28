@@ -637,7 +637,7 @@ final class Garmin_Personal_API {
             return new \WP_Error( 'swimlog_health_forbidden', __( 'You cannot import these measurements.', 'chriss-swim-training-progress-evaluation' ) );
         }
         $parsed = is_string( $date ) ? \DateTimeImmutable::createFromFormat( '!Y-m-d', $date, new \DateTimeZone( 'UTC' ) ) : false;
-        if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || ! in_array( $kind, array( 'weight', 'spo2' ), true ) ) {
+        if ( ! $parsed || $parsed->format( 'Y-m-d' ) !== $date || ! in_array( $kind, array( 'weight', 'spo2', 'heart_rate' ), true ) ) {
             return new \WP_Error( 'swimlog_health_request', __( 'Invalid measurement request.', 'chriss-swim-training-progress-evaluation' ) );
         }
         $cooldown = (int) get_transient( 'swimlog_health_retry_' . $user_id );
@@ -646,7 +646,7 @@ final class Garmin_Personal_API {
         if ( ! isset( $tokens[ $user_id ] ) ) $tokens[ $user_id ] = self::access_token( $user_id );
         $token = $tokens[ $user_id ];
         if ( is_wp_error( $token ) ) return $token;
-        $path = 'weight' === $kind ? 'weight-service/weight/all/' . $date . '/' . $date : 'wellness-service/wellness/daily/spo2acclimation/' . $date;
+        $path = 'weight' === $kind ? 'weight-service/weight/all/' . $date . '/' . $date : ( 'spo2' === $kind ? 'wellness-service/wellness/daily/spo2acclimation/' . $date : 'wellness-service/wellness/dailyHeartRate?date=' . rawurlencode( $date ) );
         $response = wp_remote_get( self::API_BASE . $path, array(
             'timeout' => 8, 'redirection' => 0, 'limit_response_size' => 1048577,
             'headers' => array( 'Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json' ),
@@ -667,7 +667,7 @@ final class Garmin_Personal_API {
         $body = wp_remote_retrieve_body( $response );
         if ( strlen( $body ) > 1048576 || '' === trim( $body ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an empty or oversized response. Nothing from this response was imported.', 'chriss-swim-training-progress-evaluation' ) );
         $first = substr( ltrim( $body ), 0, 1 );
-        if ( ( 'weight' === $kind && '[' !== $first ) || ( 'spo2' === $kind && '{' !== $first ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an unexpected measurement structure.', 'chriss-swim-training-progress-evaluation' ) );
+        if ( ( 'weight' === $kind && '[' !== $first ) || ( 'spo2' === $kind && '{' !== $first ) || ( 'heart_rate' === $kind && '{' !== $first ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an unexpected measurement structure.', 'chriss-swim-training-progress-evaluation' ) );
         $data = json_decode( $body, true, 32 );
         if ( JSON_ERROR_NONE !== json_last_error() || ! is_array( $data ) ) return new \WP_Error( 'swimlog_health_response', __( 'Garmin returned an invalid measurement response. Nothing from this response was imported.', 'chriss-swim-training-progress-evaluation' ) );
         return $data;

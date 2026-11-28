@@ -89,7 +89,7 @@ final class Garmin_History_Jobs {
     }
     private static function categories( $selected ) {
         if ( ! is_array( $selected ) || ! $selected || count( $selected ) > 7 ) return false;
-        foreach ( $selected as $category ) if ( ! is_string( $category ) || ! in_array( $category, array_merge( Land_Activity::garmin_types(), array( 'weight', 'body_composition', 'spo2' ) ), true ) ) return false;
+        foreach ( $selected as $category ) if ( ! is_string( $category ) || ! in_array( $category, array_merge( Land_Activity::garmin_types(), array( 'weight', 'body_composition', 'spo2', 'heart_rate' ) ), true ) ) return false;
         return array_values( array_unique( $selected ) );
     }
     public static function start( $start, $end, $selected ) {

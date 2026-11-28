@@ -10,8 +10,8 @@ final class Garmin_Measurement_Import {
     }
 
     public static function range( $start, $end, $categories ) {
-        if ( ! is_string( $start ) || ! is_string( $end ) || ! is_array( $categories ) || ! $categories || count( $categories ) > 3 ) return self::error();
-        foreach ( $categories as $category ) if ( ! is_string( $category ) || ! in_array( $category, array( 'weight', 'body_composition', 'spo2' ), true ) ) return self::error();
+        if ( ! is_string( $start ) || ! is_string( $end ) || ! is_array( $categories ) || ! $categories || count( $categories ) > 4 ) return self::error();
+        foreach ( $categories as $category ) if ( ! is_string( $category ) || ! in_array( $category, array( 'weight', 'body_composition', 'spo2', 'heart_rate' ), true ) ) return self::error();
         $tz = new \DateTimeZone( 'UTC' );
         $a = \DateTimeImmutable::createFromFormat( '!Y-m-d', $start, $tz );
         $b = \DateTimeImmutable::createFromFormat( '!Y-m-d', $end, $tz );
@@ -74,11 +74,21 @@ final class Garmin_Measurement_Import {
 
     /** Pure schema adapter. Unsupported fields are counted, never assigned guessed units. */
     public static function normalize( $category, $day, $data, $fetched ) {
-        if ( ! in_array( $category, array( 'weight', 'body_composition', 'spo2' ), true ) || ! is_array( $data ) ) return self::error();
+        if ( ! in_array( $category, array( 'weight', 'body_composition', 'spo2', 'heart_rate' ), true ) || ! is_array( $data ) ) return self::error();
         $report = array( 'provider' => 'garmin', 'category' => $category, 'calendar_date' => $day, 'fetched_at_utc' => $fetched, 'summary' => array(), 'context' => array( 'normalization_version' => 'garmin-measurements-v1' ) );
         $rows = array();
         $excluded = 0;
-        if ( 'spo2' === $category ) {
+        if ( 'heart_rate' === $category ) {
+            if ( array() === $data ) return array( 'report' => $report, 'observations' => array(), 'excluded' => 0, 'empty' => true );
+            if ( ! isset( $data['calendarDate'] ) || $day !== $data['calendarDate'] ) return self::error();
+            foreach ( array( 'restingHeartRate' => 'resting', 'lastSevenDaysAvgRestingHeartRate' => 'seven_day_average' ) as $source => $target ) {
+                if ( ! isset( $data[ $source ] ) ) continue;
+                if ( ! self::number( $data[ $source ] ) || (float) $data[ $source ] > 255 ) { ++$excluded; continue; }
+                $report['summary'][ $target ] = array( 'value' => self::decimal_value( $data[ $source ] ), 'unit' => 'bpm' );
+            }
+            // Garmin's all-day maxHeartRate/minHeartRate are not resting values.
+            foreach ( array( 'maxHeartRate', 'minHeartRate' ) as $field ) if ( isset( $data[ $field ] ) ) ++$excluded;
+        } elseif ( 'spo2' === $category ) {
             if ( array() === $data ) return array( 'report' => $report, 'observations' => array(), 'excluded' => 0, 'empty' => true );
             if ( ! isset( $data['calendarDate'] ) || $day !== $data['calendarDate'] ) return self::error();
             $fields = array( 'averageSpO2' => 'average', 'lowestSpO2' => 'lowest', 'latestSpO2' => 'latest', 'avgSleepSpO2' => 'sleep_average', 'avgTomorrowSleepSpO2' => 'next_sleep_average', 'lastSevenDaysAvgSpO2' => 'seven_day_average' );
@@ -153,7 +163,7 @@ final class Garmin_Measurement_Import {
             foreach ( $categories as $category ) {
                 $result = array( 'date' => $day, 'category' => $category, 'status' => 'not_attempted', 'added' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'excluded' => 0, 'reports_added' => 0, 'reports_updated' => 0, 'reports_skipped' => 0 );
                 if ( $stop || microtime( true ) - $started >= 20 ) { $results[] = $result; continue; }
-                $kind = 'spo2' === $category ? 'spo2' : 'weight';
+                $kind = in_array( $category, array( 'spo2', 'heart_rate' ), true ) ? $category : 'weight';
                 if ( ! array_key_exists( $kind, $responses ) ) $responses[ $kind ] = Garmin_Personal_API::measurement_day( $owner, $kind, $day );
                 $data = $responses[ $kind ];
                 if ( is_wp_error( $data ) ) {

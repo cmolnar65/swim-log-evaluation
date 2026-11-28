@@ -51,6 +51,24 @@ final class Admin_Health_Summary {
 		if ( isset( $rows[ $date ] ) && is_string( $value ) && '' !== $value ) $rows[ $date ][ $column ][] = $value;
 	}
 
+	/** Escape each display item while preserving the requested line breaks. */
+	public static function format_cell_values( $values ) {
+		$values = array_values( array_filter( (array) $values, static function ( $value ) { return is_string( $value ) && '' !== $value; } ) );
+		return $values ? implode( '<br>', array_map( 'esc_html', $values ) ) : '—';
+	}
+
+	/** Summarize Garmin's daily resting readings across the selected report range. */
+	public static function resting_heart_rate_summary( $rows ) {
+		$values = array();
+		foreach ( (array) $rows as $row ) {
+			foreach ( (array) ( $row['resting_heart_rate_values'] ?? array() ) as $value ) {
+				if ( is_numeric( $value ) && is_finite( (float) $value ) && (float) $value > 0 && (float) $value <= 255 ) $values[] = (float) $value;
+			}
+		}
+		if ( ! $values ) return array();
+		return array( 'maximum' => max( $values ), 'minimum' => min( $values ), 'average' => array_sum( $values ) / count( $values ) );
+	}
+
 	/**
 	 * Group stored health readings and workout average heart rates into dated rows.
 	 * Multiple same-day readings stay individually identifiable by source and time.
@@ -63,7 +81,7 @@ final class Admin_Health_Summary {
 		$last = self::parse_date( $range['end'] );
 		while ( $date <= $last ) {
 			$key = $date->format( 'Y-m-d' );
-			$rows[ $key ] = array( 'date' => $key, 'blood_pressure' => array(), 'weight' => array(), 'spo2' => array(), 'heart_rate' => array() );
+			$rows[ $key ] = array( 'date' => $key, 'blood_pressure' => array(), 'weight' => array(), 'spo2' => array(), 'heart_rate' => array(), 'resting_heart_rate_values' => array() );
 			$date = $date->modify( '+1 day' );
 		}
 
@@ -102,8 +120,17 @@ final class Admin_Health_Summary {
 				}
 			}
 			foreach ( (array) ( $day['reports'] ?? array() ) as $report ) {
-				if ( ! is_array( $report ) || 'spo2' !== ( $report['category'] ?? '' ) ) continue;
+				if ( ! is_array( $report ) ) continue;
 				$values = (array) ( $report['values'] ?? array() );
+				if ( 'heart_rate' === ( $report['category'] ?? '' ) && isset( $values['resting']['value'] ) && is_numeric( $values['resting']['value'] ) ) {
+					$resting = (float) $values['resting']['value'];
+					if ( $resting > 0 && $resting <= 255 ) {
+						$source = isset( $report['source'] ) && is_string( $report['source'] ) ? $report['source'] : __( 'Garmin', 'chriss-swim-training-progress-evaluation' );
+						self::add_value( $rows, $day_date, 'heart_rate', __( 'Resting', 'chriss-swim-training-progress-evaluation' ) . ': ' . self::number( $resting, 0 ) . ' bpm (' . $source . ')' );
+						$rows[ $day_date ]['resting_heart_rate_values'][] = $resting;
+					}
+				}
+				if ( 'spo2' !== ( $report['category'] ?? '' ) ) continue;
 				if ( isset( $values['average']['value'] ) ) {
 					$label = __( 'Average', 'chriss-swim-training-progress-evaluation' ) . ' ';
 					self::add_value( $rows, $day_date, 'spo2', $label . self::number( $values['average']['value'] ) . '% (' . ( $report['source'] ?? __( 'Provider', 'chriss-swim-training-progress-evaluation' ) ) . ' summary)' );
@@ -121,7 +148,7 @@ final class Admin_Health_Summary {
 			$label = $type_labels[ $type ] ?? __( 'Workout', 'chriss-swim-training-progress-evaluation' );
 			$time = self::time_label( $workout );
 			$suffix = $time ? ' (' . $time . ')' : '';
-			self::add_value( $rows, $workout_date, 'heart_rate', self::number( $heart_rate, 0 ) . ' bpm · ' . $label . $suffix );
+			self::add_value( $rows, $workout_date, 'heart_rate', __( 'Workout average', 'chriss-swim-training-progress-evaluation' ) . ': ' . self::number( $heart_rate, 0 ) . ' bpm · ' . $label . $suffix );
 		}
 		return array_values( $rows );
 	}
@@ -166,7 +193,7 @@ final class Admin_Health_Summary {
 		<div class="wrap swimlog-admin swimlog-health-summary">
 			<div class="swimlog-health-summary-controls">
 				<h1><?php esc_html_e( 'Health Summary', 'chriss-swim-training-progress-evaluation' ); ?></h1>
-				<p><?php esc_html_e( 'Private measurements and recorded workout average heart rates for sharing with your health care provider. Each reading is shown individually with its source and time when available.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<p><?php esc_html_e( 'Private measurements, Garmin daily resting heart rates and recorded workout average heart rates for sharing with your health care provider. Each reading is shown individually with its source and time when available.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 					<input type="hidden" name="page" value="swimlog-health-summary">
 					<input type="hidden" name="swimlog_health_summary_submit" value="1">
@@ -181,21 +208,35 @@ final class Admin_Health_Summary {
 			<?php if ( '' === $error ) : ?>
 				<div class="swimlog-health-summary-report">
 					<h2><?php echo esc_html( $user->display_name ); ?> — <?php echo esc_html( $range['start'] . ' to ' . $range['end'] ); ?></h2>
+					<?php
+					$resting_summary = self::resting_heart_rate_summary( $rows );
+					$resting_summary_values = array();
+					if ( $resting_summary ) {
+						$resting_summary_values = array(
+							sprintf( /* translators: %s: heart rate in beats per minute. */ __( 'Maximum resting: %s bpm', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( $resting_summary['maximum'], 0 ) ),
+							sprintf( /* translators: %s: heart rate in beats per minute. */ __( 'Minimum resting: %s bpm', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( $resting_summary['minimum'], 0 ) ),
+							sprintf( /* translators: %s: heart rate in beats per minute. */ __( 'Average resting: %s bpm', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( $resting_summary['average'], 1 ) ),
+						);
+					}
+					?>
 					<table class="widefat striped">
-						<thead><tr><th scope="col"><?php esc_html_e( 'Date', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Blood Pressure', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Weight', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Pulse Oximetry (SpO₂)', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Workout Average Heart Rate', 'chriss-swim-training-progress-evaluation' ); ?></th></tr></thead>
+						<thead><tr><th scope="col"><?php esc_html_e( 'Date', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Blood Pressure', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Weight', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Pulse Oximetry (SpO₂)', 'chriss-swim-training-progress-evaluation' ); ?></th><th scope="col"><?php esc_html_e( 'Heart Rate', 'chriss-swim-training-progress-evaluation' ); ?></th></tr></thead>
 						<tbody>
 							<?php foreach ( $rows as $row ) : ?>
 								<tr>
 									<th scope="row"><?php echo esc_html( $row['date'] ); ?></th>
-									<td><?php echo esc_html( $row['blood_pressure'] ? implode( '; ', $row['blood_pressure'] ) : '—' ); ?></td>
-									<td><?php echo esc_html( $row['weight'] ? implode( '; ', $row['weight'] ) : '—' ); ?></td>
-									<td><?php echo esc_html( $row['spo2'] ? implode( '; ', $row['spo2'] ) : '—' ); ?></td>
-									<td><?php echo esc_html( $row['heart_rate'] ? implode( '; ', $row['heart_rate'] ) : '—' ); ?></td>
+									<td><?php echo wp_kses( self::format_cell_values( $row['blood_pressure'] ), array( 'br' => array() ) ); ?></td>
+									<td><?php echo wp_kses( self::format_cell_values( $row['weight'] ), array( 'br' => array() ) ); ?></td>
+									<td><?php echo wp_kses( self::format_cell_values( $row['spo2'] ), array( 'br' => array() ) ); ?></td>
+									<td><?php echo wp_kses( self::format_cell_values( $row['heart_rate'] ), array( 'br' => array() ) ); ?></td>
 								</tr>
 							<?php endforeach; ?>
 						</tbody>
+						<?php if ( $resting_summary_values ) : ?>
+							<tfoot><tr><th scope="row"><?php esc_html_e( 'Range resting HR', 'chriss-swim-training-progress-evaluation' ); ?></th><td colspan="3"></td><td><?php echo wp_kses( self::format_cell_values( $resting_summary_values ), array( 'br' => array() ) ); ?></td></tr></tfoot>
+						<?php endif; ?>
 					</table>
-					<p><?php esc_html_e( 'Heart-rate values are the workout averages recorded by the source device; they are not resting heart-rate measurements.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<p><?php esc_html_e( 'Resting heart rate is Garmin Connect’s daily resting value. The range maximum, minimum and average use those daily resting values only. Workout average heart rates are shown separately and are not resting measurements.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 					<p class="description"><?php echo esc_html( sprintf( /* translators: %s: report generation date. */ __( 'Generated %s.', 'chriss-swim-training-progress-evaluation' ), wp_date( 'Y-m-d H:i', null, wp_timezone() ) ) ); ?></p>
 				</div>
 			<?php endif; ?>

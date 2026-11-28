@@ -75,6 +75,16 @@ final class HealthMeasurementStoreTest extends TestCase {
         ) as $override ) $this->assertTrue( is_wp_error( Store::normalize_observation( 'spo2', $this->sample( $override ) ) ) );
     }
 
+    public function test_resting_heart_rate_is_a_garmin_summary_not_a_sample() {
+        $valid = Store::normalize_values( 'heart_rate', array( 'resting' => array( 'value' => 52, 'unit' => 'bpm' ), 'seven_day_average' => array( 'value' => 55, 'unit' => 'bpm' ) ), true );
+        $this->assertFalse( is_wp_error( $valid ) );
+        $this->assertSame( '52', $valid['resting']['value'] );
+        $this->assertSame( 'bpm', $valid['resting']['unit'] );
+        $this->assertTrue( is_wp_error( Store::normalize_values( 'heart_rate', array( 'resting' => array( 'value' => 52, 'unit' => 'bpm' ) ) ) ) );
+        $this->assertTrue( is_wp_error( Store::normalize_values( 'heart_rate', array( 'resting' => array( 'value' => 256, 'unit' => 'bpm' ) ), true ) ) );
+        $this->assertTrue( is_wp_error( Store::normalize_values( 'heart_rate', array( 'resting' => array( 'value' => 52, 'unit' => 'bpm' ) ), false ) ) );
+    }
+
     public function test_correction_requires_stable_identity_and_expected_content_hash() {
         $this->assertTrue( is_wp_error( Store::normalize_observation( 'spo2', $this->sample( array( 'confirmed_correction' => true ) ) ) ) );
         $this->assertTrue( is_wp_error( Store::normalize_observation( 'spo2', $this->sample( array( 'external_id' => 'id', 'confirmed_correction' => true ) ) ) ) );

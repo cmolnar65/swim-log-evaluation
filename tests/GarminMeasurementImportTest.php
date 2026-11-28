@@ -7,6 +7,7 @@ require_once dirname( __DIR__ ) . '/includes/class-garmin-measurement-import.php
 final class GarminMeasurementImportTest extends TestCase {
     public function test_range_is_strict_bounded_and_requires_supported_categories() {
         $this->assertCount( 7, Importer::range( '2026-01-01', '2026-01-07', array( 'weight' ) ) );
+        $this->assertCount( 1, Importer::range( '2026-01-01', '2026-01-01', array( 'weight', 'body_composition', 'spo2', 'heart_rate' ) ) );
         foreach ( array(
             array( '2026-01-01', '2026-01-08', array( 'weight' ) ),
             array( '2026-02-30', '2026-03-01', array( 'weight' ) ),
@@ -57,6 +58,22 @@ final class GarminMeasurementImportTest extends TestCase {
         $this->assertSame( '2026-10-01T00:00:00', $result['report']['context']['window_start_local'] );
         $this->assertCount( 0, $result['observations'] );
         $this->assertSame( 3, $result['excluded'] );
+    }
+
+    public function test_daily_resting_heart_rate_uses_only_verified_resting_fields() {
+        $data = array( 'calendarDate' => '2026-10-01', 'restingHeartRate' => 52, 'lastSevenDaysAvgRestingHeartRate' => 55, 'maxHeartRate' => 143, 'minHeartRate' => 42 );
+        $result = Importer::normalize( 'heart_rate', '2026-10-01', $data, '2026-10-02T12:00:00Z' );
+        $this->assertSame( array(), $result['observations'] );
+        $this->assertSame( '52', $result['report']['summary']['resting']['value'] );
+        $this->assertSame( 'bpm', $result['report']['summary']['resting']['unit'] );
+        $this->assertSame( '55', $result['report']['summary']['seven_day_average']['value'] );
+        $this->assertSame( 2, $result['excluded'] );
+        $this->assertFalse( $result['empty'] );
+        $this->assertTrue( is_wp_error( Importer::normalize( 'heart_rate', '2026-10-01', array( 'calendarDate' => '2026-10-02', 'restingHeartRate' => 52 ), '2026-10-02T12:00:00Z' ) ) );
+        $invalid = Importer::normalize( 'heart_rate', '2026-10-01', array( 'calendarDate' => '2026-10-01', 'restingHeartRate' => 256 ), '2026-10-02T12:00:00Z' );
+        $this->assertSame( array(), $invalid['report']['summary'] );
+        $this->assertSame( 1, $invalid['excluded'] );
+        $this->assertTrue( Importer::normalize( 'heart_rate', '2026-10-01', array(), '2026-10-02T12:00:00Z' )['empty'] );
     }
 
     public function test_empty_and_unsupported_data_do_not_become_zero_measurements() {
