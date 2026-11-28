@@ -61,7 +61,7 @@ final class HealthSummaryTest extends TestCase {
 		$this->assertStringContainsString('get_current_user_id()', $page);
 		$this->assertStringContainsString("esc_html_e( 'Heart Rate'", $page );
 		$this->assertStringContainsString("'Maximum resting: %s bpm'", $page );
-		$this->assertStringNotContainsString("implode( '; ', $row['heart_rate'] )", $page );
+		$this->assertStringNotContainsString('implode( \'; \', $row[\'heart_rate\'] )', $page );
 		$this->assertStringNotContainsString('selected_user_id', $page);
 		$this->assertStringContainsString("'swimlog-health-summary', 'health_summary'", $admin);
 	}
