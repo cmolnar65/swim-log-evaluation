@@ -99,8 +99,9 @@ final class Garmin_Personal_API {
 			return array();
 		}
 		$activities = array_values( array_filter( $activities, static function ( $activity ) use ( $activity_types ) {
-			return isset( $activity['activityType']['typeKey'] ) && in_array( (string) $activity['activityType']['typeKey'], $activity_types, true );
-		} ) );
+            $type = isset( $activity['activityType']['typeKey'] ) ? Land_Activity::normalize_garmin_type( $activity['activityType']['typeKey'] ) : '';
+            return '' !== $type && in_array( $type, $activity_types, true );
+        } ) );
 		return $activities;
 	}
 
@@ -622,7 +623,7 @@ final class Garmin_Personal_API {
 		update_user_meta($user_id,'swimlog_garmin_sync_last_attempt',current_time('mysql'));
 		$end=wp_date('Y-m-d');$start=wp_date('Y-m-d',current_time('timestamp')-(7*DAY_IN_SECONDS));$types=self::scheduled_types($user_id);if(!Land_Activity::authorized($user_id)||!current_user_can('swimlog_upload_workouts'))$types=array_values(array_diff($types,array_keys(Land_Activity::labels())));if(!$types)return array('imported'=>0,'already'=>0,'pending'=>0,'open_water_review'=>0,'failed'=>0);$activities=self::recent_activities($user_id,100,$start,$end,$types);if(is_wp_error($activities)){update_user_meta($user_id,'swimlog_garmin_sync_last_error',array('code'=>$activities->get_error_code(),'message'=>$activities->get_error_message()));return $activities;}
 		$result=array('imported'=>0,'already'=>0,'pending'=>0,'open_water_review'=>0,'failed'=>0);
-		foreach((array)$activities as$activity){$id=absint($activity['activityId']??0);$type=(string)($activity['activityType']['typeKey']??'');if(!$id)continue;
+		foreach((array)$activities as$activity){$id=absint($activity['activityId']??0);$type=Land_Activity::normalize_garmin_type($activity['activityType']['typeKey']??'');if(!$id)continue;
 			if(!in_array($type,$types,true))continue;$import=self::import_activity($user_id,$id,0,'open_water_swimming'===$type);if(is_wp_error($import)){if('swimlog_ows_location_review'===$import->get_error_code())$result['open_water_review']++;else$result['failed']++;continue;}$status=(string)($import['status']??'');
 			if('imported'===$status)$result['imported']++;elseif('pending_review'===$status)$result['pending']++;elseif(in_array($status,array('already_associated','associated','file_exists'),true))$result['already']++;else$result['failed']++;
 		}

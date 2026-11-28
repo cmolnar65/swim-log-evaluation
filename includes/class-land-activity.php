@@ -9,6 +9,13 @@ final class Land_Activity {
     public static function garmin_types() {
         return self::enabled() ? array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'hiking', 'indoor_rowing' ) : array( 'lap_swimming', 'open_water_swimming' );
     }
+    /** Map Garmin Connect subtype keys to the supported canonical activity type. */
+    public static function normalize_garmin_type( $type ) {
+        if ( ! is_string( $type ) ) return '';
+        $type = sanitize_key( $type );
+        if ( 'treadmill_running' === $type ) $type = 'running';
+        return in_array( $type, self::garmin_types(), true ) ? $type : '';
+    }
     public static function authorized( $owner ) {
         return is_user_logged_in() && (int) $owner === (int) get_current_user_id()
             && current_user_can( 'swimlog_view_own_results' ) && current_user_can( 'swimlog_manage_own_workouts' );

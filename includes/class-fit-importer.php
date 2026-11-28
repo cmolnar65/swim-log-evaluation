@@ -70,13 +70,13 @@ final class FIT_Importer {
 	private function u32($s,$a){return unpack($a?'N':'V',substr($s,0,4))[1];}
 	private function collect(&$out,$m){if($m['global']===18){$out['session']=$m['fields'];$out['session_count']=($out['session_count']??0)+1;}elseif($m['global']===19)$out['laps'][]=$m['fields'];elseif($m['global']===20)$out['records'][]=$m['fields'];elseif($m['global']===101)$out['lengths'][]=$m['fields'];elseif($m['global']===23)$out['device'][]=$m['fields'];elseif($m['global']===34)$out['activity'][]=$m['fields'];}
 	private function workout_type($session,$lengths){
-		// FIT Profile: running=1, walking=11, rowing=14, hiking=17, swimming=5.
+		// FIT Profile: running=1, walking=11, fitness equipment=4, rowing=15, hiking=17, swimming=5.
 		$sport=isset($session[5])&&is_numeric($session[5])?(int)$session[5]:null;
 		$sub_sport=isset($session[6])&&is_numeric($session[6])?(int)$session[6]:null;
 		if(1===$sport && in_array($sub_sport,array(null,0,1,2,3,4,45,67),true))return 'running';
 		if(11===$sport && in_array($sub_sport,array(null,0,27,30,31),true))return 'walking';
         if(17===$sport && in_array($sub_sport,array(null,0),true))return 'hiking';
-        if(14===$sport && 14===$sub_sport)return 'indoor_rowing';
+        if(in_array($sport,array(4,15),true) && 14===$sub_sport)return 'indoor_rowing';
 		if(5!==$sport)return null;
 		if(17===$sub_sport)return 'pool';
 		if(18===$sub_sport)return 'open_water';
