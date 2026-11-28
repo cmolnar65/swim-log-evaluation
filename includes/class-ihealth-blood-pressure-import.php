@@ -53,9 +53,18 @@ final class IHealth_Blood_Pressure_Import {
     }
 
     private static function unit( $value ) {
-        if ( ! is_string( $value ) ) return null;
-        $unit = strtolower( trim( $value ) );
-        return 'mmhg' === $unit || 'mm hg' === $unit ? 'mmHg' : null;
+        if ( is_int( $value ) || is_float( $value ) ) {
+            // iHealth's BP unit enum is 0 = mmHg and 1 = kPa. Accept only the
+            // mmHg code; never guess or relabel values returned in another unit.
+            if ( ! is_finite( (float) $value ) || 0.0 !== (float) $value ) return null;
+            $unit = '0';
+        } elseif ( is_string( $value ) ) {
+            $unit = strtolower( trim( $value ) );
+        } else {
+            return null;
+        }
+
+        return in_array( $unit, array( '0', 'mmhg', 'mm hg' ), true ) ? 'mmHg' : null;
     }
 
     private static function decimal( $value ) {

@@ -13,7 +13,7 @@ global $wpdb;
 $previous_user = get_current_user_id();
 $old_application = get_option( OAuth::APP_OPTION, null );
 $users = array();
-$payload_unit = 'mmHg';
+$payload_unit = 0;
 $response_status = 200;
 $provider_error = false;
 $empty_page = false;

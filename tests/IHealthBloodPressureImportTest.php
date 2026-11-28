@@ -34,7 +34,10 @@ final class IHealthBloodPressureImportTest extends TestCase {
         $record = array( 'DataID' => 'synthetic-bp-2', 'MDate' => '1793620800', 'HP' => '120', 'LP' => '80' );
         $adapted = Importer::adapt_record( $record, 'mmHg' );
         $this->assertArrayNotHasKey( 'pulse', $adapted['observation']['values'] );
-        $this->assertNull( Importer::adapt_record( $record, '0' ) );
+        $this->assertSame( $adapted['observation']['values'], Importer::adapt_record( $record, 0 )['observation']['values'] );
+        $this->assertSame( $adapted['observation']['values'], Importer::adapt_record( $record, '0' )['observation']['values'] );
+        $this->assertSame( $adapted['observation']['values'], Importer::adapt_record( $record, 0.0 )['observation']['values'] );
+        $this->assertNull( Importer::adapt_record( $record, 1 ) );
         $this->assertNull( Importer::adapt_record( array_merge( $record, array( 'HP' => 'invalid' ) ), 'mmHg' ) );
         $this->assertNull( Importer::adapt_record( array_merge( $record, array( 'LP' => 0 ) ), 'mmHg' ) );
         $this->assertNull( Importer::adapt_record( array_merge( $record, array( 'DataID' => '../invalid' ) ), 'mmHg' ) );
