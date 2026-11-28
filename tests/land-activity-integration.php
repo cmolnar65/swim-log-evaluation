@@ -97,7 +97,7 @@ try{
  $pool=array('user_id'=>$owner,'workout_start'=>$w->workout_start,'workout_type'=>'pool','total_distance_m'=>1000,'original_distance'=>1000,'original_distance_unit'=>'m','elapsed_time_ms'=>1800000,'pool_length_m'=>25,'pool_length_unit'=>'m','created_at'=>current_time('mysql'),'updated_at'=>current_time('mysql'));
  $verify(false!==Database::write('insert',Database::table('workouts'),$pool),'Seed mixed-activity swim');$pool_id=(int)$wpdb->insert_id;$pool_w=Workout::get_for_user($pool_id,$owner);
  $all=Workout::query_for_user($owner,array(),1,100);$swim=Workout::query_for_user($owner,array('swim_only'=>true),1,100);
- $verify(3===$all['total']&&1===$swim['total'],'Private workout log includes run/walk; swim query excludes them');
+ $verify(5===$all['total']&&1===$swim['total'],'Private workout log includes imported and manually entered land activities; swim query excludes them');
  $verify(1===Workout::query_for_user($owner,array('workout_type'=>'running'))['total']&&1===count(Workout::recent_for_user($owner,20)),'Sport filter and swim-only latest widget');
  $date=substr($w->workout_start,0,10);$year=(int)substr($date,0,4);$month=(int)substr($date,5,2);
  $verify(1===count(Workout::for_month($owner,$year,$month))&&3===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
@@ -106,6 +106,8 @@ try{
  $dashboard=\SwimLogEvaluation\Admin_Dashboard::summary($owner,'all');
  $verify(1000.0===(float)$dashboard['totals']->meters&&1===(int)$dashboard['totals']->sessions,'Dashboard swimming total excludes land distance and sessions');
  $calendar=\SwimLogEvaluation\Calendar::for_user($owner,$date,$date,true);$week=null;foreach($calendar['weeks'] as $candidate)if($candidate['workout_count'])$week=$candidate;
+ $today=wp_date('Y-m-d');$manual_calendar=\SwimLogEvaluation\Calendar::for_user($owner,$today,$today,true);$manual_week=$manual_calendar['weeks'][0];
+ $verify(2000.0===$manual_week['hiking_distance_m']&&1===$manual_week['hiking_count']&&5000.0===$manual_week['indoor_rowing_distance_m']&&1===$manual_week['indoor_rowing_count'],'Weekly calendar totals retain manual hiking and indoor rowing separately');
  $verify(3===count($calendar['workouts'])&&1000.0===$week['distance_m']&&5000.0===$week['running_distance_m']&&5000.0===$week['walking_distance_m'],'Calendar keeps swimming, running and walking distance totals separate');
  $verify(1===count(\SwimLogEvaluation\Calendar::for_user($owner,$date,$date)['workouts']),'Calendar defaults exclude private land activities');
  $log=\SwimLogEvaluation\Shortcodes::render_log(array('user'=>$owner,'year'=>$year,'month'=>$month));
