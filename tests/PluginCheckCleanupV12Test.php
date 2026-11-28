@@ -4,6 +4,12 @@ use SwimLogEvaluation\Database;
 use SwimLogEvaluation\Importer;
 
 final class PluginCheckCleanupV12Test extends TestCase {
+    public function test_database_request_cache_uses_php_compatible_object_ids() {
+        $database = file_get_contents( dirname( __DIR__ ) . '/includes/class-database.php' );
+        $this->assertStringContainsString( 'spl_object_id( $wpdb )', $database );
+        $this->assertStringNotContainsString( 'spl_object_hash(', $database );
+    }
+
     public function test_form_authority_queries_bind_the_correct_table_and_workout() {
         global $wpdb;
         $wpdb = new class {
