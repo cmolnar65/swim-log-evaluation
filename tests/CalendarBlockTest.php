@@ -92,6 +92,22 @@ final class CalendarBlockTest extends TestCase {
   foreach(array('workout_count','distance_m','active_time_ms') as $metric)$this->assertStringContainsString('summary.'.$metric,$view);
   foreach(array('calories','tss','fitness','recovery','injury') as $metric)$this->assertStringNotContainsString($metric,$view);
  }
+ public function test_month_calendar_shows_weekly_activity_totals_on_grid_and_mobile_agenda(){
+  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
+  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
+  $this->assertStringContainsString('Calendar::first_day_for_user( $user_id )',$blocks);
+  $this->assertStringContainsString("Calendar::for_user( \$user_id, \$grid_start->format( 'Y-m-d' ), \$grid_end->format( 'Y-m-d' )",$blocks);
+  $this->assertStringContainsString('calendar_week_summary_html',$blocks);
+  $this->assertStringContainsString('Swimming: %1$s · %2$s sessions',$blocks);
+  $this->assertStringContainsString("[ 'running' => __( 'Running'",$blocks);
+  $this->assertStringContainsString("[ 'walking' => __( 'Walking'",$blocks);
+  $this->assertStringContainsString('monthGridRange( focus, root.dataset.firstDay',$view);
+  $this->assertStringContainsString('appendWeekSummary( grid, ( data.weeks || [] )[ weekIndex ] )',$view);
+  $this->assertStringContainsString('appendWeekSummary( agenda, ( data.weeks || [] )[ weekIndex ] )',$view);
+  $this->assertStringContainsString("renderAgenda( root, data, gridStart, end )",$view);
+  $this->assertStringContainsString('.swimlog-calendar-agenda .swimlog-calendar-week-summary',$css);
+ }
  public function test_phase_seven_workout_cards_open_in_calendar_detail_panel(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
   $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');

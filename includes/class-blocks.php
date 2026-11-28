@@ -298,7 +298,12 @@ final class Blocks {
 		$last = $first->modify( 'last day of this month' );
 		$include_land = Land_Activity::authorized( $user_id );
         if ( $include_land ) Land_Activity::no_cache();
-        $data = Calendar::for_user( $user_id, $first->format( 'Y-m-d' ), $last->format( 'Y-m-d' ), $include_land );
+		$first_day = Calendar::first_day_for_user( $user_id );
+		$target = array( 'sunday' => 0, 'monday' => 1, 'saturday' => 6 )[ $first_day ];
+		$grid_start = $first->modify( '-' . ( ( (int) $first->format( 'w' ) - $target + 7 ) % 7 ) . ' days' );
+		$days_forward = ( $target + 6 - (int) $last->format( 'w' ) + 7 ) % 7;
+		$grid_end = $last->modify( '+' . $days_forward . ' days' );
+		$data = Calendar::for_user( $user_id, $grid_start->format( 'Y-m-d' ), $grid_end->format( 'Y-m-d' ), $include_land );
 		if ( is_wp_error( $data ) ) {
 			return '<div class="swimlog-calendar swimlog-calendar-unavailable">' . esc_html__( 'Calendar unavailable.', 'chriss-swim-training-progress-evaluation' ) . '</div>';
 		}
@@ -364,15 +369,38 @@ final class Blocks {
 		$html .= '<div class="swimlog-calendar-status" role="status" aria-live="polite"></div>';
 		$html .= '<div class="swimlog-calendar-grid" role="grid" aria-labelledby="swimlog-calendar-title-' . esc_attr( $user_id ) . '">';
 		foreach ( $labels[ $first_day ] as $label ) $html .= '<div class="swimlog-calendar-weekday" role="columnheader">' . esc_html( $label ) . '</div>';
+		$day_count = 0;
+		$week_index = 0;
 		for ( $date = $grid_start; $date <= $grid_end; $date = $date->modify( '+1 day' ) ) {
 			$key = $date->format( 'Y-m-d' );$outside = $date->format( 'm' ) !== $month->format( 'm' );
 			$html .= '<div class="swimlog-calendar-day' . ( $outside ? ' is-outside-month' : '' ) . '" role="gridcell" data-date="' . esc_attr( $key ) . '"><button type="button" class="swimlog-calendar-date swimlog-calendar-day-toggle" data-calendar-day="' . esc_attr( $key ) . '" aria-haspopup="dialog" aria-expanded="false" aria-label="' . esc_attr( sprintf( /* translators: %s: full calendar date. */ __( 'Open day details for %s', 'chriss-swim-training-progress-evaluation' ), wp_date( 'l, F j, Y', $date->getTimestamp(), $date->getTimezone() ) ) ) . '">' . esc_html( $date->format( 'j' ) ) . '</button>';
 			if ( $key >= wp_date( 'Y-m-d', null, wp_timezone() ) ) $html .= '<button type="button" class="swimlog-calendar-plan-date" data-calendar-plan-date="' . esc_attr( $key ) . '">' . esc_html__( 'Plan workout', 'chriss-swim-training-progress-evaluation' ) . '</button>';
 			if ( ! empty( $items[ $key ] ) ) $html .= implode( '', $items[ $key ] );
 			$html .= '</div>';
+			$day_count++;
+			if ( 0 === $day_count % 7 ) {
+				if ( isset( $data['weeks'][ $week_index ] ) ) $html .= self::calendar_week_summary_html( $data['weeks'][ $week_index ] );
+				$week_index++;
+			}
 		}
 		$html .= '</div><div class="swimlog-calendar-agenda" data-calendar-agenda="1" aria-label="' . esc_attr__( 'Calendar agenda', 'chriss-swim-training-progress-evaluation' ) . '"></div><div class="swimlog-calendar-detail" data-calendar-detail="1" hidden role="region" aria-label="' . esc_attr__( 'Workout details', 'chriss-swim-training-progress-evaluation' ) . '"></div></section>';
 		return $html;
+	}
+
+	/** Render the activity totals beneath a calendar week, matching the standalone calendar. */
+	private static function calendar_week_summary_html( $week ) {
+		$start = \DateTimeImmutable::createFromFormat( '!Y-m-d', (string) $week['start'], wp_timezone() );
+		if ( ! $start ) return '';
+		$swimming = number_format_i18n( (float) $week['distance_m'], ( (float) $week['distance_m'] === floor( (float) $week['distance_m'] ) ) ? 0 : 1 ) . ' m';
+		$html = '<div class="swimlog-calendar-week-summary"><strong>' . esc_html( sprintf( __( 'Week of %s', 'chriss-swim-training-progress-evaluation' ), wp_date( 'M j', $start->getTimestamp(), $start->getTimezone() ) ) ) . '</strong><span>' . esc_html( sprintf( __( 'Swimming: %1$s · %2$s sessions', 'chriss-swim-training-progress-evaluation' ), $swimming, number_format_i18n( (int) $week['workout_count'] ) ) ) . '</span>';
+		foreach ( array( 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ) ) as $sport => $label ) {
+			$count = (int) ( $week[ $sport . '_count' ] ?? 0 );
+			if ( ! $count ) continue;
+			$known = (int) ( $week[ $sport . '_distance_samples' ] ?? 0 );
+			$distance = $known ? number_format_i18n( (float) $week[ $sport . '_distance_m' ], ( (float) $week[ $sport . '_distance_m' ] === floor( (float) $week[ $sport . '_distance_m' ] ) ) ? 0 : 1 ) . ' m' : __( 'Distance unavailable', 'chriss-swim-training-progress-evaluation' );
+			$html .= '<span>' . esc_html( $label . ': ' . $distance ) . '</span>';
+		}
+		return $html . '</div>';
 	}
 
 	private static function calendar_distance_text( $meters, $type, $course, $owner ) {
