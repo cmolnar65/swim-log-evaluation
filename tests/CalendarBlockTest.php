@@ -101,7 +101,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString('calendar_week_summary_html',$blocks);
   $this->assertStringContainsString('Swimming: %1$s · %2$s sessions',$blocks);
   $this->assertStringContainsString("array( 'running' => __( 'Running'",$blocks);
-  $this->assertStringContainsString("'walking' => __( 'Walking'",$blocks);
+  $this->assertStringContainsString("array( 'walking' => __( 'Walking'",$blocks);
   $this->assertStringContainsString('monthGridRange( focus, root.dataset.firstDay',$view);
   $this->assertStringContainsString('appendWeekSummary( grid, ( data.weeks || [] )[ weekIndex ] )',$view);
   $this->assertStringContainsString('appendWeekSummary( agenda, ( data.weeks || [] )[ weekIndex ] )',$view);
@@ -147,9 +147,9 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_eight_agenda_is_used_by_month_and_week_without_new_data_source(){
   $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
-  $this->assertSame(1,substr_count($view,'renderAgenda( root, data, gridStart, end )'));
+  $this->assertSame(1,substr_count($view,'renderAgenda( root, data, first, last )'));
   $this->assertSame(2,substr_count($view,'renderAgenda( root, data, start, end )'));
-  $this->assertStringContainsString('renderAgenda( root, data, gridStart, end )',$view);
+  $this->assertStringContainsString('renderAgenda( root, data, first, last )',$view);
   $this->assertStringContainsString('renderAgenda( root, data, start, end )',$view);
   $this->assertStringContainsString('agendaItemsByDate( data, root )',$view);
   $this->assertStringNotContainsString('agendaUrl',$view);

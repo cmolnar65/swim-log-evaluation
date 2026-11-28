@@ -392,7 +392,11 @@ final class Blocks {
 		$start = \DateTimeImmutable::createFromFormat( '!Y-m-d', (string) $week['start'], wp_timezone() );
 		if ( ! $start ) return '';
 		$swimming = number_format_i18n( (float) $week['distance_m'], ( (float) $week['distance_m'] === floor( (float) $week['distance_m'] ) ) ? 0 : 1 ) . ' m';
-		$html = '<div class="swimlog-calendar-week-summary"><strong>' . esc_html( sprintf( __( 'Week of %s', 'chriss-swim-training-progress-evaluation' ), wp_date( 'M j', $start->getTimestamp(), $start->getTimezone() ) ) ) . '</strong><span>' . esc_html( sprintf( __( 'Swimming: %1$s · %2$s sessions', 'chriss-swim-training-progress-evaluation' ), $swimming, number_format_i18n( (int) $week['workout_count'] ) ) ) . '</span>';
+		/* translators: %s: date on which this calendar week starts. */
+		$week_label = sprintf( __( 'Week of %s', 'chriss-swim-training-progress-evaluation' ), wp_date( 'M j', $start->getTimestamp(), $start->getTimezone() ) );
+		/* translators: 1: weekly swimming distance; 2: number of swim sessions. */
+		$swimming_label = sprintf( __( 'Swimming: %1$s · %2$s sessions', 'chriss-swim-training-progress-evaluation' ), $swimming, number_format_i18n( (int) $week['workout_count'] ) );
+		$html = '<div class="swimlog-calendar-week-summary"><strong>' . esc_html( $week_label ) . '</strong><span>' . esc_html( $swimming_label ) . '</span>';
 		foreach ( array( 'running' => __( 'Running', 'chriss-swim-training-progress-evaluation' ), 'walking' => __( 'Walking', 'chriss-swim-training-progress-evaluation' ) ) as $sport => $label ) {
 			$count = (int) ( $week[ $sport . '_count' ] ?? 0 );
 			if ( ! $count ) continue;
