@@ -28,6 +28,8 @@ register_deactivation_hook( __FILE__, array( 'SwimLogEvaluation\\Garmin_Measurem
 
 register_deactivation_hook( __FILE__, array( 'SwimLogEvaluation\\Garmin_History_Jobs', 'deactivate' ) );
 
+register_deactivation_hook( __FILE__, array( 'SwimLogEvaluation\\IHealth_Background_Sync', 'deactivate' ) );
+
 function swimlog_evaluation_run() {
 	$plugin = new SwimLogEvaluation\Plugin();
 	$plugin->run();

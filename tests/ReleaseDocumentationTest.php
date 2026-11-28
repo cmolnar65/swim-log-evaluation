@@ -19,6 +19,7 @@ final class ReleaseDocumentationTest extends TestCase {
   $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '1.9'",$plugin);
   $this->assertStringContainsString('## v1.4 release',$github);
   $this->assertStringContainsString('opt-in automatic measurement synchronization',$github);
+  $this->assertStringContainsString('opt-in hourly iHealth background sync',$readme);
   foreach(array('= 1.5-dev (unreleased) =','short-lived, single-use PKCE authorization code','POST /health-connect/token','schema 1.9')as$feature)$this->assertStringContainsString($feature,$readme);
   $release_workflow=file_get_contents(dirname(__DIR__).'/.github/workflows/release-package.yml');
   $plugin_check_workflow=file_get_contents(dirname(__DIR__).'/.github/workflows/plugin-check.yml');

@@ -243,7 +243,7 @@ final class IHealth_OAuth {
         if ( ! is_array( $connection ) || (int) ( $connection['owner'] ?? 0 ) !== (int) $owner
             || ! is_string( $connection['client_id'] ?? null ) || ! is_string( $connection['app_revision'] ?? null )
             || ! is_string( $connection['access_token'] ?? null ) || ! is_string( $connection['refresh_token'] ?? null )
-            || ! is_array( $connection['api_names'] ?? null ) || (int) ( $connection['expires_at'] ?? 0 ) <= time() ) return null;
+            || ! is_array( $connection['api_names'] ?? null ) || '' === $connection['refresh_token'] ) return null;
         $app = self::application();
         if ( ! is_array( $app ) || ! hash_equals( $app['client_id'], $connection['client_id'] ) || ! hash_equals( self::revision(), $connection['app_revision'] ) ) return null;
         return array(
@@ -251,6 +251,96 @@ final class IHealth_OAuth {
             'expires_at' => (int) ( $connection['expires_at'] ?? 0 ),
             'api_names' => array_values( array_intersect( array_keys( self::api_names() ), $connection['api_names'] ) ),
         );
+    }
+
+    /**
+     * Refresh an expiring iHealth grant while holding a per-owner database lock.
+     * The provider payload is validated in memory and only sealed token state is persisted.
+     */
+    private static function refresh_connection( $owner, $connection, $app ) {
+        if ( ! is_string( $connection['refresh_token'] ?? null ) || '' === $connection['refresh_token'] ) {
+            return self::error( 'reauthorize', __( 'The iHealth access grant needs to be renewed. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 409 );
+        }
+        require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
+        global $wpdb;
+        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'prepare' ) ) {
+            return self::error( 'reauthorize', __( 'The iHealth access grant could not be refreshed. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 503 );
+        }
+        $lock = 'swimlog_ihealth_token_' . md5( $wpdb->prefix . ':' . (int) $owner );
+        $acquired = (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) );
+        if ( 1 !== $acquired ) {
+            $latest = self::open( get_user_meta( (int) $owner, self::CONNECTION_META, true ), 'connection:' . (int) $owner );
+            if ( is_array( $latest ) && (int) ( $latest['expires_at'] ?? 0 ) > time() + 60 ) return $latest;
+            return self::error( 'reauthorize', __( 'The iHealth access grant is being refreshed. Try the import again shortly.', 'chriss-swim-training-progress-evaluation' ), 503 );
+        }
+        try {
+            $latest = self::open( get_user_meta( (int) $owner, self::CONNECTION_META, true ), 'connection:' . (int) $owner );
+            if ( ! is_array( $latest ) || (int) ( $latest['owner'] ?? 0 ) !== (int) $owner
+                || ! hash_equals( (string) ( $latest['app_revision'] ?? '' ), self::revision() )
+                || ! hash_equals( (string) ( $latest['client_id'] ?? '' ), (string) $app['client_id'] )
+                || ! is_string( $latest['ihealth_user_id'] ?? null ) || '' === $latest['ihealth_user_id']
+                || ! is_string( $latest['refresh_token'] ?? null ) || '' === $latest['refresh_token'] ) {
+                return self::error( 'reauthorize', __( 'The iHealth account must be authorized again before importing data.', 'chriss-swim-training-progress-evaluation' ), 409 );
+            }
+            if ( (int) ( $latest['expires_at'] ?? 0 ) > time() + 60 ) return $latest;
+
+            $url = self::AUTH_URL . '?' . http_build_query( array(
+                'client_id' => $app['client_id'],
+                'client_secret' => $app['client_secret'],
+                'redirect_uri' => self::callback_url(),
+                'response_type' => 'refresh_token',
+                'refresh_token' => $latest['refresh_token'],
+                'UserID' => $latest['ihealth_user_id'],
+            ), '', '&', PHP_QUERY_RFC3986 );
+            $response = wp_remote_get( $url, array(
+                'timeout' => 20,
+                'redirection' => 0,
+                'limit_response_size' => 65536,
+                'sslverify' => true,
+                'headers' => array( 'Accept' => 'application/json' ),
+            ) );
+            if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+                return self::error( 'reauthorize', __( 'iHealth could not refresh the access grant. Authorize the account again and retry.', 'chriss-swim-training-progress-evaluation' ), 502 );
+            }
+            $body = wp_remote_retrieve_body( $response );
+            $data = is_string( $body ) && strlen( $body ) <= 65536 ? json_decode( $body, true ) : null;
+            if ( ! is_array( $data ) || JSON_ERROR_NONE !== json_last_error() ) {
+                return self::error( 'reauthorize', __( 'iHealth returned an invalid token refresh response. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 502 );
+            }
+            $expires = filter_var( $data['Expires'] ?? null, FILTER_VALIDATE_INT );
+            $user_id = is_scalar( $data['UserID'] ?? null ) ? (string) $data['UserID'] : '';
+            if ( ! is_string( $data['AccessToken'] ?? null ) || '' === $data['AccessToken'] || strlen( $data['AccessToken'] ) > 4096
+                || ! is_string( $data['RefreshToken'] ?? null ) || '' === $data['RefreshToken'] || strlen( $data['RefreshToken'] ) > 4096
+                || '' === $user_id || ! hash_equals( $latest['ihealth_user_id'], $user_id )
+                || false === $expires || $expires < 1 ) {
+                return self::error( 'reauthorize', __( 'iHealth could not confirm the refreshed account authorization. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 502 );
+            }
+            if ( is_string( $data['APIName'] ?? null ) ) {
+                $names = preg_split( '/\\s+/', trim( $data['APIName'] ), -1, PREG_SPLIT_NO_EMPTY );
+                $granted = array_values( array_intersect( array_keys( self::api_names() ), $names ) );
+                if ( $granted !== $latest['api_names'] ) {
+                    return self::error( 'reauthorize', __( 'The refreshed iHealth authorization did not retain the approved categories. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 502 );
+                }
+            }
+            $latest['access_token'] = $data['AccessToken'];
+            $latest['refresh_token'] = $data['RefreshToken'];
+            $latest['expires_at'] = time() + min( (int) $expires, 31536000 );
+            $latest['refreshed_at'] = time();
+            try {
+                $sealed = self::seal( $latest, 'connection:' . (int) $owner );
+            } catch ( Throwable $exception ) {
+                return self::error( 'storage', __( 'The refreshed iHealth access grant could not be protected for storage.', 'chriss-swim-training-progress-evaluation' ), 503 );
+            }
+            update_user_meta( (int) $owner, self::CONNECTION_META, $sealed );
+            $saved = self::open( get_user_meta( (int) $owner, self::CONNECTION_META, true ), 'connection:' . (int) $owner );
+            if ( ! is_array( $saved ) || ! hash_equals( $latest['access_token'], (string) ( $saved['access_token'] ?? '' ) )
+                || ! hash_equals( $latest['refresh_token'], (string) ( $saved['refresh_token'] ?? '' ) ) ) {
+                return self::error( 'storage', __( 'The refreshed iHealth access grant could not be confirmed after saving.', 'chriss-swim-training-progress-evaluation' ), 503 );
+            }
+            return $saved;
+        } finally {
+            Database::read( 'get_var', $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+        }
     }
 
     /**
@@ -281,8 +371,11 @@ final class IHealth_OAuth {
             /* translators: %s: iHealth data category, either Weight or Blood pressure. */
             return self::error( 'api_codes', sprintf( __( 'Enter the iHealth SC and %s API SV codes in iHealth App Setup before importing data.', 'chriss-swim-training-progress-evaluation' ), $api_label ), 409 );
         }
-        // Leave a small safety margin so requests do not begin with a nearly expired token.
-        if ( (int) ( $connection['expires_at'] ?? 0 ) <= time() + 60 ) return self::error( 'reauthorize', __( 'The iHealth access grant has expired or is about to expire. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 409 );
+        // Background and manual runs refresh the grant before issuing a provider request.
+        if ( (int) ( $connection['expires_at'] ?? 0 ) <= time() + 60 ) {
+            $connection = self::refresh_connection( (int) $owner, $connection, $app );
+            if ( is_wp_error( $connection ) ) return $connection;
+        }
 
         return array(
             'ihealth_user_id' => $connection['ihealth_user_id'],

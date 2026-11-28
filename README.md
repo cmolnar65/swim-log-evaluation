@@ -34,7 +34,7 @@ The owner-only printable health summary reports blood pressure, weight, pulse ox
 
 Activity support adds hiking and indoor rowing to FIT, Garmin, Health Connect, and manual workflows where supported, and corrects Garmin treadmill-running and indoor-rowing imports. Available Health Connect laps/splits, exercise segments, speed and calorie summaries, and routes are retained as private workout details. Cycling and other land activities remain separate from swimming totals.
 
-Private Health Connect detail storage uses additive schema 1.9 validation and content hashing. iHealth blood-pressure import now recognizes the provider's numeric mmHg unit code and reports safe diagnostics when a response cannot be imported. iHealth imports remain manually initiated; background sync is not yet implemented.
+Private Health Connect detail storage uses additive schema 1.9 validation and content hashing. iHealth blood-pressure import recognizes the provider's numeric mmHg unit code and reports safe diagnostics when a response cannot be imported. Optional hourly iHealth background sync is disabled by default and lets the administrator select weight/body composition and blood pressure/pulse categories. Each category continues independently if another fails. The worker refreshes expiring OAuth tokens, uses the existing private idempotent importers, stores only safe aggregate status, and relies on WordPress Cron (site traffic) unless system cron is configured.
 
 
 ## v1.2

@@ -41,6 +41,7 @@ PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changel
 * Add WordPress 7.2 compatibility after testing with WordPress 7.2 RC4 and extend the PHP compatibility matrix through PHP 8.6.
 * Add weekly activity totals to the plugin calendar while keeping non-swimming activities separate from swim totals.
 * Recognize iHealth's numeric mmHg unit code for private blood-pressure imports and improve safe diagnostics for rejected provider responses.
+* Add opt-in hourly iHealth background sync for selected weight/body-composition and blood-pressure/pulse categories. Reuse the private idempotent importers, refresh OAuth tokens securely, retain only aggregate run status, and continue remaining categories after an individual category fails.
 * Correct Garmin treadmill-running and indoor-rowing activity recognition and import handling.
 * Highlight the current site date in month and week calendars, including the responsive mobile agenda.
 * Add an owner-only printable health summary with configurable date ranges (last 30 days by default), blood pressure, weight, pulse oximetry, Garmin daily resting heart rate and workout average heart rate, with range maximum, minimum and average resting heart rate.
