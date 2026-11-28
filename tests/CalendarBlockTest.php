@@ -100,8 +100,8 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString("Calendar::for_user( \$user_id, \$grid_start->format( 'Y-m-d' ), \$grid_end->format( 'Y-m-d' )",$blocks);
   $this->assertStringContainsString('calendar_week_summary_html',$blocks);
   $this->assertStringContainsString('Swimming: %1$s · %2$s sessions',$blocks);
-  $this->assertStringContainsString("[ 'running' => __( 'Running'",$blocks);
-  $this->assertStringContainsString("[ 'walking' => __( 'Walking'",$blocks);
+  $this->assertStringContainsString("array( 'running' => __( 'Running'",$blocks);
+  $this->assertStringContainsString("array( 'walking' => __( 'Walking'",$blocks);
   $this->assertStringContainsString('monthGridRange( focus, root.dataset.firstDay',$view);
   $this->assertStringContainsString('appendWeekSummary( grid, ( data.weeks || [] )[ weekIndex ] )',$view);
   $this->assertStringContainsString('appendWeekSummary( agenda, ( data.weeks || [] )[ weekIndex ] )',$view);
