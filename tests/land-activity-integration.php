@@ -2,6 +2,7 @@
 // Disposable synthetic FIT/HTTP data only; production imports and owner privacy.
 use SwimLogEvaluation\Database;
 use SwimLogEvaluation\Importer;
+use SwimLogEvaluation\Manual_Land_Activity;
 use SwimLogEvaluation\Land_Activity;
 use SwimLogEvaluation\Garmin_Personal_API as API;
 use SwimLogEvaluation\Garmin_History;
