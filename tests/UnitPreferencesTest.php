@@ -11,7 +11,7 @@ final class UnitPreferencesTest extends TestCase {
 
 	private function prefs( $overrides = array() ) {
 		return array_merge( array(
-			'swim_course' => 'm', 'running' => 'km', 'walking' => 'km', 'cycling' => 'km', 'hiking' => 'km', 'indoor_rowing' => 'm', 'weight' => 'kg', 'show_secondary' => false,
+			'swim_course' => 'm', 'running' => 'km', 'walking' => 'km', 'cycling' => 'km', 'hiking' => 'km', 'indoor_rowing' => 'm', 'weight => 'kg', 'show_secondary' => false,
 		), $overrides );
 	}
 
