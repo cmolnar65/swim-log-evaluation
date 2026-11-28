@@ -3,7 +3,7 @@ use PHPUnit\Framework\TestCase;
 final class AdminPersonalBestsExtractionTest extends TestCase {
  public function test_main_admin_preserves_personal_bests_callback_and_menu(){
   $admin=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');
-  $this->assertStringContainsString("'swimlog-personal-bests', 'personal_bests'",$admin);
+  $this->assertStringContainsString("'swimlog-personal-bests', array( \$this, 'personal_bests' )",$admin);
   $this->assertStringContainsString('public function personal_bests()',$admin);
   $this->assertStringContainsString("require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-personal-bests.php';",$admin);
   $this->assertStringContainsString('Admin_Personal_Bests::personal_bests();',$admin);

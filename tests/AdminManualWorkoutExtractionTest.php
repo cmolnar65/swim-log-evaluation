@@ -42,7 +42,7 @@ final class AdminManualWorkoutExtractionTest extends TestCase {
 	public function test_menu_and_plugin_hooks_still_target_main_admin_callbacks() {
 		$admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin.php' );
 		$plugin = file_get_contents( dirname( __DIR__ ) . '/includes/class-plugin.php' );
-		$this->assertStringContainsString( "'swimlog-manual-workout', 'manual_workout'", $admin );
+		$this->assertStringContainsString( "'swimlog-manual-workout', array( \$this, 'manual_workout' )", $admin );
 		$this->assertStringContainsString( "array( \$admin, 'handle_manual_workout_actions' )", $plugin );
 	}
 }

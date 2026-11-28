@@ -5,7 +5,7 @@ final class AdminWorkoutsExtractionTest extends TestCase {
   $admin=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');
   foreach(array('workouts','upload','handle_workout_actions') as $method){$this->assertStringContainsString('public function '.$method.'()',$admin);$this->assertStringContainsString('Admin_Workouts::'.$method.'();',$admin);}
   $this->assertStringContainsString("'swimlog-workouts', 'workouts'",$admin);
-  $this->assertStringContainsString("'swimlog-upload', 'upload'",$admin);
+  $this->assertStringContainsString("'swimlog-upload', array( \$this, 'upload' )",$admin);
   $this->assertStringContainsString("require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-workouts.php';",$admin);
  }
  public function test_workout_implementation_is_extracted_from_main_admin(){

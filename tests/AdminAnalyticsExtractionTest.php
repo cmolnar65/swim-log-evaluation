@@ -31,9 +31,9 @@ final class AdminAnalyticsExtractionTest extends TestCase {
 
 	public function test_menu_slugs_remain_registered_by_main_admin() {
 		$admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin.php' );
-		$this->assertStringContainsString( "'swimlog-training-volume', 'training_volume'", $admin );
-		$this->assertStringContainsString( "'swimlog-training-trends', 'training_trends'", $admin );
-		$this->assertStringContainsString( "'swimlog-pool-analytics', 'pool_analytics'", $admin );
-		$this->assertStringContainsString( "'swimlog-goals', 'goals'", $admin );
+		$this->assertStringContainsString( "'swimlog-training-volume', array( \$this, 'training_volume' )", $admin );
+		$this->assertStringContainsString( "'swimlog-training-trends', array( \$this, 'training_trends' )", $admin );
+		$this->assertStringContainsString( "'swimlog-pool-analytics', array( \$this, 'pool_analytics' )", $admin );
+		$this->assertStringContainsString( "'swimlog-goals', array( \$this, 'goals' )", $admin );
 	}
 }

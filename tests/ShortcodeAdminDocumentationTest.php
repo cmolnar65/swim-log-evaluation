@@ -13,7 +13,7 @@ final class ShortcodeAdminDocumentationTest extends TestCase {
   foreach(array('latest','upcoming_events','workout','log','progress')as$name)$this->assertStringContainsString('function shortcode_'.$name.'()',$admin);
   $this->assertStringContainsString('function shortcode_bests()',$admin);
   $menu=file_get_contents(dirname(__DIR__).'/admin/class-admin.php');
-  foreach(array('latest','upcoming-events','workout','log','progress')as$slug)$this->assertStringContainsString("'swimlog-shortcode-'.\$slug",$menu);
+  foreach(array('latest','upcoming-events','workout','log','progress')as$slug)$this->assertStringContainsString("'swimlog-shortcode-' . \$slug",$menu);
   $this->assertStringContainsString("'swimlog-shortcode-bests'",$menu);
  }
  public function test_documented_attributes_follow_handlers(){
