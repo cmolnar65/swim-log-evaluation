@@ -103,6 +103,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString("array( 'running' => __( 'Running'",$blocks);
   $this->assertStringContainsString("'walking' => __( 'Walking'",$blocks);
   $this->assertStringContainsString('monthGridRange( focus, root.dataset.firstDay',$view);
+  $this->assertStringContainsString('range: Object.assign( {}, data.range, { start: dateKey( first ), end: dateKey( last ) } )',$view);
   $this->assertStringContainsString('appendWeekSummary( grid, ( data.weeks || [] )[ weekIndex ] )',$view);
   $this->assertStringContainsString('appendWeekSummary( agenda, ( data.weeks || [] )[ weekIndex ] )',$view);
   $this->assertStringContainsString("renderAgenda( root, data, gridStart, end )",$view);

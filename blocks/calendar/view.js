@@ -333,7 +333,7 @@
 		if ( ! itemCount ) { var empty = document.createElement( 'p' ); empty.className = 'swimlog-calendar-agenda-empty'; empty.textContent = 'No workouts or events in this period. You can still plan a workout on any date above.'; agenda.appendChild( empty ); }
 	}
 	function renderMonth( root, data, focus ) {
-		closeDayView( root, false ); root._calendarData = data;
+		closeDayView( root, false );
 		var firstDay = data.range.first_day || root.dataset.firstDay || 'sunday';
 		root.dataset.firstDay = firstDay; root.dataset.year = focus.getFullYear(); root.dataset.month = focus.getMonth() + 1; root.dataset.focusDate = dateKey( focus );
 		root.querySelector( '.swimlog-calendar-title' ).textContent = monthName( focus );
@@ -357,6 +357,8 @@
 		} );
 		( data.goals || [] ).forEach( function ( goal ) { ( byDate[ goal.date ] = byDate[ goal.date ] || [] ).push( goalItem( goal ) ); } );
 		var first = new Date( focus.getFullYear(), focus.getMonth(), 1 ), last = new Date( focus.getFullYear(), focus.getMonth() + 1, 0 );
+		// Keep full grid data for display and totals, but only use it as a day-detail cache for the month itself.
+		root._calendarData = Object.assign( {}, data, { range: Object.assign( {}, data.range, { start: dateKey( first ), end: dateKey( last ) } ) } );
 		var back = ( first.getDay() - firstDayNumber( firstDay ) + 7 ) % 7, forward = ( firstDayNumber( firstDay ) + 6 - last.getDay() + 7 ) % 7;
 		var gridStart = new Date( first.getFullYear(), first.getMonth(), 1 - back ), end = new Date( last.getFullYear(), last.getMonth(), last.getDate() + forward );
 		var cursor = new Date( gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() ), weekIndex = 0, daysInWeek = 0;
