@@ -4,7 +4,7 @@ Tags: swimming, swim log, personal bests, fit, csv
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4
+Stable tag: 1.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -36,9 +36,9 @@ PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changel
 
 == Changelog ==
 
-= 1.5-dev (unreleased) =
+= 1.5 =
 * Group related administration pages under Workouts, Training Plans, Analytics, Events, and Configuration workspaces while retaining existing page URLs and capability checks.
-* Add WordPress 7.2 compatibility after testing with WordPress 7.2 RC4 and extend the PHP compatibility matrix through PHP 8.6.
+* Add WordPress 7.2 compatibility after testing on WordPress 7.2 and extend the PHP compatibility matrix through PHP 8.6.
 * Add weekly activity totals to the plugin calendar while keeping non-swimming activities separate from swim totals.
 * Recognize iHealth's numeric mmHg unit code for private blood-pressure imports and improve safe diagnostics for rejected provider responses.
 * Add opt-in hourly iHealth background sync for selected weight/body-composition and blood-pressure/pulse categories. Reuse the private idempotent importers, refresh OAuth tokens securely, retain only aggregate run status, and continue remaining categories after an individual category fails.

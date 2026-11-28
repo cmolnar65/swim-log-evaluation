@@ -6,9 +6,9 @@ The plugin supports FIT and supported CSV workout sources plus first-class manua
 
 Historical release feature descriptions and earlier v1.3 development notes are preserved in [the readme feature history](docs/readme-feature-history.md). The WordPress readme keeps its standard sections and concise release changelog.
 
-## v1.4 release
+## v1.4 release history
 
-Version 1.4 remains the current public plugin release and WordPress.org stable tag. Its release schema was 1.7; the active `develop` branch is v1.5-dev with schema 1.9. Additive upgrades preserve existing workout and measurement history.
+Version 1.4 was the previous WordPress.org stable release. Its release schema was 1.7; version 1.5 advances to schema 1.9. Additive upgrades preserve existing workout and measurement history.
 
 The release adds private swimming goals for one-time pace targets, cumulative date-range distance and single-workout distance; completion dates and capped progress; per-swimmer primary/secondary unit display; private Health Connect imports; Garmin and iHealth personal-measurement workflows; separate running/walking logs and totals; canonical read-only workout visibility; and explicit planned/structured workout unlinking.
 
@@ -20,13 +20,13 @@ Public workout output remains read-only and requires both the owner's explicit p
 
 Garmin history availability and subtype coverage vary by account. Physical-device and complete live Garmin subtype-key acceptance were not established for this release. Do not infer missing activity types from absent GPS. See the [v1.4 release and validation record](docs/v1.4-release-checklist.md), [Garmin user guide](docs/v1.3-garmin-user-guide.md), [Health Connect REST contract](REST-API.md), [canonical visibility policy](docs/public-workout-visibility.md), and [swimming goals contract](docs/v1.3-swim-goals.md).
 
-## v1.5 development
+## v1.5 release
 
-The active `develop` branch is v1.5-dev with private database schema 1.9. It is not the public release; the WordPress.org stable tag remains 1.4 until an authorized release.
+The stable v1.5 repository tree uses private database schema 1.9. It has been tested on WordPress 7.2, and the PHP compatibility matrix covers PHP 7.4 through 8.6. The WordPress.org stable tag remains 1.4 until a separately authorized SVN deployment.
 
-The plugin has been tested with WordPress 7.2 RC4. The compatibility matrix covers PHP 7.4 through 8.6. The WordPress readme's `Tested up to` value is 7.2.
+The WordPress readme's `Tested up to` value is 7.2.
 
-The v1.5 work adds a browser-based authorization flow for the Android Health Connect app. The app opens the configured HTTPS WordPress site for sign-in and explicit consent, then exchanges a short-lived, single-use PKCE authorization code for the signed-in owner's token. The code is stored only as a hash and consumed atomically; the app never receives WordPress credentials. Real-device acceptance remains pending. See the [Health Connect API and authorization contract](REST-API.md).
+Version 1.5 adds a browser-based authorization flow for the Android Health Connect app. The app opens the configured HTTPS WordPress site for sign-in and explicit consent, then exchanges a short-lived, single-use PKCE authorization code for the signed-in owner's token. The code is stored only as a hash and consumed atomically; the app never receives WordPress credentials. Real-device acceptance remains pending. See the [Health Connect API and authorization contract](REST-API.md).
 
 Calendar updates highlight the current date in month, week, and mobile agenda views and show weekly activity totals. Related administration pages are grouped into Workouts, Training Plans, Analytics, Events, and Configuration workspaces while existing page URLs and capability checks are retained.
 
