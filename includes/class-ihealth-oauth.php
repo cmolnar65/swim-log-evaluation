@@ -263,7 +263,7 @@ final class IHealth_OAuth {
         }
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
         global $wpdb;
-        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'prepare' ) ) {
+        if ( ! is_object( $wpdb ) || ! method_exists( $wpdb, 'prepare' ) || ! method_exists( $wpdb, 'get_var' ) ) {
             return self::error( 'reauthorize', __( 'The iHealth access grant could not be refreshed. Authorize the account again.', 'chriss-swim-training-progress-evaluation' ), 503 );
         }
         $lock = 'swimlog_ihealth_token_' . md5( $wpdb->prefix . ':' . (int) $owner );
