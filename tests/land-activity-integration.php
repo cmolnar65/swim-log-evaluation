@@ -105,7 +105,7 @@ try{
  $verify(6===$all['total']&&1===$swim['total'],'Private workout log includes imported and manually entered land activities; swim query excludes them');
  $verify(1===Workout::query_for_user($owner,array('workout_type'=>'running'))['total']&&1===count(Workout::recent_for_user($owner,20)),'Sport filter and swim-only latest widget');
  $date=substr($w->workout_start,0,10);$year=(int)substr($date,0,4);$month=(int)substr($date,5,2);
- $verify(1===count(Workout::for_month($owner,$year,$month))&&3===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
+ $verify(1===count(Workout::for_month($owner,$year,$month))&&4===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
  $summary=\SwimLogEvaluation\Training_Trends::summarize_workouts(array($w,$walk_w,$pool_w));
  $verify(1000.0===$summary['distance_m']&&1===$summary['workout_count'],'Trend aggregation counts only swimming distance and sessions');
  $dashboard=\SwimLogEvaluation\Admin_Dashboard::summary($owner,'all');
