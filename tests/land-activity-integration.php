@@ -33,6 +33,11 @@ try{
  $verify(!is_wp_error($run)&&!empty($run['workout_id']),'Import outdoor run without OWS location');
  $w=Workout::get_for_user($run['workout_id'],$owner);
  $verify('running'===$w->workout_type&&'outdoor'===$w->activity_environment,'Persist sport and environment');
+ $rowing_path=Land_Fixture::path(15,14,false);$paths[]=$rowing_path;
+ $rowing_fit=Importer::import_trusted_fit($owner,$rowing_path,'indoor-rowing.fit');
+ $verify(!is_wp_error($rowing_fit)&&!empty($rowing_fit['workout_id']),'Import indoor rowing FIT using the Garmin rowing sport and indoor-rowing subtype');
+ $rowing_fit_row=Workout::get_for_user($rowing_fit['workout_id'],$owner);
+ $verify('indoor_rowing'===$rowing_fit_row->workout_type&&'indoor'===$rowing_fit_row->activity_environment&&5000.0===(float)$rowing_fit_row->total_distance_m,'Persist imported rowing summary and indoor environment');
  $verify(null===$w->avg_swolf&&null===$w->equivalent_steps&&null===$w->pool_length_m,'No swim-only derivations');
  $hike=Manual_Land_Activity::save($owner,array('activity'=>'hiking','start'=>wp_date('Y-m-d\\TH:i'),'distance'=>'2','distance_unit'=>'km','duration_minutes'=>'30'));
  $verify(!is_wp_error($hike),'Manual hiking activity saves');
@@ -97,7 +102,7 @@ try{
  $pool=array('user_id'=>$owner,'workout_start'=>$w->workout_start,'workout_type'=>'pool','total_distance_m'=>1000,'original_distance'=>1000,'original_distance_unit'=>'m','elapsed_time_ms'=>1800000,'pool_length_m'=>25,'pool_length_unit'=>'m','created_at'=>current_time('mysql'),'updated_at'=>current_time('mysql'));
  $verify(false!==Database::write('insert',Database::table('workouts'),$pool),'Seed mixed-activity swim');$pool_id=(int)$wpdb->insert_id;$pool_w=Workout::get_for_user($pool_id,$owner);
  $all=Workout::query_for_user($owner,array(),1,100);$swim=Workout::query_for_user($owner,array('swim_only'=>true),1,100);
- $verify(5===$all['total']&&1===$swim['total'],'Private workout log includes imported and manually entered land activities; swim query excludes them');
+ $verify(6===$all['total']&&1===$swim['total'],'Private workout log includes imported and manually entered land activities; swim query excludes them');
  $verify(1===Workout::query_for_user($owner,array('workout_type'=>'running'))['total']&&1===count(Workout::recent_for_user($owner,20)),'Sport filter and swim-only latest widget');
  $date=substr($w->workout_start,0,10);$year=(int)substr($date,0,4);$month=(int)substr($date,5,2);
  $verify(1===count(Workout::for_month($owner,$year,$month))&&3===count(Workout::for_month($owner,$year,$month,'all')),'Monthly swimming totals remain separate from mixed private log');
@@ -108,7 +113,7 @@ try{
  $calendar=\SwimLogEvaluation\Calendar::for_user($owner,$date,$date,true);$week=null;foreach($calendar['weeks'] as $candidate)if($candidate['workout_count'])$week=$candidate;
  $today=wp_date('Y-m-d');$manual_calendar=\SwimLogEvaluation\Calendar::for_user($owner,$today,$today,true);$manual_week=$manual_calendar['weeks'][0];
  $verify(2000.0===$manual_week['hiking_distance_m']&&1===$manual_week['hiking_count']&&5000.0===$manual_week['indoor_rowing_distance_m']&&1===$manual_week['indoor_rowing_count'],'Weekly calendar totals retain manual hiking and indoor rowing separately');
- $verify(3===count($calendar['workouts'])&&1000.0===$week['distance_m']&&5000.0===$week['running_distance_m']&&5000.0===$week['walking_distance_m'],'Calendar keeps swimming, running and walking distance totals separate');
+ $verify(4===count($calendar['workouts'])&&1000.0===$week['distance_m']&&5000.0===$week['running_distance_m']&&5000.0===$week['walking_distance_m'],'Calendar keeps swimming, running and walking distance totals separate');
  $verify(1===count(\SwimLogEvaluation\Calendar::for_user($owner,$date,$date)['workouts']),'Calendar defaults exclude private land activities');
  $log=\SwimLogEvaluation\Shortcodes::render_log(array('user'=>$owner,'year'=>$year,'month'=>$month));
  $verify(false!==strpos($log,'unavailable')&&false===strpos($log,'Running')&&false===strpos($log,'Walking'),'Public embed never previews private owner land history; private calendar/log still include all sports');
