@@ -119,7 +119,9 @@ try {
     Sync::run( $owner );
     $state = get_user_meta( $owner, Sync::STATE, true );
     $verify( 'complete' === $state['status'] && array( 'weight' ) === $state['categories'], 'A later run processes only the newly selected category.' );
+    wp_set_current_user( $owner );
     $verify( true === Sync::configure( false, array( 'weight' ) ), 'Disable iHealth background sync.' );
+    wp_set_current_user( 0 );
     $verify( ! Sync::settings( $owner )['enabled'] && ! wp_next_scheduled( Sync::HOOK, array( $owner ) ) && ! wp_next_scheduled( Sync::CONTINUE_HOOK, array( $owner ) ), 'Disabling cancels recurring and continuation events.' );
 
     WP_CLI::success( 'Synthetic iHealth background sync passed ' . $checks . ' assertions: default-off settings, scoped scheduling, access-token refresh, failure isolation, private importer persistence, safe status storage and disable cleanup.' );
