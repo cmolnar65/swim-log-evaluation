@@ -188,6 +188,7 @@ async function scenario(engine, name, options) {
   const healthRequest=requests.find(r=>r.url.includes('/measurements'));
   assert.equal(healthRequest.headers['x-wp-nonce'],'synthetic-rest-nonce');
   // Render a dense month against 1,200 synthetic activities and report full interaction-to-render time.
+  const originalCalendar=structuredClone(data.calendar);
   const template=data.calendar.workouts[0];
   assert(template,'Large-history fixture needs one representative workout.');
   const benchmarkMonth=await root.evaluate(el=>({year:Number(el.dataset.year),month:Number(el.dataset.month)}));
@@ -202,6 +203,7 @@ async function scenario(engine, name, options) {
   await root.locator('[data-calendar-action="next"]').click();
   await page.waitForFunction(()=>!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading')&&document.querySelectorAll('.swimlog-calendar-grid [data-calendar-workout]').length===1200);
   const renderMilliseconds=await page.evaluate(start=>performance.now()-start,renderStarted);
+  data.calendar=originalCalendar;
   assert(renderMilliseconds<15000,name+' large-history calendar render exceeded 15 seconds: '+renderMilliseconds.toFixed(1)+'ms');
   console.log(name+': 1,200-activity month rendered in '+renderMilliseconds.toFixed(1)+'ms.');
   assert.equal(errors.length,0,errors.join('\\n'));
