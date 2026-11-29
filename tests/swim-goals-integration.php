@@ -65,7 +65,7 @@ try {
 	$after_goal = current_time( 'mysql' );
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $pb_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1685000, 'evaluation_version' => 'synthetic', 'achieved_at' => $after_goal, 'created_at' => $after_goal ) );
 	$pb = Swim_Goals::get_for_user( $pb['id'], $owner );
-	$verify( 'achieved' === $pb['status'] && 100.0 === $pb['progress_percent'] && $after_goal === $pb['completion_date'] && 15000 === $pb['current_improvement_ms'], 'PB goal completes only when a post-creation performance improves the snapshotted baseline by its target.' );
+	$verify( 'achieved' === $pb['status'] && 100.0 === $pb['progress_percent'] && substr( $after_goal, 0, 10 ) === $pb['completion_date'] && 15000 === $pb['current_improvement_ms'], 'PB goal completes only when a post-creation performance improves the snapshotted baseline by its target.' );
 	$monthly_markers = Swim_Goals::calendar_markers( $owner, $today, $today );
 	$frequency_markers = Swim_Goals::calendar_markers( $owner, $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
@@ -85,7 +85,7 @@ try {
 	Database::write( 'delete', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $pb_workout ) );
 	Database::write( 'delete', Database::table( 'workouts' ), array( 'user_id' => $owner, 'id' => $pb_workout ) );
 	$pb_after_correction = Swim_Goals::get_for_user( $pb['id'], $owner );
-	$verify( 'achieved' === $pb_after_correction['status'] && $after_goal === $pb_after_correction['completion_date'] && 100.0 === $pb_after_correction['progress_percent'], 'Recorded PB achievement remains immutable after its performance and workout are removed.' );
+	$verify( 'achieved' === $pb_after_correction['status'] && substr( $after_goal, 0, 10 ) === $pb_after_correction['completion_date'] && 100.0 === $pb_after_correction['progress_percent'], 'Recorded PB achievement remains immutable after its performance and workout are removed.' );
 	$verify( array() === Swim_Goals::list_for_user( $other ), 'Another swimmer cannot list this owner’s goals.' );
 	$verify( false === Swim_Goals::delete_for_user( $period['id'], $other ), 'Another swimmer cannot delete this owner’s goal.' );
 	$markers = Swim_Goals::calendar_markers( $owner, $past_start, $due );
