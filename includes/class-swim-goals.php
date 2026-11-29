@@ -104,11 +104,10 @@ final class Swim_Goals {
 			$month_end = new \DateTimeImmutable( $end_month . '-01', wp_timezone() );
 			$end = $month_end->modify( 'last day of this month' )->format( 'Y-m-d' );
 		} else {
-			$start = self::valid_date( $input['start_date'] ?? '' );
+			$start = in_array( $type, array( self::SINGLE, self::PB_IMPROVEMENT ), true ) ? $today : self::valid_date( $input['start_date'] ?? '' );
 			$end = self::valid_date( $input['end_date'] ?? '' );
 			if ( ! $start || ! $end || $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Enter a valid date range with the end on or after the start.', 'chriss-swim-training-progress-evaluation' ) );
 			if ( self::SINGLE === $type || self::PB_IMPROVEMENT === $type ) {
-				$start = $today;
 				if ( $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Choose a due date that is today or later.', 'chriss-swim-training-progress-evaluation' ) );
 			}
 			if ( self::WEEKLY_FREQUENCY === $type ) {
