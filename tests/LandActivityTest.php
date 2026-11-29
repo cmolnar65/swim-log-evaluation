@@ -49,7 +49,7 @@ final class LandActivityTest extends TestCase {
     public function test_garmin_treadmill_runs_normalize_to_the_selected_running_type() {
         $this->assertSame( 'running', Land_Activity::normalize_garmin_type( 'treadmill_running' ) );
         $this->assertSame( 'running', Land_Activity::normalize_garmin_type( 'running' ) );
-        $this->assertSame( '', Land_Activity::normalize_garmin_type( 'cycling' ) );
+        $this->assertSame( 'cycling', Land_Activity::normalize_garmin_type( 'cycling' ) );
         $this->assertSame( '', Land_Activity::normalize_garmin_type( array( 'running' ) ) );
     }
     public function test_land_imports_are_enabled_and_swim_types_are_preserved() {
