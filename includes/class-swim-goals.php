@@ -143,15 +143,25 @@ final class Swim_Goals {
 			if ( ! in_array( $distance, Evaluator::DISTANCES, true ) || ! $pace ) return new \WP_Error( 'swimlog_goal_performance', __( 'Enter a supported swim distance and positive target pace.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_distance_value'] = $distance;
 			$base['target_pace_ms'] = $pace;
-			if ( '' === $base['title'] ) $base['title'] = sprintf( __( '%1$d %2$s pace goal', 'chriss-swim-training-progress-evaluation' ), $distance, $unit );
+			if ( '' === $base['title'] ) {
+				/* translators: 1: swim distance, 2: course unit. */
+				$base['title'] = sprintf( __( '%1$d %2$s pace goal', 'chriss-swim-training-progress-evaluation' ), $distance, $unit );
+			}
 		} elseif ( self::PERIOD === $type || self::SINGLE_WORKOUT === $type || self::MONTHLY_DISTANCE === $type ) {
 			$distance = isset( $input['target_distance'] ) && is_numeric( $input['target_distance'] ) ? (float) $input['target_distance'] : 0.0;
 			if ( ! is_finite( $distance ) || $distance <= 0 || $distance > 100000000 ) return new \WP_Error( 'swimlog_goal_volume', __( 'Enter a positive distance for the date-range goal.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_distance_m'] = round( 'yd' === $unit ? $distance * self::YARDS_TO_METERS : $distance, 3 );
 			if ( '' === $base['title'] ) {
-				if ( self::SINGLE_WORKOUT === $type ) $title_format = __( '%1$s %2$s single-workout goal', 'chriss-swim-training-progress-evaluation' );
-				elseif ( self::MONTHLY_DISTANCE === $type ) $title_format = __( '%1$s %2$s per month', 'chriss-swim-training-progress-evaluation' );
-				else $title_format = __( '%1$s %2$s swim distance goal', 'chriss-swim-training-progress-evaluation' );
+				if ( self::SINGLE_WORKOUT === $type ) {
+					/* translators: 1: target distance, 2: course unit. */
+					$title_format = __( '%1$s %2$s single-workout goal', 'chriss-swim-training-progress-evaluation' );
+				} elseif ( self::MONTHLY_DISTANCE === $type ) {
+					/* translators: 1: target distance, 2: course unit. */
+					$title_format = __( '%1$s %2$s per month', 'chriss-swim-training-progress-evaluation' );
+				} else {
+					/* translators: 1: target distance, 2: course unit. */
+					$title_format = __( '%1$s %2$s swim distance goal', 'chriss-swim-training-progress-evaluation' );
+				}
 				$base['title'] = sprintf( $title_format, self::format_native( $distance ), $unit );
 			}
 		} elseif ( self::WEEKLY_FREQUENCY === $type ) {
