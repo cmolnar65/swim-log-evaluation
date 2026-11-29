@@ -25,12 +25,16 @@ final class Health_Connect_Tokens {
 		global $wpdb;
 		$saved = Database::write( 'replace', Database::table( 'health_connect_tokens' ), array( 'owner_id' => $owner, 'token_hash' => self::digest( $token ), 'created_at_utc' => gmdate( 'Y-m-d H:i:s' ) ) );
 		if ( false === $saved ) return new \WP_Error( 'swimlog_hc_token', __( 'A Health Connect token could not be saved.', 'chriss-swim-training-progress-evaluation' ) );
+		// A replaced app token starts a new synchronization checkpoint.
+        delete_user_meta( $owner, 'swimlog_health_connect_last_batch_v1' );
 		return $token;
 	}
 
 	public static function revoke( $owner ) {
 		if ( ! is_int( $owner ) || $owner <= 0 || ! is_user_logged_in() || get_current_user_id() !== $owner || ! current_user_can( 'swimlog_manage_own_workouts' ) ) return false;
-		return false !== Database::write( 'delete', Database::table( 'health_connect_tokens' ), array( 'owner_id' => $owner ) );
+		$removed = false !== Database::write( 'delete', Database::table( 'health_connect_tokens' ), array( 'owner_id' => $owner ) );
+        if ( $removed ) delete_user_meta( $owner, 'swimlog_health_connect_last_batch_v1' );
+        return $removed;
 	}
 
 	public static function is_active( $owner ) {
