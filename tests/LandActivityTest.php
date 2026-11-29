@@ -41,8 +41,10 @@ final class LandActivityTest extends TestCase {
         }
         $this->assertTrue( is_wp_error( $this->parse( 14, 14, false ) ), 'Sport 14 is not the FIT rowing sport.' );
     }
-    public function test_cycling_ambiguous_sport_and_multisession_remain_rejected() {
-        foreach(array(array(2,7),array(0,0),array(1,18),array(11,17),array(1,2,true,0,2)) as $args)$this->assertTrue(is_wp_error($this->parse(...$args)));
+    public function test_cycling_fit_is_supported_while_invalid_sports_and_multisessions_are_rejected() {
+        $cycling=$this->parse(2,7);$this->assertFalse(is_wp_error($cycling));
+        $this->assertSame('cycling',$cycling['workout']['workout_type']);
+        foreach(array(array(0,0),array(1,18),array(11,17),array(1,2,true,0,2)) as $args)$this->assertTrue(is_wp_error($this->parse(...$args)));
     }
     public function test_garmin_treadmill_runs_normalize_to_the_selected_running_type() {
         $this->assertSame( 'running', Land_Activity::normalize_garmin_type( 'treadmill_running' ) );
