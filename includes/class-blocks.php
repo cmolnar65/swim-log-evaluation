@@ -84,14 +84,25 @@ final class Blocks {
 			array( 'render_callback' => array( __CLASS__, 'render_progress' ) )
 		);
 
-		$calendar_view = SWIMLOG_EVALUATION_DIR . 'blocks/calendar/view.js';
-		wp_register_script(
-			'swimlog-calendar-view',
-			SWIMLOG_EVALUATION_URL . 'blocks/calendar/view.js',
-			array(),
-			is_file( $calendar_view ) ? SWIMLOG_EVALUATION_VERSION . '.' . filemtime( $calendar_view ) : SWIMLOG_EVALUATION_VERSION,
-			true
+		$calendar_scripts = array(
+			array( 'swimlog-calendar-core', 'calendar-core.js', array() ),
+			array( 'swimlog-calendar-health', 'calendar-health.js', array( 'swimlog-calendar-core' ) ),
+			array( 'swimlog-calendar-day', 'calendar-day.js', array( 'swimlog-calendar-health' ) ),
+			array( 'swimlog-calendar-render', 'calendar-render.js', array( 'swimlog-calendar-day' ) ),
+			array( 'swimlog-calendar-details', 'calendar-details.js', array( 'swimlog-calendar-render' ) ),
+			array( 'swimlog-calendar-navigation', 'calendar-navigation.js', array( 'swimlog-calendar-details' ) ),
+			array( 'swimlog-calendar-view', 'view.js', array( 'swimlog-calendar-navigation' ) ),
 		);
+		foreach ( $calendar_scripts as $calendar_script ) {
+			$calendar_path = SWIMLOG_EVALUATION_DIR . 'blocks/calendar/' . $calendar_script[1];
+			wp_register_script(
+				$calendar_script[0],
+				SWIMLOG_EVALUATION_URL . 'blocks/calendar/' . $calendar_script[1],
+				$calendar_script[2],
+				is_file( $calendar_path ) ? SWIMLOG_EVALUATION_VERSION . '.' . filemtime( $calendar_path ) : SWIMLOG_EVALUATION_VERSION,
+				true
+			);
+		}
 
 		wp_register_script(
 			'swimlog-block-calendar',

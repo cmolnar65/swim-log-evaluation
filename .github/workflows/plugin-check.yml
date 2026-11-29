@@ -28,7 +28,9 @@ jobs:
           test -f "$ROOT/vendor/autoload.php"
           test -f "$ROOT/blocks/calendar/block.json"
           test -f "$ROOT/blocks/calendar/index.js"
-          test -f "$ROOT/blocks/calendar/view.js"
+          for script in calendar-core.js calendar-health.js calendar-day.js calendar-render.js calendar-details.js calendar-navigation.js view.js; do
+            test -f "$ROOT/blocks/calendar/$script"
+          done
           test -f "$ROOT/assets/css/calendar.css"
           for excluded in .git .github tests wordpress-org-assets assets/wordpress-org-assets composer.lock phpunit.xml.dist build-release.sh build-release.ps1 PLUGIN-CHECK.md docs REST-API.md; do
             test ! -e "$ROOT/$excluded"

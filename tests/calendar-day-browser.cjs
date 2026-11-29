@@ -44,7 +44,9 @@ async function scenario(engine, name, options) {
   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;font:16px sans-serif}header{height:250px}footer{height:900px}</style><header>Test calendar host</header>'+html+'<footer>End of synthetic host</footer>');
   await page.evaluate(today=>{document.querySelectorAll('[data-swimlog-calendar]').forEach(el=>{el.dataset.restUrl=location.origin+'/calendar';el.dataset.siteToday=today;});window.wpApiSettings={nonce:'synthetic-rest-nonce'};window.swimlogCalendarSettings={ajaxUrl:'https://calendar.test/ajax',planNonce:'synthetic-plan-nonce',eventNonce:'synthetic-event-nonce'};},data.date);
   await page.addStyleTag({path:path.resolve('assets/css/calendar.css')});
-  await page.addScriptTag({path:path.resolve('blocks/calendar/view.js')});
+  for (const script of ['calendar-core.js','calendar-health.js','calendar-day.js','calendar-render.js','calendar-details.js','calendar-navigation.js','view.js']) {
+   await page.addScriptTag({path:path.resolve('blocks/calendar/'+script)});
+  }
   await page.evaluate(()=>document.dispatchEvent(new Event('DOMContentLoaded')));
   const root=page.locator('[data-swimlog-calendar="1"]');
   await page.waitForFunction(()=>!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading'));
@@ -176,6 +178,23 @@ async function scenario(engine, name, options) {
   await page.getByRole('dialog').getByText('No private measurements for this day.',{exact:true}).waitFor();await close();
   const healthRequest=requests.find(r=>r.url.includes('/measurements'));
   assert.equal(healthRequest.headers['x-wp-nonce'],'synthetic-rest-nonce');
+  // Render a dense month against 1,200 synthetic activities and report full interaction-to-render time.
+  const template=data.calendar.workouts[0];
+  assert(template,'Large-history fixture needs one representative workout.');
+  const benchmarkMonth=await root.evaluate(el=>({year:Number(el.dataset.year),month:Number(el.dataset.month)}));
+  data.calendar.workouts=Array.from({length:1200},(_,index)=>{
+   const day=String((index%28)+1).padStart(2,'0');
+   return {...template,id:900000+index,workout_start:benchmarkMonth.year+'-'+String(benchmarkMonth.month).padStart(2,'0')+'-'+day+'T07:00:00'};
+  });
+  data.calendar.planned_workouts=[]; data.calendar.events=[]; data.calendar.goals=[];
+  await root.locator('[data-calendar-action="previous"]').click();
+  await page.waitForFunction(()=>!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading'));
+  const renderStarted=await page.evaluate(()=>performance.now());
+  await root.locator('[data-calendar-action="next"]').click();
+  await page.waitForFunction(()=>!document.querySelector('[data-swimlog-calendar]').classList.contains('is-loading')&&document.querySelectorAll('.swimlog-calendar-grid [data-calendar-workout]').length===1200);
+  const renderMilliseconds=await page.evaluate(start=>performance.now()-start,renderStarted);
+  assert(renderMilliseconds<15000,name+' large-history calendar render exceeded 15 seconds: '+renderMilliseconds.toFixed(1)+'ms');
+  console.log(name+': 1,200-activity month rendered in '+renderMilliseconds.toFixed(1)+'ms.');
   assert.equal(errors.length,0,errors.join('\\n'));
   console.log(name+': month/week, responsive agenda, scroll/focus, dismissal, empty/busy days, existing actions and authorized adjacent-day requests passed.');
   await context.close();
