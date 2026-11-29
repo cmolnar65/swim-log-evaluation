@@ -47,7 +47,7 @@ final class Race_Readiness {
 
 		$volume = Database::read( 'get_row', 
 			$wpdb->prepare(
-				"SELECT COUNT(DISTINCT w.id) workout_count,COUNT(*) length_count,SUM(CASE WHEN w.pool_length_unit='yd' THEN n.distance_m/0.9144 ELSE n.distance_m END) distance_native,SUM(COALESCE(n.elapsed_time_ms,0)) active_time_ms,MAX(w.workout_start) last_workout_start FROM %i w INNER JOIN %i n ON n.workout_id=w.id WHERE w.user_id=%d AND w.workout_type='pool' AND w.pool_length_unit=%s AND w.workout_start >= %s AND w.workout_start <= %s AND n.length_type='active' AND n.stroke=%s AND n.distance_m>0",$workouts, $lengths, 
+				"SELECT COUNT(DISTINCT w.id) workout_count,COUNT(*) length_count,SUM(CASE WHEN w.pool_length_unit='yd' THEN n.distance_m/0.9144 ELSE n.distance_m END) distance_native,SUM(COALESCE(n.elapsed_time_ms,0)) active_time_ms,MAX(w.workout_start) last_workout_start FROM %i w INNER JOIN %i n ON n.workout_id=w.id WHERE w.user_id=%d AND w.workout_type='pool' AND w.pool_length_unit=%s AND w.workout_start >= %s AND w.workout_start <= %s AND n.length_type='active' AND n.stroke=%s AND n.distance_m>0 AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."",$workouts, $lengths, 
 				$user_id,
 				$course,
 				$start,
@@ -58,7 +58,7 @@ final class Race_Readiness {
 
 		$longest = Database::read( 'get_row', 
 			$wpdb->prepare(
-				"SELECT p.distance_value,p.duration_ms,p.achieved_at,p.workout_id FROM %i p INNER JOIN %i w ON w.id=p.workout_id WHERE p.user_id=%d AND w.workout_type='pool' AND p.course_unit=%s AND p.stroke=%s AND w.workout_start >= %s AND w.workout_start <= %s ORDER BY p.distance_value DESC,p.duration_ms ASC,p.achieved_at DESC,p.id DESC LIMIT 1",$performances, $workouts, 
+				"SELECT p.distance_value,p.duration_ms,p.achieved_at,p.workout_id FROM %i p INNER JOIN %i w ON w.id=p.workout_id WHERE p.user_id=%d AND w.workout_type='pool' AND p.course_unit=%s AND p.stroke=%s AND w.workout_start >= %s AND w.workout_start <= %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY p.distance_value DESC,p.duration_ms ASC,p.achieved_at DESC,p.id DESC LIMIT 1",$performances, $workouts, 
 				$user_id,
 				$course,
 				$stroke,
@@ -69,7 +69,7 @@ final class Race_Readiness {
 
 		$lifetime_pb = Database::read( 'get_row', 
 			$wpdb->prepare(
-				"SELECT id,duration_ms,achieved_at,workout_id FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s AND stroke=%s AND is_personal_best=1 ORDER BY achieved_at ASC,id ASC LIMIT 1",$performances, 
+				"SELECT p.id,p.duration_ms,p.achieved_at,p.workout_id FROM %i p INNER JOIN %i w ON w.id=p.workout_id AND w.user_id=p.user_id WHERE p.user_id=%d AND p.distance_value=%d AND p.course_unit=%s AND p.stroke=%s AND p.is_personal_best=1 AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY p.achieved_at ASC,p.id ASC LIMIT 1",$performances, $workouts, 
 				$user_id,
 				$distance,
 				$course,
@@ -79,7 +79,7 @@ final class Race_Readiness {
 
 		$recent = Database::read( 'get_results', 
 			$wpdb->prepare(
-				"SELECT id,duration_ms,achieved_at,workout_id FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s AND stroke=%s AND achieved_at >= %s AND achieved_at <= %s ORDER BY achieved_at ASC,id ASC",$performances, 
+				"SELECT p.id,p.duration_ms,p.achieved_at,p.workout_id FROM %i p INNER JOIN %i w ON w.id=p.workout_id AND w.user_id=p.user_id WHERE p.user_id=%d AND p.distance_value=%d AND p.course_unit=%s AND p.stroke=%s AND p.achieved_at >= %s AND p.achieved_at <= %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY p.achieved_at ASC,p.id ASC", $performances, $workouts, 
 				$user_id,
 				$distance,
 				$course,

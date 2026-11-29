@@ -4,6 +4,8 @@ use SwimLogEvaluation\{Database,Workout,Workout_Reconciliation as R,Admin_Workou
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-reconciliation.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-workout-reconciliation.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-shortcodes.php';
+require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-dashboard.php';
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-import-diagnostics.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-workout-import-diagnostics.php';
 global $wpdb;
@@ -120,12 +122,39 @@ try {
     $verify( ! is_wp_error( $linked ) && 'linked' === $linked['status'], 'Explicit owner approval saves source-preserving link' );
     $decision = R::decision( $owner, $a, $b );
     $verify( $decision && 1 === (int) $decision->revision && $a === (int) $decision->preferred_workout_id, 'Preferred workout persisted' );
+    $verify( ! R::is_non_preferred_workout( $owner, $a ) && R::is_non_preferred_workout( $owner, $b ), 'Only the nonpreferred side is excluded from aggregate calculations' );
+    $pool_pair = $ids['pool'];
+    $pool_nonce = wp_create_nonce( 'swimlog_reconcile_' . min( $pool_pair[0], $pool_pair[1] ) . '_' . max( $pool_pair[0], $pool_pair[1] ) );
+    $dashboard_before = \SwimLogEvaluation\Admin_Dashboard::summary( $owner, 'all' );
+    $verify( 4 === (int) $dashboard_before['totals']->sessions, 'Dashboard initially counts both swim records in the fixture' );
+    $pool_link = R::review( $owner, $pool_pair[0], $pool_pair[1], 'link', $pool_pair[0], 0, $pool_nonce );
+    $dashboard_after = \SwimLogEvaluation\Admin_Dashboard::summary( $owner, 'all' );
+    $verify( ! is_wp_error( $pool_link ) && 3 === (int) $dashboard_after['totals']->sessions, 'Dashboard cache and totals update after a swim duplicate is linked' );
     $verify( is_wp_error( R::review( $owner, $a, $b, 'link', $b, 0, $nonce ) ), 'Stale optimistic revision is rejected' );
     $after_a = Workout::get_for_user( $a, $owner ); $after_b = Workout::get_for_user( $b, $owner );
     foreach ( array( 'source_type', 'total_distance_m', 'notes', 'average_heart_rate', 'authoritative_import_id' ) as $field ) {
         $verify( $before_a->$field === $after_a->$field && $before_b->$field === $after_b->$field, 'Source workout field retained: ' . $field );
     }
     $verify( 2 === (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE id IN (%d,%d) AND user_id=%d', $workouts, $a, $b, $owner ) ), 'Both original workouts remain in history' );
+    $included = (int) Database::read( 'get_var', $wpdb->prepare(
+        'SELECT COUNT(*) FROM %i w WHERE w.user_id=%d AND w.id IN (%d,%d) AND ' . R::aggregate_filter_sql( 'w' ),
+        $workouts, $owner, $a, $b
+    ) );
+    $verify( 1 === $included, 'Linked pair contributes only its preferred workout to aggregate totals' );
+    $public_rows = array();
+    foreach ( array( $a, $b ) as $public_id ) {
+        $public_rows[] = array(
+            'id' => $public_id, 'workout_type' => 'cycling', 'date' => '2026-01-05',
+            'original_distance_unit' => 'm', 'original_distance' => 2000,
+            'total_distance_m' => 2000, 'elapsed_time_ms' => 3600000,
+            'original_pool_length' => null, 'pool_length_unit' => 'm', 'primary_stroke' => '',
+        );
+    }
+    $listing = new ReflectionMethod( '\\SwimLogEvaluation\\Shortcodes', 'public_listing' );
+    $listing->setAccessible( true );
+    $public_html = $listing->invoke( null, $public_rows, 'Synthetic public workouts', '', true, $owner );
+    $verify( false !== strpos( $public_html, 'data-workout-id="' . $a . '"' ) && false !== strpos( $public_html, 'data-workout-id="' . $b . '"' ), 'Public workout rows retain both individually shared records' );
+    $verify( false !== strpos( $public_html, ' — 1 · ' ), 'Public aggregate totals count only the preferred linked workout' );
     $verify( 1 === (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE workout_id=%d AND user_id=%d', $imports, $a, $owner ) ), 'Original import/source provenance remains' );
 
     $dismissed = R::review( $owner, $a, $b, 'dismiss', 0, 1, $nonce );

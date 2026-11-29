@@ -89,11 +89,12 @@ final class Workout {
 	public static function totals_by_month_for_year( $user_id, $year, $workout_type=null ) {
 		global $wpdb; $w=Database::table('workouts');
 		$start=sprintf('%04d-01-01 00:00:00',$year); $end=sprintf('%04d-01-01 00:00:00',$year+1);
-		$where=$wpdb->prepare('user_id=%d AND workout_start >= %s AND workout_start < %s',$user_id,$start,$end);
+		$where=$wpdb->prepare('w.user_id=%d AND w.workout_start >= %s AND w.workout_start < %s',$user_id,$start,$end);
+		$where .= ' AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' );
 		if(in_array($workout_type,array('pool','open_water'),true))$where.=' AND '.$wpdb->prepare('workout_type=%s',$workout_type);
         elseif ( Land_Activity::authorized( $user_id ) && in_array( $workout_type, array_merge( array( 'all' ), array_keys( Land_Activity::labels() ) ), true ) ) { if ( 'all' !== $workout_type ) $where .= ' AND ' . $wpdb->prepare( 'workout_type=%s', $workout_type ); }
         else $where .= " AND workout_type IN ('pool','open_water')";
-		return Database::read( 'get_results', $wpdb->prepare("SELECT MONTH(workout_start) month_num, COUNT(*) workout_count, COUNT(total_distance_m) distance_samples, SUM(CASE WHEN original_distance_unit='m' THEN original_distance ELSE 0 END) meters, SUM(CASE WHEN original_distance_unit='yd' THEN original_distance ELSE 0 END) yards, SUM(elapsed_time_ms) elapsed_ms FROM %i WHERE ",$w) . $where . " GROUP BY MONTH(workout_start) ORDER BY month_num ASC");
+		return Database::read( 'get_results', $wpdb->prepare("SELECT MONTH(w.workout_start) month_num, COUNT(*) workout_count, COUNT(w.total_distance_m) distance_samples, SUM(CASE WHEN w.original_distance_unit='m' THEN w.original_distance ELSE 0 END) meters, SUM(CASE WHEN w.original_distance_unit='yd' THEN w.original_distance ELSE 0 END) yards, SUM(w.elapsed_time_ms) elapsed_ms FROM %i w WHERE ",$w) . $where . " GROUP BY MONTH(workout_start) ORDER BY month_num ASC");
 	}
 
 
@@ -108,6 +109,7 @@ final class Workout {
 		$where=array(
 			$wpdb->prepare('w.user_id=%d',$user_id),
 			"w.workout_type='pool'",
+			Workout_Reconciliation::aggregate_filter_sql( 'w' ),
 			"n.length_type='active'",
 			"n.distance_m>0",
 			$wpdb->prepare('w.workout_start >= %s',$start),

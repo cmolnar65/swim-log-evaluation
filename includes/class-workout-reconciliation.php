@@ -9,8 +9,8 @@ require_once __DIR__ . '/class-workout.php';
  * Owner-reviewed, non-destructive association of independently stored workouts.
  *
  * No workout, import, health measurement, route, or performance is modified by a
- * review. In particular, a preferred workout is NOT an instruction to merge
- * details or suppress one recording from calendar/analytics totals.
+ * review. A linked pair contributes only its preferred workout to aggregate
+ * totals; both original recordings remain available in workout details.
  */
 final class Workout_Reconciliation {
     const TYPES = array( 'pool', 'open_water', 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' );
@@ -34,6 +34,56 @@ final class Workout_Reconciliation {
         global $wpdb;
         $table = Database::table( 'workout_reconciliations' );
         return $table === Database::read( 'get_var', $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+    }
+
+    /**
+     * SQL predicate that excludes the nonpreferred workout in owner-linked pairs.
+     * The alias is an internal, validated SQL identifier supplied by plugin code.
+     */
+    public static function aggregate_filter_sql( $alias = 'w' ) {
+        global $wpdb;
+        if ( ! preg_match( '/^[A-Za-z][A-Za-z0-9_]*$/D', (string) $alias ) || ! self::ready() ) return '1=1';
+        return $wpdb->prepare(
+            'NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=' . $alias . '.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>' . $alias . '.id AND (' . $alias . '.id=r.workout_id_a OR ' . $alias . '.id=r.workout_id_b))',
+            Database::table( 'workout_reconciliations' ),
+            'linked'
+        );
+    }
+
+    /** Filter summary rows while leaving the underlying workout records untouched. */
+    public static function filter_non_preferred_rows( $owner, $rows ) {
+        global $wpdb;
+        $owner = absint( $owner );
+        if ( ! $owner || ! self::ready() ) return (array) $rows;
+        $excluded = Database::read( 'get_col', $wpdb->prepare(
+            'SELECT CASE WHEN preferred_workout_id=workout_id_a THEN workout_id_b ELSE workout_id_a END FROM %i WHERE owner_id=%d AND status=%s AND preferred_workout_id IS NOT NULL',
+            Database::table( 'workout_reconciliations' ), $owner, 'linked'
+        ) );
+        if ( ! $excluded ) return (array) $rows;
+        $excluded = array_fill_keys( array_map( 'absint', $excluded ), true );
+        return array_values( array_filter( (array) $rows, static function ( $row ) use ( $excluded, $owner ) {
+            $id = is_array( $row ) ? absint( $row['id'] ?? $row['workout_id'] ?? 0 ) : absint( $row->id ?? $row->workout_id ?? 0 );
+            $row_owner = is_array( $row ) ? absint( $row['user_id'] ?? $owner ) : absint( $row->user_id ?? $owner );
+            return $row_owner === $owner && ! isset( $excluded[ $id ] );
+        } ) );
+    }
+
+    /** Check whether this owner-linked workout is the nonpreferred side of any pair. */
+    public static function is_non_preferred_workout( $owner, $workout_id ) {
+        global $wpdb;
+        $owner = absint( $owner );
+        $workout_id = absint( $workout_id );
+        if ( ! $owner || ! $workout_id || ! self::ready() ) return false;
+        return 1 === (int) Database::read( 'get_var', $wpdb->prepare(
+            'SELECT 1 FROM %i WHERE owner_id=%d AND status=%s AND preferred_workout_id IS NOT NULL AND preferred_workout_id<>%d AND (workout_id_a=%d OR workout_id_b=%d) LIMIT 1',
+            Database::table( 'workout_reconciliations' ), $owner, 'linked', $workout_id, $workout_id, $workout_id
+        ) );
+    }
+
+    /** Cache namespace revision for derived dashboard totals. */
+    private static function invalidate_aggregate_cache( $owner ) {
+        $key = 'swimlog_reconciliation_aggregate_version';
+        update_user_meta( absint( $owner ), $key, (int) get_user_meta( absint( $owner ), $key, true ) + 1 );
     }
 
     private static function field( $row, $key ) {
@@ -213,7 +263,7 @@ final class Workout_Reconciliation {
 
     /**
      * Optimistic revision + nonce. Never modifies either workout.
-     * Link = choose a preferred record for this pair; no automatic merge/hiding.
+     * Link = choose which record contributes to totals for this pair; no physical merge or hiding from workout history.
      */
     public static function review( $owner, $a, $b, $action, $preferred, $revision, $nonce ) {
         global $wpdb;
@@ -248,6 +298,7 @@ final class Workout_Reconciliation {
             ) );
         }
         if ( 1 !== $result ) return self::error( 'conflict', __( 'The review was not saved. Reload and try again.', 'chriss-swim-training-progress-evaluation' ), 409 );
+        self::invalidate_aggregate_cache( $owner );
         Land_Activity::no_cache();
         return array( 'status' => 'clear' === $action ? 'unreviewed' : ( 'link' === $action ? 'linked' : 'dismissed' ), 'preferred_workout_id' => 'link' === $action ? $preferred : null );
     }
@@ -256,14 +307,17 @@ final class Workout_Reconciliation {
     public static function delete_workout_decisions( $owner, $id ) {
         global $wpdb;
         if ( ! self::ready() ) return true;
-        return false !== Database::write( 'query', $wpdb->prepare(
+        $deleted = false !== Database::write( 'query', $wpdb->prepare(
             'DELETE FROM %i WHERE owner_id=%d AND (workout_id_a=%d OR workout_id_b=%d)',
             Database::table( 'workout_reconciliations' ), $owner, $id, $id
         ) );
+        if ( $deleted ) self::invalidate_aggregate_cache( $owner );
+        return $deleted;
     }
 
     public static function deleted_user( $owner ) {
         if ( ! absint( $owner ) || ! self::ready() ) return;
         Database::write( 'delete', Database::table( 'workout_reconciliations' ), array( 'owner_id' => absint( $owner ) ) );
+        delete_user_meta( absint( $owner ), 'swimlog_reconciliation_aggregate_version' );
     }
 }

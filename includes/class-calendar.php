@@ -83,7 +83,7 @@ final class Calendar {
 		foreach ( (array) $workouts as $workout ) {
 			$workout->has_personal_best = in_array( absint( $workout->id ), $pb_ids, true );
 		}
-		return self::assemble_rows( $range, $workouts, $events, self::first_day_for_user( $user_id ), $planned_workouts, $goal_markers );
+		return self::assemble_rows( $range, $workouts, $events, self::first_day_for_user( $user_id ), $planned_workouts, $goal_markers, $user_id );
 	}
 
 	/**
@@ -92,7 +92,7 @@ final class Calendar {
 	 * Kept public so other plugin layers and focused regression tests can reuse
 	 * the exact same normalization without performing additional database reads.
 	 */
-	public static function assemble_rows( $range, $workouts, $events, $first_day = 'sunday', $planned_workouts = array(), $goal_markers = array() ) {
+	public static function assemble_rows( $range, $workouts, $events, $first_day = 'sunday', $planned_workouts = array(), $goal_markers = array(), $owner_id = 0 ) {
 		$workout_rows = array();
 		foreach ( (array) $workouts as $workout ) {
 			$workout_rows[] = self::workout_row( $workout );
@@ -138,7 +138,7 @@ final class Calendar {
 			'planned_workouts' => $planned_rows,
 			'events' => $event_rows,
 			'goals' => array_values( (array) $goal_markers ),
-			'weeks' => self::weekly_summaries( $range, $workouts, $first_day, $planned_workouts ),
+			'weeks' => self::weekly_summaries( $range, $workouts, $first_day, $planned_workouts, $owner_id ),
 			'metric_metadata' => self::workout_metric_metadata(),
 		);
 	}
@@ -150,7 +150,8 @@ final class Calendar {
 	 * end after the requested range so month/week presentation can use natural
 	 * calendar boundaries; only supplied workouts contribute to totals.
 	 */
-	public static function weekly_summaries( $range, $workouts, $first_day = 'sunday', $planned_workouts = array() ) {
+	public static function weekly_summaries( $range, $workouts, $first_day = 'sunday', $planned_workouts = array(), $owner_id = 0 ) {
+        if ( absint( $owner_id ) ) $workouts = Workout_Reconciliation::filter_non_preferred_rows( $owner_id, $workouts );
 		$timezone = new \DateTimeZone( (string) $range['timezone'] );
 		$first_day = self::normalize_first_day( $first_day );
 		$range_start = self::parse_date( $range['start'], $timezone );

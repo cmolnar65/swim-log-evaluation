@@ -25,9 +25,10 @@ final class Training_Trends {
 		$workouts = Database::read( 'get_results', 
 			$wpdb->prepare(
 				"SELECT id,workout_start,workout_type,total_distance_m,elapsed_time_ms,moving_time_ms,pool_length_unit
-				FROM %i
-				WHERE user_id=%d AND workout_type IN ('pool','open_water') AND workout_start >= %s AND workout_start <= %s
-				ORDER BY workout_start ASC,id ASC",$w, 
+				FROM %i w
+				WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start <= %s
+					AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
+				ORDER BY w.workout_start ASC,w.id ASC",$w, 
 				$user_id,
 				$previous_start->format( 'Y-m-d H:i:s' ),
 				$end->format( 'Y-m-d H:i:s' )
@@ -41,6 +42,7 @@ final class Training_Trends {
 				WHERE w.user_id=%d AND w.workout_type='pool'
 					AND w.workout_start >= %s AND w.workout_start <= %s
 					AND n.length_type='active' AND n.distance_m>0
+					AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
 				ORDER BY w.workout_start ASC,w.id ASC,n.sequence_no ASC",$w, $n, 
 				$user_id,
 				$current_start->format( 'Y-m-d H:i:s' ),

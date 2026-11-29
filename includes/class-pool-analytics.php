@@ -44,6 +44,7 @@ final class Pool_Analytics {
 						AND n.length_type='active'
 						AND n.distance_m>0
 						AND n.stroke=%s
+						AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
 					ORDER BY w.workout_start ASC,w.id ASC,n.sequence_no ASC",$workouts, $lengths, 
 					$user_id,
 					$course,
@@ -66,6 +67,7 @@ final class Pool_Analytics {
 						AND w.workout_start <= %s
 						AND n.length_type='active'
 						AND n.distance_m>0
+						AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
 					ORDER BY w.workout_start ASC,w.id ASC,n.sequence_no ASC",$workouts, $lengths, 
 					$user_id,
 					$course,
