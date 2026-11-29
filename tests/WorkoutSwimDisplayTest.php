@@ -1,6 +1,6 @@
 <?php
-use PHPUnit\\Framework\\TestCase;
-use SwimLogEvaluation\\Admin_Workout_Detail_Presentation as Presentation;
+use PHPUnit\Framework\TestCase;
+use SwimLogEvaluation\Admin_Workout_Detail_Presentation as Presentation;
 
 require_once dirname( __DIR__ ) . '/admin/class-admin-workout-detail-presentation.php';
 
