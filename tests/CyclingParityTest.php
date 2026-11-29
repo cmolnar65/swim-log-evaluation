@@ -42,6 +42,6 @@ final class CyclingParityTest extends TestCase {
   $this->assertStringContainsString( "'swim_only'=>!\$include_land", $source );
   $this->assertStringContainsString( 'Land_Activity::authorized($uid)', $source );
   $this->assertStringContainsString( "\$response->header('Cache-Control','private, no-store')", $source );
-  $this->assertStringNotContainsString( "Workout::trackpoints($id", $source );
+  $this->assertStringNotContainsString( 'Workout::trackpoints($id', $source );
  }
 }
