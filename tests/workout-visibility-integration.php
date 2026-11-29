@@ -48,7 +48,7 @@ try{
  wp_set_current_user(0);
  $verify(V::is_public($bike),'Explicitly shared cycling available by ID');
  $bike_dto=V::get_public($bike);
- $verify(null!==$bike_dto&&null===$bike_dto['route'],'No cycling geometry without recorded route');
+ $verify(is_array($bike_dto)&&array('segments'=>array())===$bike_dto['route'],'Consented cycling without GPS produces no public route geometry');
  foreach(array('notes','device_model','workout_start','user_id')as$key)$verify(!array_key_exists($key,$bike_dto),'Cycling public projection excludes private '.$key);
  $bike_query=V::query_public($owner);
  $verify(4===$bike_query['total']&&4===count($bike_query['workouts']),'Public cycling included in list and count');
