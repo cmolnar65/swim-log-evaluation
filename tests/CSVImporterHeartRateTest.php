@@ -7,6 +7,10 @@ if ( ! function_exists( 'WP_Filesystem' ) ) {
 		public function get_contents( $path ) {
 			return file_get_contents( $path );
 		}
+
+		public function put_contents( $path, $contents, $mode = false ) {
+			return false !== file_put_contents( $path, $contents );
+		}
 	}
 
 	function WP_Filesystem() {
