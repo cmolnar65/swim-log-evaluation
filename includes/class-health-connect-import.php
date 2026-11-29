@@ -172,6 +172,10 @@ final class Health_Connect_Import {
 			$result = self::measurement( $owner, $item );
 			$results['measurements'][] = self::item_result( $result );
 		}
+        // Save only bounded aggregate outcomes. Never persist batch IDs, source
+        // identifiers, payloads or private measurements in dashboard metadata.
+        require_once __DIR__ . '/class-sync-health.php';
+        Sync_Health::record_health_connect( $owner, $results );
 		return array( 'contract_version' => 1, 'batch_id' => $payload['batch_id'], 'results' => $results );
 	}
 
