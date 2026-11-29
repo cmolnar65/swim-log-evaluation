@@ -23,6 +23,8 @@ final class Plugin {
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-visibility.php';
         add_action('deleted_user',array('SwimLogEvaluation\\Workout_Visibility','deleted_user'));
+        require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-reconciliation.php';
+        add_action( 'deleted_user', array( 'SwimLogEvaluation\\Workout_Reconciliation', 'deleted_user' ) );
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-measurement-store.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-connect-import.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-connect-authorization.php';
