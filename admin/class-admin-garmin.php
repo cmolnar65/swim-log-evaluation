@@ -15,11 +15,11 @@ final class Admin_Garmin {
         if ( ! Land_Activity::enabled() || ! isset( $values[$key] ) || ! is_array( $values[$key] ) ) return array();
         $selected = array();
         foreach ( $values[$key] as $value ) if ( is_string( $value ) ) $selected[] = sanitize_key( wp_unslash( $value ) );
-        return array_values( array_intersect( array( 'running', 'walking', 'hiking', 'indoor_rowing' ), $selected ) );
+        return array_values( array_intersect( array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ), $selected ) );
     }
     private static function land_choices( $name, $selected ) {
         if ( ! Land_Activity::enabled() ) return;
-        foreach ( array_intersect_key( Land_Activity::labels(), array_flip( array( 'running', 'walking', 'hiking', 'indoor_rowing' ) ) ) as $type => $label ) {
+        foreach ( array_intersect_key( Land_Activity::labels(), array_flip( array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ) ) ) as $type => $label ) {
             ?><p><label><input type="checkbox" name="<?php echo esc_attr( $name ); ?>[]" value="<?php echo esc_attr( $type ); ?>" <?php checked( in_array( $type, $selected, true ) ); ?>> <?php echo esc_html( $label ); ?></label></p><?php
         }
     }
