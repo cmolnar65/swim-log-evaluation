@@ -37,6 +37,7 @@ PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changel
 == Changelog ==
 
 = 1.6-dev =
+* Add private recurring monthly distance goals, weekly swim-frequency goals and exact distance/course/stroke personal-best improvement targets, with immutable achievement milestones and a data-preserving schema 2.1 migration for existing completed goals.
 * Add private Sync Health dashboard for Garmin activity/measurement schedules, iHealth background measurements and Health Connect app batches; distinguish last attempts, full success, partial failures, cron stalls, and safe aggregate counts without exposing provider credentials, private activities or measurements.
 * Add owner-only, read-only import provenance and completeness diagnostics on swimming and land workout details. Show source and processing status, authorized import provenance, missing/zero/recorded summary fields, normalized lap/length/route/heart-rate-sample counts and Health Connect detail coverage without exposing raw source IDs, health samples or routes.
 * Add owner-reviewed cross-source workout duplicate suggestions for all seven sport types, based on start-time proximity, interval overlap, and distance with explicit missing/conflicting metric presentation. No automatic linking, deletion, merging, route disclosure or change to training totals.
