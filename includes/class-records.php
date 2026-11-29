@@ -119,9 +119,9 @@ final class Records {
 	public static function history($user_id,$distance,$course,$stroke=''){
 		global $wpdb;$t=Database::table('performances');
 		if($stroke!==''){
-			returnDatabase::read( 'get_results', $wpdb->prepare("SELECT * FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s AND stroke=%s ORDER BY achieved_at ASC,id ASC",$t, $user_id,$distance,$course,$stroke));
+			return Database::read( 'get_results', $wpdb->prepare("SELECT * FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s AND stroke=%s ORDER BY achieved_at ASC,id ASC",$t, $user_id,$distance,$course,$stroke));
 		}
-		returnDatabase::read( 'get_results', $wpdb->prepare("SELECT * FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s ORDER BY achieved_at ASC,id ASC",$t, $user_id,$distance,$course));
+		return Database::read( 'get_results', $wpdb->prepare("SELECT * FROM %i WHERE user_id=%d AND distance_value=%d AND course_unit=%s ORDER BY achieved_at ASC,id ASC",$t, $user_id,$distance,$course));
 	}
 }
 
