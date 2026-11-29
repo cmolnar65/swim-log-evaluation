@@ -12,6 +12,7 @@ final class IHealth_Background_Sync {
     const PREF = 'swimlog_ihealth_background_sync_v1';
     const GENERATION = 'swimlog_ihealth_background_sync_generation';
     const STATE = 'swimlog_ihealth_background_sync_state';
+    const LAST_SUCCESS = 'swimlog_ihealth_background_last_success_utc';
     const MAX_PAGES_PER_CATEGORY = 2;
 
     private static function allowed_categories() {
@@ -47,6 +48,7 @@ final class IHealth_Background_Sync {
         if ( $enabled && ! self::categories_authorized( $owner, $categories ) ) return false;
 
         update_user_meta( $owner, self::GENERATION, wp_generate_uuid4() );
+        delete_user_meta( $owner, self::LAST_SUCCESS );
         self::clear_events( $owner );
         $configuration = array( 'enabled' => $enabled, 'categories' => $categories );
         update_user_meta( $owner, self::PREF, $configuration );
@@ -92,6 +94,7 @@ final class IHealth_Background_Sync {
         delete_user_meta( (int) $owner, self::PREF );
         delete_user_meta( (int) $owner, self::GENERATION );
         delete_user_meta( (int) $owner, self::STATE );
+        delete_user_meta( (int) $owner, self::LAST_SUCCESS );
     }
 
     public static function deactivate() {
@@ -254,6 +257,7 @@ final class IHealth_Background_Sync {
             // If settings changed during provider requests, discard this stale job state.
             if ( hash_equals( (string) $generation, (string) get_user_meta( $owner, self::GENERATION, true ) ) ) {
                 update_user_meta( $owner, self::STATE, $state );
+                if ( 'complete' === ( $state['status'] ?? '' ) ) update_user_meta( $owner, self::LAST_SUCCESS, $state['finished_utc'] );
                 if ( $has_more ) self::later( $owner );
             }
         } catch ( \Throwable $exception ) {
