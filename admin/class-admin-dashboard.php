@@ -123,6 +123,9 @@ final class Admin_Dashboard {
         self::tile( __( 'Latest swim', 'chriss-swim-training-progress-evaluation' ), $latest ? wp_date( 'M j, Y', strtotime( $latest->workout_start ) ) : '—', self::link( 'swimlog-workouts', $user_id, $latest ? array( 'workout_id' => $latest->id ) : array() ) );
         self::tile( __( 'Next event', 'chriss-swim-training-progress-evaluation' ), $events ? $events[0]->event_name : '—', self::link( 'swimlog-events', $user_id ) );
         echo '</div>';
+        if ( $user_id === (int) get_current_user_id() && current_user_can( 'swimlog_manage_own_workouts' ) ) {
+            echo '<p><a class="button button-secondary" href="' . esc_url( admin_url( 'admin.php?page=swimlog-sync-health' ) ) . '">' . esc_html__( 'View Synchronization Health', 'chriss-swim-training-progress-evaluation' ) . '</a></p>';
+        }
         echo '<section class="swimlog-dash-carousel" aria-label="' . esc_attr__( 'Training charts', 'chriss-swim-training-progress-evaluation' ) . '"><div class="swimlog-dash-carousel-nav"><h2>' . esc_html__( 'Training charts', 'chriss-swim-training-progress-evaluation' ) . '</h2><button type="button" class="button" data-swimlog-chart-prev aria-label="Previous chart">‹</button><button type="button" class="button" data-swimlog-chart-next aria-label="Next chart">›</button></div>';
         echo '<div class="swimlog-dash-chart-track" tabindex="0"><article class="swimlog-dash-chart"><h3>' . esc_html__( 'Training volume (km)', 'chriss-swim-training-progress-evaluation' ) . '</h3>';
         self::chart( array_map( static function( $row ) { $row->meters = (float) $row->meters / 1000; return $row; }, $summary['volume'] ), 'meters', 'Training volume', 'km' );
