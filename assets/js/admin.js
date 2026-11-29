@@ -9,6 +9,31 @@
 	}
 
 	document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('[data-swimlog-swim-display]').forEach(function (display) {
+            var tabs = Array.prototype.slice.call(display.querySelectorAll('[role="tab"]'));
+            tabs.forEach(function (tab, index) {
+                tab.addEventListener('click', function () {
+                    tabs.forEach(function (candidate) {
+                        var selected = candidate === tab;
+                        candidate.setAttribute('aria-selected', selected ? 'true' : 'false');
+                        candidate.tabIndex = selected ? 0 : -1;
+                        var panel = document.getElementById(candidate.getAttribute('aria-controls'));
+                        if (panel) panel.hidden = !selected;
+                    });
+                });
+                tab.addEventListener('keydown', function (event) {
+                    var next = index;
+                    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+                    else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+                    else if (event.key === 'Home') next = 0;
+                    else if (event.key === 'End') next = tabs.length - 1;
+                    else return;
+                    event.preventDefault();
+                    tabs[next].focus();
+                    tabs[next].click();
+                });
+            });
+        });
         var context = document.querySelector('[data-swimlog-context-owner]');
         if (context) {
             var pages = JSON.parse(context.dataset.swimlogContextPages);
