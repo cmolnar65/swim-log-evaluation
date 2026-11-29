@@ -4,6 +4,8 @@ use SwimLogEvaluation\{Database,Workout,Workout_Reconciliation as R,Admin_Workou
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-reconciliation.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-workout-reconciliation.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-import-diagnostics.php';
+require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-workout-import-diagnostics.php';
 global $wpdb;
 $original_prefix = $wpdb->prefix;
 $original_user = get_current_user_id();
@@ -63,6 +65,48 @@ try {
         $verify( in_array( 'heart_rate', $pair['comparison']['conflicts'], true ), 'Heart-rate conflict is shown, never merged' );
     }
     $verify( ! is_wp_error( R::candidates( $owner, 2, 10 ) ), 'Bounded owner pagination works' );
+
+    // Provenance and completeness inventory is owner-scoped and read-only.
+    $garmin_workout = $ids['cycling'][0];
+    $hc_workout = $ids['cycling'][1];
+    $hc_table = Database::table( 'health_connect_activities' );
+    $hc_payload = wp_json_encode( array(
+        'total_calories_kcal' => '300', 'elevation_gain_m' => null,
+        'floors_climbed' => '0', 'segments' => array( array( 'segment_type' => 1, 'time' => 'SECRET' ) ),
+        'route' => array( array( 'latitude' => 38.22344, 'longitude' => -105.122334 ) ),
+        'power_samples' => array( array( 'value' => 180, 'time' => 'SECRET' ) ),
+    ) );
+    $verify( false !== Database::write( 'insert', $hc_table, array(
+        'user_id' => $owner, 'workout_id' => $hc_workout,
+        'source_key_hash' => hash( 'sha256', 'source-synthetic' ),
+        'content_hash' => hash( 'sha256', 'content-synthetic' ),
+        'source_origin' => 'SECRET_PACKAGE',
+        'start_utc' => '2026-01-05T07:00:15Z', 'end_utc' => '2026-01-05T08:00:15Z',
+        'start_local' => '2026-01-05T07:00:15', 'end_local' => '2026-01-05T08:00:15',
+        'start_offset_seconds' => 0, 'end_offset_seconds' => 0,
+        'possible_duplicate' => 1, 'details_json' => $hc_payload,
+        'created_at_utc' => '2026-01-05 08:01:00', 'updated_at_utc' => '2026-01-05 08:01:00',
+    ) ), 'Create synthetic Health Connect provenance metadata' );
+    $diag = \SwimLogEvaluation\Workout_Import_Diagnostics::for_owner( $owner, $garmin_workout );
+    $verify( ! is_wp_error( $diag ) && 'Garmin' === $diag['sources'][0]['kind'] && 'complete' === $diag['sources'][0]['status'], 'Garmin source type and import state are read without exposing identity' );
+    $verify( 'recorded' === $diag['metrics']['total_distance_m']['status'] && 'missing' === $diag['metrics']['moving_time_ms']['status'], 'Normalized field availability distinguishes present and missing' );
+    $verify( 0 === $diag['counts']['gps_points'] && in_array( 'no_recorded_route', $diag['notices'], true ), 'No route points is reported without inferring a failed recording' );
+    $health_diag = \SwimLogEvaluation\Workout_Import_Diagnostics::for_owner( $owner, $hc_workout );
+    $verify( ! is_wp_error( $health_diag ) && $health_diag['has_health_connect'] && $health_diag['possible_duplicate'], 'Health Connect provenance and possible duplicate flag are available' );
+    $verify( 'zero' === $health_diag['health_connect']['summary']['floors_climbed']['status'] && 'missing' === $health_diag['health_connect']['summary']['elevation_gain_m']['status'], 'Health Connect zero and missing are different' );
+    $verify( 1 === $health_diag['health_connect']['series']['power_samples']['count'], 'Health Connect series inventory counts details' );
+    $serialized = wp_json_encode( $health_diag );
+    foreach ( array( 'SECRET_PACKAGE', 'SECRET', '38.22344', '-105.122334', 'PRIVATE_SOURCE_NOTES', 'source-synthetic', 'SYNTHETIC.fit' ) as $secret ) {
+        $verify( false === strpos( $serialized, $secret ), 'Diagnostics do not disclose source metadata: ' . $secret );
+    }
+    ob_start(); \SwimLogEvaluation\Admin_Workout_Import_Diagnostics::render( $owner, $hc_workout ); $diagnostic_html = ob_get_clean();
+    $verify( false !== strpos( $diagnostic_html, 'Import provenance and completeness' ) && false !== strpos( $diagnostic_html, 'Health Connect detail coverage' ), 'Owner detail shows read-only provenance and Health Connect field inventory' );
+    $verify( false === strpos( $diagnostic_html, 'SECRET_PACKAGE' ) && false === strpos( $diagnostic_html, '38.22344' ), 'Diagnostic UI does not render private origin or GPS positions' );
+    wp_set_current_user( $other );
+    $verify( is_wp_error( \SwimLogEvaluation\Workout_Import_Diagnostics::for_owner( $owner, $garmin_workout ) ), 'Cross-owner request cannot read Garmin provenance' );
+    $verify( is_wp_error( \SwimLogEvaluation\Workout_Import_Diagnostics::for_owner( $owner, $hc_workout ) ), 'Cross-owner request cannot read Health Connect health details' );
+    wp_set_current_user( $owner );
+
     $a = $ids['cycling'][0]; $b = $ids['cycling'][1];
     $low = min( $a, $b ); $high = max( $a, $b );
     $nonce = wp_create_nonce( 'swimlog_reconcile_' . $low . '_' . $high );
