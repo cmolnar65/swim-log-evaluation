@@ -35,18 +35,18 @@ final class PublicWorkoutTypeTest extends TestCase {
   global $wpdb;
   $types=array('pool','open_water','running','walking','cycling','hiking','indoor_rowing');
   $this->assertSame($types,SwimLogEvaluation\Workout_Visibility::TYPES);
-  $expected="w.workout_type IN ('".implode("','",$types)."')";
+  $expected="FIND_IN_SET(w.workout_type,'".implode(',',$types)."')";
 
   $wpdb=new PublicVisibilityFixture(array(PublicVisibilityFixture::row('cycling',12000,'m')));
   $this->assertSame('cycling',SwimLogEvaluation\Workout_Visibility::get_public(501)['workout_type']);
-  $single_queries=array_values(array_filter($wpdb->queries,function($query){return false!==strpos($query,'w.workout_type IN');}));
+  $single_queries=array_values(array_filter($wpdb->queries,function($query){return false!==strpos($query,'FIND_IN_SET(w.workout_type');}));
   $this->assertCount(1,$single_queries);
   $this->assertStringContainsString($expected,$single_queries[0]);
 
   $wpdb=new PublicVisibilityFixture(array(PublicVisibilityFixture::row('cycling',12000,'m')));
   $result=SwimLogEvaluation\Workout_Visibility::query_public(42);
   $this->assertSame(1,$result['total']);
-  $list_queries=array_values(array_filter($wpdb->queries,function($query){return false!==strpos($query,'w.workout_type IN');}));
+  $list_queries=array_values(array_filter($wpdb->queries,function($query){return false!==strpos($query,'FIND_IN_SET(w.workout_type');}));
   $this->assertCount(2,$list_queries,'Count and list SQL must both use the canonical public allowlist.');
   foreach($list_queries as$query)$this->assertStringContainsString($expected,$query);
  }
