@@ -87,11 +87,19 @@ final class Workout_Visibility {
     }
     public static function no_cache() { require_once __DIR__.'/class-land-activity.php'; Land_Activity::no_cache(); if(!headers_sent())header('Cache-Control: private, no-store'); }
     public static function is_public( $workout_id ) { return !is_wp_error(self::get_public($workout_id)); }
+    /** Prepare an activity query using the single public workout-type policy. */
+    private static function prepare_public_activity_query( $sql, array $before_types, array $after_types = array() ) {
+        global $wpdb;
+        $placeholders = implode(',',array_fill(0,count(self::TYPES),'%s'));
+        $sql = str_replace('%PUBLIC_ACTIVITY_TYPES%',$placeholders,$sql);
+        return $wpdb->prepare($sql,...array_merge($before_types,self::TYPES,$after_types));
+    }
     public static function get_public( $workout_id, &$owner_id = null ) {
         global $wpdb;
         $owner_id = 0;
         self::no_cache();if(!self::ready())return self::unavailable();
-        $w=Database::read('get_row',$wpdb->prepare("SELECT w.*,v.route_public,v.visibility FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN ('pool','open_water','running','walking','cycling','hiking','indoor_rowing')",Database::table('workouts'),Database::table('workout_visibility'),absint($workout_id)));
+        $query = "SELECT w.*,v.route_public,v.visibility FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN (%PUBLIC_ACTIVITY_TYPES%)";
+        $w=Database::read('get_row',self::prepare_public_activity_query($query,array(Database::table('workouts'),Database::table('workout_visibility'),absint($workout_id))));
         if(!$w||!self::global_public($w->user_id))return self::unavailable();
         $owner_id = (int) $w->user_id;
         return self::project($w);
@@ -104,9 +112,13 @@ final class Workout_Visibility {
         $type=$filters['workout_type']??'';if(!in_array($type,array_merge(array(''),self::TYPES),true))return new \WP_Error('swimlog_public_filter',__('Unsupported public activity filter.','chriss-swim-training-progress-evaluation'),array('status'=>400));
         $start=$filters['date_from']??'1000-01-01';$end=$filters['date_to']??'9999-12-31';
         foreach(array($start,$end)as$date)if(!is_string($date)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date))return new \WP_Error('swimlog_public_filter',__('Use calendar dates for public history filters.','chriss-swim-training-progress-evaluation'),array('status'=>400));
-        // Identical eligibility precedes count, ordering and pagination; no private-row count leaks.
-        $total=(int)Database::read('get_var',$wpdb->prepare("SELECT COUNT(*) FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.user_id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN ('pool','open_water','running','walking','cycling','hiking','indoor_rowing') AND (%s='' OR w.workout_type=%s) AND w.workout_start >= %s AND w.workout_start <= %s",Database::table('workouts'),Database::table('workout_visibility'),$owner,$type,$type,$start.' 00:00:00',$end.' 23:59:59'));
-        $rows=Database::read('get_results',$wpdb->prepare("SELECT w.*,v.route_public,v.visibility FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.user_id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN ('pool','open_water','running','walking','cycling','hiking','indoor_rowing') AND (%s='' OR w.workout_type=%s) AND w.workout_start >= %s AND w.workout_start <= %s ORDER BY w.workout_start DESC,w.id DESC LIMIT %d OFFSET %d",Database::table('workouts'),Database::table('workout_visibility'),$owner,$type,$type,$start.' 00:00:00',$end.' 23:59:59',$per_page,($page-1)*$per_page));
+        // The shared allowlist keeps counts, ordering, pagination, and individual lookup aligned.
+        $count_sql = "SELECT COUNT(*) FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.user_id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN (%PUBLIC_ACTIVITY_TYPES%) AND (%s='' OR w.workout_type=%s) AND w.workout_start >= %s AND w.workout_start <= %s";
+        $count_query = self::prepare_public_activity_query($count_sql,array(Database::table('workouts'),Database::table('workout_visibility'),$owner),array($type,$type,$start.' 00:00:00',$end.' 23:59:59'));
+        $total=(int)Database::read('get_var',$count_query);
+        $list_sql = "SELECT w.*,v.route_public,v.visibility FROM %i w INNER JOIN %i v ON v.workout_id=w.id AND v.owner_id=w.user_id WHERE w.user_id=%d AND v.visibility IN ('public','legacy_public') AND w.workout_type IN (%PUBLIC_ACTIVITY_TYPES%) AND (%s='' OR w.workout_type=%s) AND w.workout_start >= %s AND w.workout_start <= %s ORDER BY w.workout_start DESC,w.id DESC LIMIT %d OFFSET %d";
+        $list_query = self::prepare_public_activity_query($list_sql,array(Database::table('workouts'),Database::table('workout_visibility'),$owner),array($type,$type,$start.' 00:00:00',$end.' 23:59:59',$per_page,($page-1)*$per_page));
+        $rows=Database::read('get_results',$list_query);
         return array('workouts'=>array_map(array(__CLASS__,'project'),$rows),'total'=>$total,'pages'=>(int)ceil($total/$per_page),'page'=>$page,'per_page'=>$per_page);
     }
     private static function project( $w ) {
