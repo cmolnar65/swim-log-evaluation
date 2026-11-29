@@ -12,7 +12,7 @@ $render=static function($call){ob_start();try{call_user_func($call);return ob_ge
 $xp=static function($html){$d=new DOMDocument();$old=libxml_use_internal_errors(true);$d->loadHTML('<?xml encoding="UTF-8">'.$html);libxml_clear_errors();libxml_use_internal_errors($old);return new DOMXPath($d);};
 try{
  require_once ABSPATH.'wp-admin/includes/class-wp-screen.php';require_once ABSPATH.'wp-admin/includes/screen.php';set_current_screen('dashboard');
- foreach(array('owner','other')as$name){$id=wp_create_user('swimlog_hierarchy_'.$name.'_'.wp_generate_password(8,false),wp_generate_password(32));if(is_wp_error($id))throw new RuntimeException('Synthetic user');$users[$name]=(int)$id;foreach(array('swimlog_view_own_results','swimlog_manage_own_workouts','swimlog_manage_own_events','swimlog_manage_own_locations','swimlog_upload_workouts','swimlog_manage_settings')as$cap)(new WP_User($id))->add_cap($cap);}
+ foreach(array('owner','other')as$name){$id=wp_create_user('swimlog_hierarchy_'.$name.'_'.wp_generate_password(8,false),wp_generate_password(32));if(is_wp_error($id))throw new RuntimeException('Synthetic user');$users[$name]=(int)$id;foreach(array('swimlog_view_own_results','swimlog_manage_own_workouts','swimlog_manage_own_events','swimlog_manage_own_locations','swimlog_upload_workouts','swimlog_manage_settings')as$cap)(new WP_User($id))->add_cap($cap);if('owner'===$name)(new WP_User($id))->add_cap('manage_options');}
  $owner=$users['owner'];wp_set_current_user($owner);
  update_option('timezone_string','America/Denver');update_option('date_format','Y-m-d');update_option('time_format','H:i');
  $verify('2026-11-01'===UI::date_text('2026-11-01'),'Calendar date remains the captured date');
