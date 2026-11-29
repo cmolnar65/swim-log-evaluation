@@ -38,7 +38,7 @@ final class GarminScheduledSyncTest extends TestCase {
   try{
    $swimlog_test_user_meta=array(42=>array('swimlog_garmin_sync_last_success'=>'2026-01-01 12:00:00'));
    require_once dirname(__DIR__).'/includes/class-garmin-personal-api.php';
-   $record=new ReflectionMethod('SwimLogEvaluation\\\\Garmin_Personal_API','record_scheduled_sync_result');
+   $record=new ReflectionMethod(\SwimLogEvaluation\Garmin_Personal_API::class,'record_scheduled_sync_result');
    $record->setAccessible(true);
    $partial=array('imported'=>2,'already'=>1,'pending'=>0,'open_water_review'=>1,'failed'=>1);
    $record->invoke(null,42,$partial);
