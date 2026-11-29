@@ -87,15 +87,37 @@ final class Swim_Goals {
 		$type = isset( $input['goal_type'] ) ? sanitize_key( $input['goal_type'] ) : '';
 		if ( self::PERIOD === $type && ! empty( $input['single_workout'] ) ) $type = self::SINGLE_WORKOUT;
 		$unit = isset( $input['course_unit'] ) ? sanitize_key( $input['course_unit'] ) : '';
-		if ( ! in_array( $type, array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT ), true ) ) return new \WP_Error( 'swimlog_goal_type', __( 'Select a supported goal type.', 'chriss-swim-training-progress-evaluation' ) );
+		$types = array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, self::PB_IMPROVEMENT );
+		if ( ! in_array( $type, $types, true ) ) return new \WP_Error( 'swimlog_goal_type', __( 'Select a supported goal type.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( self::WEEKLY_FREQUENCY === $type ) $unit = 'm';
 		if ( ! in_array( $unit, array( 'm', 'yd' ), true ) ) return new \WP_Error( 'swimlog_goal_course', __( 'Select meters or yards.', 'chriss-swim-training-progress-evaluation' ) );
-		$start = self::valid_date( $input['start_date'] ?? '' );
-		$end = self::valid_date( $input['end_date'] ?? '' );
-		if ( ! $start || ! $end || $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Enter a valid date range with the end on or after the start.', 'chriss-swim-training-progress-evaluation' ) );
-		if ( self::SINGLE === $type ) {
-			$start = wp_date( 'Y-m-d', null, wp_timezone() );
-			if ( $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Choose a due date that is today or later.', 'chriss-swim-training-progress-evaluation' ) );
+
+		$today = wp_date( 'Y-m-d', null, wp_timezone() );
+		if ( self::MONTHLY_DISTANCE === $type ) {
+			$start_month = self::valid_month( $input['start_month'] ?? '' );
+			$end_month = self::valid_month( $input['end_month'] ?? '' );
+			if ( ! $start_month || ! $end_month || $end_month < $start_month ) return new \WP_Error( 'swimlog_goal_months', __( 'Choose a valid first and last month for the recurring goal.', 'chriss-swim-training-progress-evaluation' ) );
+			$month_count = ( ( (int) substr( $end_month, 0, 4 ) - (int) substr( $start_month, 0, 4 ) ) * 12 ) + ( (int) substr( $end_month, 5, 2 ) - (int) substr( $start_month, 5, 2 ) ) + 1;
+			if ( $month_count > 120 ) return new \WP_Error( 'swimlog_goal_months', __( 'A recurring monthly goal can cover at most 120 months.', 'chriss-swim-training-progress-evaluation' ) );
+			$start = $start_month . '-01';
+			$month_end = new \DateTimeImmutable( $end_month . '-01', wp_timezone() );
+			$end = $month_end->modify( 'last day of this month' )->format( 'Y-m-d' );
+		} else {
+			$start = self::valid_date( $input['start_date'] ?? '' );
+			$end = self::valid_date( $input['end_date'] ?? '' );
+			if ( ! $start || ! $end || $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Enter a valid date range with the end on or after the start.', 'chriss-swim-training-progress-evaluation' ) );
+			if ( self::SINGLE === $type || self::PB_IMPROVEMENT === $type ) {
+				$start = $today;
+				if ( $end < $start ) return new \WP_Error( 'swimlog_goal_dates', __( 'Choose a due date that is today or later.', 'chriss-swim-training-progress-evaluation' ) );
+			}
+			if ( self::WEEKLY_FREQUENCY === $type ) {
+				$start_date = new \DateTimeImmutable( $start, wp_timezone() );
+				$end_date = new \DateTimeImmutable( $end, wp_timezone() );
+				if ( '1' !== $start_date->format( 'N' ) || '7' !== $end_date->format( 'N' ) ) return new \WP_Error( 'swimlog_goal_week_boundaries', __( 'Frequency goals must start on a Monday and end on a Sunday.', 'chriss-swim-training-progress-evaluation' ) );
+				if ( (int) $start_date->diff( $end_date )->days > 3650 ) return new \WP_Error( 'swimlog_goal_weeks', __( 'A frequency goal can cover at most ten years.', 'chriss-swim-training-progress-evaluation' ) );
+			}
 		}
+
 		$title = isset( $input['title'] ) && is_scalar( $input['title'] ) ? sanitize_text_field( $input['title'] ) : '';
 		$base = array(
 			'goal_type' => $type,
@@ -104,10 +126,15 @@ final class Swim_Goals {
 			'target_distance_m' => null,
 			'target_distance_value' => null,
 			'target_pace_ms' => null,
+			'frequency_per_week' => null,
+			'baseline_performance_id' => null,
+			'baseline_duration_ms' => null,
+			'target_improvement_ms' => null,
 			'stroke' => '',
 			'start_date' => $start,
 			'end_date' => $end,
 		);
+
 		if ( self::SINGLE === $type ) {
 			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-evaluator.php';
 			$distance = absint( $input['target_distance_value'] ?? 0 );
@@ -115,22 +142,35 @@ final class Swim_Goals {
 			if ( ! in_array( $distance, Evaluator::DISTANCES, true ) || ! $pace ) return new \WP_Error( 'swimlog_goal_performance', __( 'Enter a supported swim distance and positive target pace.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_distance_value'] = $distance;
 			$base['target_pace_ms'] = $pace;
-			$base['stroke'] = '';
-			if ( '' === $base['title'] ) $base['title'] = sprintf( /* translators: 1: distance, 2: course unit. */ __( '%1$d %2$s pace goal', 'chriss-swim-training-progress-evaluation' ), $distance, $unit );
-		} else {
+			if ( '' === $base['title'] ) $base['title'] = sprintf( __( '%1$d %2$s pace goal', 'chriss-swim-training-progress-evaluation' ), $distance, $unit );
+		} elseif ( self::PERIOD === $type || self::SINGLE_WORKOUT === $type || self::MONTHLY_DISTANCE === $type ) {
 			$distance = isset( $input['target_distance'] ) && is_numeric( $input['target_distance'] ) ? (float) $input['target_distance'] : 0.0;
 			if ( ! is_finite( $distance ) || $distance <= 0 || $distance > 100000000 ) return new \WP_Error( 'swimlog_goal_volume', __( 'Enter a positive distance for the date-range goal.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_distance_m'] = round( 'yd' === $unit ? $distance * self::YARDS_TO_METERS : $distance, 3 );
 			if ( '' === $base['title'] ) {
-				if ( self::SINGLE_WORKOUT === $type ) {
-					/* translators: 1: distance, 2: course unit. */
-					$title_format = __( '%1$s %2$s single-workout goal', 'chriss-swim-training-progress-evaluation' );
-				} else {
-					/* translators: 1: distance, 2: course unit. */
-					$title_format = __( '%1$s %2$s swim distance goal', 'chriss-swim-training-progress-evaluation' );
-				}
-				$base['title'] = sprintf( /* translators: 1: distance, 2: course unit. */ $title_format, self::format_native( $distance ), $unit );
+				if ( self::SINGLE_WORKOUT === $type ) $title_format = __( '%1$s %2$s single-workout goal', 'chriss-swim-training-progress-evaluation' );
+				elseif ( self::MONTHLY_DISTANCE === $type ) $title_format = __( '%1$s %2$s per month', 'chriss-swim-training-progress-evaluation' );
+				else $title_format = __( '%1$s %2$s swim distance goal', 'chriss-swim-training-progress-evaluation' );
+				$base['title'] = sprintf( $title_format, self::format_native( $distance ), $unit );
 			}
+		} elseif ( self::WEEKLY_FREQUENCY === $type ) {
+			$frequency = absint( $input['frequency_per_week'] ?? 0 );
+			if ( $frequency < 1 || $frequency > 14 ) return new \WP_Error( 'swimlog_goal_frequency', __( 'Choose between 1 and 14 swim sessions per week.', 'chriss-swim-training-progress-evaluation' ) );
+			$base['frequency_per_week'] = $frequency;
+			if ( '' === $base['title'] ) $base['title'] = sprintf( /* translators: %d: weekly swim session target. */ __( '%d swims per week', 'chriss-swim-training-progress-evaluation' ), $frequency );
+		} elseif ( self::PB_IMPROVEMENT === $type ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-evaluator.php';
+			$distance = absint( $input['target_distance_value'] ?? 0 );
+			$stroke = strtoupper( sanitize_key( $input['stroke'] ?? '' ) );
+			$allowed_strokes = array( 'FR', 'BR', 'BACK', 'FLY', 'MIXED' );
+			$seconds = isset( $input['target_improvement_seconds'] ) && is_numeric( $input['target_improvement_seconds'] ) ? (float) $input['target_improvement_seconds'] : 0.0;
+			if ( ! in_array( $distance, Evaluator::DISTANCES, true ) || ! in_array( $stroke, $allowed_strokes, true ) || ! is_finite( $seconds ) || $seconds <= 0 || $seconds > 3600 ) return new \WP_Error( 'swimlog_goal_improvement', __( 'Choose a supported distance and stroke and a positive personal-best improvement in seconds.', 'chriss-swim-training-progress-evaluation' ) );
+			$improvement = (int) round( $seconds * 1000 );
+			if ( $improvement < 10 ) return new \WP_Error( 'swimlog_goal_improvement', __( 'The improvement target must be at least one hundredth of a second.', 'chriss-swim-training-progress-evaluation' ) );
+			$base['target_distance_value'] = $distance;
+			$base['stroke'] = $stroke;
+			$base['target_improvement_ms'] = $improvement;
+			if ( '' === $base['title'] ) $base['title'] = sprintf( /* translators: 1: swim distance, 2: course, 3: stroke. */ __( '%1$d %2$s %3$s PB improvement', 'chriss-swim-training-progress-evaluation' ), $distance, $unit, $stroke );
 		}
 		return $base;
 	}
