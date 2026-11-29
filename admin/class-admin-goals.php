@@ -33,7 +33,7 @@ final class Admin_Goals {
 		if ( in_array( $action, $text_actions, true ) ) {
 			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-unit-preferences.php';
 			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-goal-text-importer.php';
-			self::$text_import_value = isset( $_POST['goal_text'] ) && is_string( $_POST['goal_text'] ) ? wp_unslash( $_POST['goal_text'] ) : '';
+			self::$text_import_value = isset( $_POST['goal_text'] ) && is_string( $_POST['goal_text'] ) ? sanitize_textarea_field( wp_unslash( $_POST['goal_text'] ) ) : '';
 			$prefs = Unit_Preferences::get( $user_id );
 			$parsed = Goal_Text_Importer::parse( self::$text_import_value, $prefs['swim_course'] ?? 'm' );
 			if ( is_wp_error( $parsed ) ) { self::$text_import_error = $parsed->get_error_message(); return; }
@@ -44,6 +44,7 @@ final class Admin_Goals {
 				$created = Swim_Goals::create( $user_id, $goal_input );
 				if ( is_wp_error( $created ) ) {
 					Database::write( 'query', 'ROLLBACK' );
+					/* translators: %s: reason the batch could not be saved. */
 					self::$text_import_error = sprintf( __( 'No goals were saved. %s', 'chriss-swim-training-progress-evaluation' ), $created->get_error_message() );
 					return;
 				}

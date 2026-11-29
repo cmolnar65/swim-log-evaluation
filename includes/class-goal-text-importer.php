@@ -25,11 +25,13 @@ final class Goal_Text_Importer {
 			if ( '' === $line ) continue;
 			if ( preg_match( '/^in\s+the\s+month\s+of\s+([a-z]+)\s+(\d{4})\s*:?$/i', $line, $heading ) ) {
 				$month = $months[ strtolower( $heading[1] ) ] ?? 0;
+				/* translators: %d: line number in pasted goal text. */
 				if ( ! $month ) return self::error( sprintf( __( 'Line %d names an unsupported month.', 'chriss-swim-training-progress-evaluation' ), $index + 1 ) );
 				$context = self::month_range( (int) $heading[2], $month );
 				continue;
 			}
 			$range = self::date_range( $line );
+			/* translators: 1: line number in pasted goal text, 2: validation error. */
 			if ( is_wp_error( $range ) ) return self::error( sprintf( __( 'Line %1$d: %2$s', 'chriss-swim-training-progress-evaluation' ), $index + 1, $range->get_error_message() ) );
 			if ( null === $range && preg_match( '/\b(?:in|during)\s+(?:the\s+)?(?:month\s+of\s+)?([a-z]+)(?:\s+(\d{4}))?\b/i', $line, $named_month ) ) {
 				$name = strtolower( $named_month[1] );
@@ -39,10 +41,13 @@ final class Goal_Text_Importer {
 				}
 			}
 			if ( null === $range ) $range = $context;
+			/* translators: %d: line number in pasted goal text. */
 			if ( null === $range ) return self::error( sprintf( __( 'Line %d needs a month heading or an explicit date range.', 'chriss-swim-training-progress-evaluation' ), $index + 1 ) );
 			$goal = self::parse_goal_line( $line, $default_unit, $range );
+			/* translators: 1: line number in pasted goal text, 2: validation error. */
 			if ( is_wp_error( $goal ) ) return self::error( sprintf( __( 'Line %1$d: %2$s', 'chriss-swim-training-progress-evaluation' ), $index + 1, $goal->get_error_message() ) );
 			$normalized = Swim_Goals::normalize_input( $goal );
+			/* translators: 1: line number in pasted goal text, 2: validation error. */
 			if ( is_wp_error( $normalized ) ) return self::error( sprintf( __( 'Line %1$d: %2$s', 'chriss-swim-training-progress-evaluation' ), $index + 1, $normalized->get_error_message() ) );
 			$goals[] = $goal;
 			if ( count( $goals ) > 50 ) return self::error( __( 'One import can create at most 50 goals.', 'chriss-swim-training-progress-evaluation' ) );
