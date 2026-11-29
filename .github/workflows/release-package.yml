@@ -18,10 +18,10 @@ jobs:
           set -euo pipefail
           chmod +x ./build-release.sh
           PLUGIN_SLUG="chriss-swim-training-progress-evaluation"
-          VERSION="$(awk -F': ' '/^[[:space:]]*\\* Version:/ { print $2; exit }' swim-log-evaluation.php)"
+          VERSION="$(awk -F': ' '/Version:/ { print $2; exit }' swim-log-evaluation.php)"
           test -n "$VERSION"
           ./build-release.sh "$RUNNER_TEMP/${PLUGIN_SLUG}-${VERSION}.zip"
-          printf 'version=%s\\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Upload release package
         uses: actions/upload-artifact@v6
