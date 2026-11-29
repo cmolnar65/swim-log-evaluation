@@ -59,7 +59,7 @@ try {
 	$frequency = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => 3, 'start_date' => $week_start->format( 'Y-m-d' ), 'end_date' => $week_end->format( 'Y-m-d' ), 'title' => 'Synthetic three swims each week' ) );
 	$verify( ! is_wp_error( $frequency ), 'Create weekly frequency goal.' ); $created_goals[] = $frequency['id'];
 	$verify( 1 === $frequency['period_count'] && 1 === $frequency['achievement_count'] && 'achieved' === $frequency['periods'][0]['status'] && 3 === $frequency['periods'][0]['session_count'], 'Weekly frequency goal counts swim workouts once and caps the weekly session display at target.' );
-	$pb = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => 1500, 'stroke' => 'BR', 'target_improvement_seconds' => '10', 'start_date' => $today, 'end_date' => $due, 'title' => 'Synthetic breaststroke improvement' ) );
+	$pb = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => 1500, 'stroke' => 'BR', 'target_improvement_seconds' => '10', 'end_date' => $due, 'title' => 'Synthetic breaststroke improvement' ) );
 	$verify( ! is_wp_error( $pb ) && 1700000 === $pb['baseline_duration_ms'], 'PB improvement goal snapshots the matching distance/course/stroke baseline.' ); $created_goals[] = $pb['id'];
 	$pb_workout = $insert_workout( 'pool', $today, 1500 );
 	$after_goal = current_time( 'mysql' );
