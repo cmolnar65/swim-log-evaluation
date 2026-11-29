@@ -3,10 +3,10 @@ use PHPUnit\Framework\TestCase;
 use SwimLogEvaluation\FIT_Importer;
 
 final class FitNormalizationEnhancementsTest extends TestCase {
- private function normalize($session,$lengths,$activity=array(),$laps=array()){
+ private function normalize($session,$lengths,$activity=array(),$laps=array(),$records=array()){
   $m=new ReflectionMethod(FIT_Importer::class,'normalize');$m->setAccessible(true);
   return $m->invoke(new FIT_Importer(),array(
-   'session'=>$session,'laps'=>$laps,'lengths'=>$lengths,'records'=>array(),'device'=>array(),'activity'=>$activity
+   'session'=>$session,'laps'=>$laps,'lengths'=>$lengths,'records'=>$records,'device'=>array(),'activity'=>$activity
   ));
  }
 
@@ -43,6 +43,28 @@ final class FitNormalizationEnhancementsTest extends TestCase {
   $this->assertSame(9,$r['lengths'][0]['stroke_count']);
   $this->assertNull($r['lengths'][1]['stroke_count']);
   $this->assertSame('FR',$r['lengths'][0]['stroke']);
+ }
+
+ public function test_pool_fit_normalization_preserves_timestamped_heart_rate_samples(){
+  $start=900000000;
+  $session=array(2=>$start,5=>5,6=>17,7=>30000,9=>2500,16=>126,17=>153,44=>2500,46=>0);
+  $lengths=array(array(2=>$start,3=>30000,5=>10,7=>0,12=>1));
+  $records=array(
+   array(253=>$start+1,3=>120),
+   array(253=>$start+2,3=>0),
+   array(253=>$start+3,3=>255),
+   array(253=>$start+4,3=>141)
+  );
+  $r=$this->normalize($session,$lengths,array(),array(),$records);
+  $this->assertCount(4,$r['trackpoints']);
+  $this->assertSame(120,$r['trackpoints'][0]['heart_rate']);
+  $this->assertSame($this->fitLocalTime($start+1),$r['trackpoints'][0]['recorded_at']);
+  $this->assertNull($r['trackpoints'][1]['heart_rate']);
+  $this->assertNull($r['trackpoints'][2]['heart_rate']);
+  $this->assertSame(141,$r['trackpoints'][3]['heart_rate']);
+ }
+ private function fitLocalTime($timestamp){
+  return get_date_from_gmt(gmdate('Y-m-d H:i:s',$timestamp+631065600),'Y-m-d H:i:s');
  }
 
  public function test_fit_activity_local_timestamp_controls_historical_local_time(){

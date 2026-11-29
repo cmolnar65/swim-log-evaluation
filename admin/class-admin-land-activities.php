@@ -4,6 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once dirname( __DIR__ ) . '/includes/class-land-activity.php';
 require_once __DIR__ . '/class-admin-ui.php';
 require_once __DIR__ . '/class-admin-workout-detail-presentation.php';
+require_once __DIR__ . '/class-admin-workout-heart-rate-presentation.php';
 
 /** Private read-only recorded activity detail; no swim evaluation or post creation. */
 final class Admin_Land_Activities {
@@ -76,6 +77,7 @@ final class Admin_Land_Activities {
         <p><a href="<?php echo esc_url( Admin_UI::url( array( 'page' => 'swimlog-workouts' ), $owner ) ); ?>">&larr; <?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
         <h2><?php esc_html_e( 'Workout Overview', 'chriss-swim-training-progress-evaluation' ); ?></h2>
         <?php Admin_Workout_Detail_Presentation::render_fields( $fields ); ?>
+        <?php Admin_Workout_Heart_Rate_Presentation::render( $workout, $owner ); ?>
         <?php require_once __DIR__ . '/class-admin-workout-import-diagnostics.php'; Admin_Workout_Import_Diagnostics::render( $owner, (int) $workout->id ); ?>
         <h2><?php esc_html_e( 'GPS Route', 'chriss-swim-training-progress-evaluation' ); ?></h2>
         <?php $svg = Admin_Workouts::activity_route_svg( $points ); ?>

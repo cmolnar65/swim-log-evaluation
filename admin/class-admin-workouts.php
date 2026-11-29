@@ -2,6 +2,7 @@
 namespace SwimLogEvaluation;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-admin-workout-detail-presentation.php';
+require_once __DIR__ . '/class-admin-workout-heart-rate-presentation.php';
 
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 /** Workout listing/detail, uploads, metadata actions, photos, and workout presentation. */
@@ -202,10 +203,22 @@ final class Admin_Workouts {
             ?>
             <?php if ( $photos ) : ?><section class="swimlog-workout-photos" aria-labelledby="swimlog-workout-photos-title"><h3 id="swimlog-workout-photos-title"><?php esc_html_e( 'Workout Photos', 'chriss-swim-training-progress-evaluation' ); ?></h3><?php foreach ( $photos as $photo_id ) : ?><a href="<?php echo esc_url( wp_get_attachment_url( $photo_id ) ); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_get_attachment_image( $photo_id, 'thumbnail', false, array( 'style' => 'margin:0 8px 8px 0;max-width:150px;height:auto' ) ); ?></a><?php endforeach; ?></section><?php endif; ?><?php endif;?>
 			<?php if(!$is_open_water):?>
-			<h2><?php esc_html_e('Workout Performances','chriss-swim-training-progress-evaluation'); ?></h2>
-			<?php if(!$perfs):?><p><?php esc_html_e('No evaluated performances are stored for this workout yet.','chriss-swim-training-progress-evaluation'); ?></p><?php else:?><div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><thead><tr><th><?php esc_html_e('Distance','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Stroke','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Time','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Current PB','chriss-swim-training-progress-evaluation'); ?></th></tr></thead><tbody><?php foreach($perfs as $p):?><tr><td><?php echo esc_html($p->distance_value.' '.$p->course_unit); ?></td><td><?php echo esc_html($strokes[$p->stroke]??$p->stroke); ?></td><td><?php echo esc_html(Workout::format_duration($p->duration_ms)); ?></td><td><?php echo $p->is_personal_best?esc_html__('Yes','chriss-swim-training-progress-evaluation'):'—'; ?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
+			<div class="swimlog-workout-analysis" data-swimlog-swim-display>
+				<div class="nav-tab-wrapper" role="tablist" aria-label="<?php esc_attr_e( 'Workout analysis', 'chriss-swim-training-progress-evaluation' ); ?>">
+					<button type="button" class="nav-tab nav-tab-active" role="tab" id="swimlog-performances-tab-<?php echo esc_attr( (int) $detail ); ?>" aria-selected="true" aria-controls="swimlog-performances-panel-<?php echo esc_attr( (int) $detail ); ?>" tabindex="0"><?php esc_html_e( 'Workout Performances', 'chriss-swim-training-progress-evaluation' ); ?></button>
+					<button type="button" class="nav-tab" role="tab" id="swimlog-heart-rate-tab-<?php echo esc_attr( (int) $detail ); ?>" aria-selected="false" aria-controls="swimlog-heart-rate-panel-<?php echo esc_attr( (int) $detail ); ?>" tabindex="-1"><?php esc_html_e( 'Heart-Rate Zones', 'chriss-swim-training-progress-evaluation' ); ?></button>
+				</div>
+				<section id="swimlog-performances-panel-<?php echo esc_attr( (int) $detail ); ?>" role="tabpanel" aria-labelledby="swimlog-performances-tab-<?php echo esc_attr( (int) $detail ); ?>" tabindex="0">
+					<h2><?php esc_html_e('Workout Performances','chriss-swim-training-progress-evaluation'); ?></h2>
+					<?php if(!$perfs):?><p><?php esc_html_e('No evaluated performances are stored for this workout yet.','chriss-swim-training-progress-evaluation'); ?></p><?php else:?><div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><thead><tr><th><?php esc_html_e('Distance','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Stroke','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Time','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Current PB','chriss-swim-training-progress-evaluation'); ?></th></tr></thead><tbody><?php foreach($perfs as $p):?><tr><td><?php echo esc_html($p->distance_value.' '.$p->course_unit); ?></td><td><?php echo esc_html($strokes[$p->stroke]??$p->stroke); ?></td><td><?php echo esc_html(Workout::format_duration($p->duration_ms)); ?></td><td><?php echo $p->is_personal_best?esc_html__('Yes','chriss-swim-training-progress-evaluation'):'—'; ?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
+				</section>
+				<section id="swimlog-heart-rate-panel-<?php echo esc_attr( (int) $detail ); ?>" role="tabpanel" aria-labelledby="swimlog-heart-rate-tab-<?php echo esc_attr( (int) $detail ); ?>" tabindex="0" hidden>
+					<?php Admin_Workout_Heart_Rate_Presentation::render( $w, $user_id ); ?>
+				</section>
+			</div>
 			<?php endif;?>
 			<?php if($is_open_water):?>
+			<?php Admin_Workout_Heart_Rate_Presentation::render( $w, $user_id ); ?>
 			<h2><?php esc_html_e('Open Water Summary','chriss-swim-training-progress-evaluation'); ?></h2>
 			<div class="swimlog-ows-summary">
 				<div><strong><?php esc_html_e('Distance','chriss-swim-training-progress-evaluation'); ?></strong><span><?php echo esc_html(null!==$w->original_distance?Admin_UI::display_measurement($w->original_distance,$w->original_distance_unit):Admin_UI::display_measurement($w->total_distance_m,'m')); ?></span></div>

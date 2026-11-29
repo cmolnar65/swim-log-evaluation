@@ -3,6 +3,7 @@ namespace SwimLogEvaluation;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-unit-preferences.php';
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-app-api-tokens.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-heart-rate-zones.php';
 /** Swimmer configuration, REST API help, and plugin settings administration. */
 final class Admin_Settings {
 	public static function privacy() {
@@ -47,6 +48,12 @@ final class Admin_Settings {
 			$unit_preferences_input = isset( $_POST['unit_preferences'] ) ? map_deep( wp_unslash( $_POST['unit_preferences'] ), 'sanitize_text_field' ) : null;
 			$unit_preferences = is_array( $unit_preferences_input ) ? Unit_Preferences::sanitize( $unit_preferences_input ) : Unit_Preferences::get( $uid );
 			if ( is_wp_error( $unit_preferences ) ) $error = __( 'Choose valid unit preferences.', 'chriss-swim-training-progress-evaluation' );
+			$heart_rate_zone_starts = null;
+			if ( isset( $_POST['heart_rate_zone_starts'] ) ) {
+				$zone_input = map_deep( wp_unslash( $_POST['heart_rate_zone_starts'] ), 'sanitize_text_field' );
+				$heart_rate_zone_starts = Heart_Rate_Zones::sanitize_starts( $zone_input );
+				if ( is_wp_error( $heart_rate_zone_starts ) ) $error = $heart_rate_zone_starts->get_error_message();
+			}
 			if ( '' !== $birthdate ) {
 				$parsed_birthdate = \DateTimeImmutable::createFromFormat( '!Y-m-d', $birthdate, wp_timezone() );
 				$birthdate_errors = \DateTimeImmutable::getLastErrors();
@@ -58,6 +65,7 @@ final class Admin_Settings {
 			}
 			if ( '' === $error ) {
 				Unit_Preferences::save( $uid, $unit_preferences );
+				if ( null !== $heart_rate_zone_starts ) Heart_Rate_Zones::save_starts( $uid, $heart_rate_zone_starts );
 				if ( '' === $birthdate ) {
 					delete_user_meta( $uid, 'swimlog_birthdate' );
 				} else {
@@ -84,6 +92,7 @@ final class Admin_Settings {
 		$training_volume_months = (int) get_user_meta( $uid, 'swimlog_training_volume_months', true );
 		$calendar_first_day = sanitize_key( (string) get_user_meta( $uid, 'swimlog_calendar_first_day', true ) );
 		$unit_preferences = Unit_Preferences::get( $uid );
+		$heart_rate_zone_starts = Heart_Rate_Zones::get_starts( $uid );
 		if ( ! in_array( $calendar_first_day, array( 'saturday', 'sunday', 'monday' ), true ) ) {
 			$calendar_first_day = 'sunday';
 		}
@@ -115,6 +124,16 @@ final class Admin_Settings {
 						<td><input id="swimlog-training-volume-months" type="number" name="training_volume_months" min="1" max="24" step="1" value="<?php echo esc_attr( $training_volume_months ); ?>"> <?php esc_html_e( 'months', 'chriss-swim-training-progress-evaluation' ); ?><p class="description"><?php esc_html_e( 'Pool Training Volume by Stroke uses this rolling period. Choose from 1 to 24 months; the default is 3 months.', 'chriss-swim-training-progress-evaluation' ); ?></p></td>
 					</tr>
 				</table>
+				<h2><?php esc_html_e( 'Heart-Rate Zones', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+				<p><?php esc_html_e( 'Enter the starting BPM for each zone. Values must increase from Zone 1 to Zone 5. Readings below Zone 1 are shown separately; Zone 5 has no upper limit. These settings are private to your swimmer profile.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<table class="form-table" role="presentation"><tbody>
+					<?php
+					$zone_names = array( __( 'Zone 1 — Warm Up', 'chriss-swim-training-progress-evaluation' ), __( 'Zone 2 — Easy', 'chriss-swim-training-progress-evaluation' ), __( 'Zone 3 — Aerobic', 'chriss-swim-training-progress-evaluation' ), __( 'Zone 4 — Threshold', 'chriss-swim-training-progress-evaluation' ), __( 'Zone 5 — Maximum', 'chriss-swim-training-progress-evaluation' ) );
+					for ( $zone_index = 0; $zone_index < 5; $zone_index++ ) :
+					?>
+					<tr><th scope="row"><label for="swimlog-heart-rate-zone-<?php echo esc_attr( $zone_index + 1 ); ?>"><?php echo esc_html( $zone_names[$zone_index] ); ?></label></th><td><input id="swimlog-heart-rate-zone-<?php echo esc_attr( $zone_index + 1 ); ?>" type="number" name="heart_rate_zone_starts[]" min="30" max="240" step="1" value="<?php echo esc_attr( $heart_rate_zone_starts[$zone_index] ?? '' ); ?>"> <?php esc_html_e( 'BPM starting at', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
+					<?php endfor; ?>
+				</tbody></table>
 				<h2><?php esc_html_e( 'Units and Display', 'chriss-swim-training-progress-evaluation' ); ?></h2>
 				<p><?php esc_html_e( 'These per-swimmer preferences affect display only. Stored land distances remain in meters and stored body weight remains in kilograms. Swimming records stay in their recorded meter or yard course; the selection below sets the default course only.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 				<table class="form-table" role="presentation">
