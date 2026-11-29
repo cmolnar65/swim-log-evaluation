@@ -36,6 +36,13 @@ final class CyclingParityTest extends TestCase {
   $this->assertStringContainsString( 'self::owner_error(get_current_user_id())', $visibility );
   $this->assertStringContainsString( 'route_allowed(', $visibility );
  }
+ public function test_garmin_manual_and_scheduled_selection_offer_cycling() {
+  $source = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-garmin.php' );
+  $this->assertGreaterThanOrEqual( 2, substr_count( $source, "array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' )" ) );
+  $this->assertStringContainsString( 'foreach ( Land_Activity::garmin_types() as $type )', $source );
+  $history = file_get_contents( dirname( __DIR__ ) . '/includes/class-garmin-history.php' );
+  $this->assertStringContainsString( 'count( Land_Activity::garmin_types() )', $history );
+ }
  public function test_private_rest_land_access_is_opt_in_and_never_returns_raw_route_details() {
   $source = file_get_contents( dirname( __DIR__ ) . '/includes/class-rest-api.php' );
   $this->assertStringContainsString( "'include_land'=>array('sanitize_callback'=>'rest_sanitize_boolean')", $source );
