@@ -8,6 +8,14 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Import provenance and completeness diagnostics (v1.6-dev, unreleased)
+
+The private recorded-workout detail page now has a read-only **Import provenance and completeness** section for swimming and all supported land sports. It lists owner-scoped attached import records with safe source/format labels, saved processing status, import timestamps and the authoritative import marker where known. For Health Connect, it shows the presence of a source detail payload and the existing possible-duplicate flag. Source labels describe record origin; they do not assert which device measured or populated each normalized field.
+
+The diagnostics distinguish **missing**, **recorded zero**, and **recorded value** for summary metrics, and count stored laps, lengths, GPS points and Health Connect heart-rate samples. Health Connect detail coverage includes speed, cadence, power and exercise-segment sample counts plus availability of energy/elevation/floors summary fields. Missing data is not assumed to be zero, and absence from WordPress does not prove absence on the recording device or provider.
+
+All diagnostics are owner-only, no-cache, read-only and exclude raw source keys, hashes, filenames, provider package IDs, notes, GPS positions and individual health samples. No schema change beyond the existing v1.6-dev 2.0 reconciliation migration is needed. See [Import provenance diagnostics](docs/v1.6-import-provenance-diagnostics.md).
+
 ### Owner-reviewed cross-platform duplicate reconciliation (v1.6-dev, unreleased)
 
 The Workouts page now includes **Review possible duplicate workouts**. It compares same-sport recordings from Garmin FIT imports, Health Connect, manual entries and other preserved file sources using bounded start-time differences, overlapping recording intervals, and conservative distance tolerances. When distance or other measurements disagree, it presents the conflict rather than guessing. It displays provider labels and completeness (summary distance/duration/heart rate and counts of laps, lengths, route points, and available heart-rate samples), without including raw GPS positions, health samples, filenames or source identifiers.
