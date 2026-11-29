@@ -90,11 +90,12 @@ final class WorkoutSwimDisplayTest extends TestCase {
         $this->assertStringContainsString( 'aria-controls=', $presentation );
         $this->assertStringContainsString( 'data-swimlog-swim-display', $presentation );
         $this->assertStringContainsString( 'swimlog-swim-interval', $presentation );
-        $this->assertStringContainsString( 'is-fr', $presentation );
-        $this->assertStringContainsString( 'is-mixed', $presentation );
-        $this->assertStringContainsString( 'is-br', $presentation );
-        $this->assertStringContainsString( 'is-fly', $presentation );
-        $this->assertStringContainsString( 'is-back', $presentation );
+        $this->assertStringContainsString( "'FR' => 'FR'", $presentation );
+        $this->assertStringContainsString( "'MX' => 'MIXED'", $presentation );
+        $this->assertStringContainsString( "'BR' => 'BR'", $presentation );
+        $this->assertStringContainsString( "'FLY' => 'FLY'", $presentation );
+        $this->assertStringContainsString( "'BACK' => 'BACK'", $presentation );
+        $this->assertStringContainsString( "strtolower( $row['stroke'] )", $presentation );
         $this->assertStringContainsString( 'ArrowRight', $script );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-fr', $style );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-mixed', $style );
