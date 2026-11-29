@@ -37,10 +37,9 @@ try{
  update_user_meta($owner,'swimlog_public_results','0');$verify(!V::is_public($run)&&0===V::query_public($owner)['total'],'Master switch blocks workout and counts');$verify('public'===V::get_for_owner($run)['visibility'],'Global switch preserves individual preference');update_user_meta($owner,'swimlog_public_results','1');
  $new=$seed($owner,'pool',7);$verify(V::created($new,$owner),'New workout receives explicit private state');$verify(V::migrate()&&!V::is_public($new),'Repeated upgrade cannot expose new private history');
  // Even an explicitly marked public cycling row remains outside the allowed public type policy.
- $bike=$seed($owner,'cycling',8);wp_set_current_user($owner);
- $bike_state=V::get_for_owner($bike);
- $bike_state=V::set_for_owner($bike,array('visibility'=>'public','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$bike),$bike_state['revision']);
- $verify(!is_wp_error($bike_state)&&$bike_state['effective_public'],'Fixture has explicitly public cycling visibility');
+ $bike=$seed($owner,'cycling',8);
+ // Simulate a historical/inconsistent public flag directly: owner controls correctly refuse this type.
+ $verify(false!==Database::write('insert',$vtable,array('workout_id'=>$bike,'owner_id'=>$owner,'visibility'=>'public','route_public'=>0,'revision'=>1,'updated_at_gmt'=>'2026-01-01 00:00:00')),'Seed disallowed cycling public flag');
  wp_set_current_user(0);
  $verify(!V::is_public($bike),'Unsupported cycling cannot be read publicly by ID');
  $bike_query=V::query_public($owner);
