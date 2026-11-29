@@ -39,8 +39,8 @@ jobs:
         uses: wordpress/plugin-check-action@v1
         with:
           strict: true
-          # The custom-scheme Android callback cannot use wp_safe_redirect().
-          ignore-codes: WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+          # The Android callback uses a custom scheme; develop intentionally differs from the published stable tag.
+          ignore-codes: ${{ github.ref == 'refs/heads/develop' && 'WordPress.Security.SafeRedirect.wp_redirect_wp_redirect,stable_tag_mismatch' || 'WordPress.Security.SafeRedirect.wp_redirect_wp_redirect' }}
           build-dir: ${{ runner.temp }}/plugin-build/chriss-swim-training-progress-evaluation
 
       - name: Verify canonical workout visibility migration and read-only public access
