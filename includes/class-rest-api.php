@@ -230,7 +230,7 @@ final class REST_API {
   $uid=get_current_user_id();$course=strtolower((string)($request->get_param('course')?:Unit_Preferences::get($uid)['swim_course']));if(!in_array($course,array('m','yd'),true))$course='m';
   $map=Records::personal_bests($uid,$course);$rows=array();
   foreach($map as$distance=>$strokes)foreach($strokes as$stroke=>$row)$rows[]=array('distance_value'=>(int)$distance,'course_unit'=>$course,'stroke'=>(string)$stroke,'duration_ms'=>(int)$row->duration_ms,'achieved_at'=>$row->achieved_at,'workout_id'=>(int)($row->workout_id??0));
-  return rest_ensure_response(array('course_unit'=>$course,'personal_bests'=>$rows));
+  $response=rest_ensure_response(array('course_unit'=>$course,'personal_bests'=>$rows));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function progression($request){
@@ -239,7 +239,7 @@ final class REST_API {
   if(!in_array($course,array('m','yd'),true))return new \WP_Error('swimlog_rest_course',__('Course must be m or yd.','chriss-swim-training-progress-evaluation'),array('status'=>400));
   if(''!==$stroke&&!in_array($stroke,array('FR','BR','BACK','FLY','MIXED'),true))return new \WP_Error('swimlog_rest_stroke',__('Unsupported stroke.','chriss-swim-training-progress-evaluation'),array('status'=>400));
   $rows=array_map(array(__CLASS__,'performance'),Records::progression($uid,$distance,$course,$stroke));
-  return rest_ensure_response(array('distance_value'=>$distance,'course_unit'=>$course,'stroke'=>$stroke,'progression'=>$rows));
+  $response=rest_ensure_response(array('distance_value'=>$distance,'course_unit'=>$course,'stroke'=>$stroke,'progression'=>$rows));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function events($request){
@@ -247,7 +247,7 @@ final class REST_API {
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-workout.php';
   $uid=get_current_user_id();$limit=max(1,min(50,(int)($request->get_param('limit')?:10)));$rows=array();
   foreach(Event::upcoming_for_user($uid,$limit)as$event){$rows[]=array('id'=>(int)$event->id,'event_name'=>(string)$event->event_name,'event_date'=>$event->event_date,'event_time'=>$event->event_time,'location'=>$event->location_name??null,'distance_value'=>(int)$event->distance_value,'course_unit'=>$event->course_unit,'stroke'=>$event->stroke,'readiness'=>self::safe_readiness(Workout::event_readiness($uid,$event,Workout::EVENT_READINESS_LOOKBACK_DAYS)));}
-  return rest_ensure_response(array('events'=>$rows,'lookback_days'=>Workout::EVENT_READINESS_LOOKBACK_DAYS));
+  $response=rest_ensure_response(array('events'=>$rows,'lookback_days'=>Workout::EVENT_READINESS_LOOKBACK_DAYS));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function calendar($request){
@@ -273,13 +273,13 @@ final class REST_API {
  public static function pool_analytics($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-pool-analytics.php';
   $filters=array();foreach(array('course','stroke','months')as$key){$v=$request->get_param($key);if(null!==$v&&''!==$v)$filters[$key]=$v;}
-  return rest_ensure_response(Pool_Analytics::for_user(get_current_user_id(),$filters));
+  $response=rest_ensure_response(Pool_Analytics::for_user(get_current_user_id(),$filters));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function training_trends($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-training-trends.php';
   $months=max(1,min(Training_Trends::MAX_LOOKBACK_MONTHS,(int)($request->get_param('months')?:Training_Trends::DEFAULT_LOOKBACK_MONTHS)));
-  return rest_ensure_response(Training_Trends::for_user(get_current_user_id(),$months));
+  $response=rest_ensure_response(Training_Trends::for_user(get_current_user_id(),$months));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  private static function summary($w){return array('id'=>(int)$w->id,'workout_type'=>(string)($w->workout_type??'pool'),'source_type'=>(string)($w->source_type??''),'workout_start'=>$w->workout_start,'workout_end'=>$w->workout_end,'location'=>($w->location_name??null),'total_distance_m'=>null!==$w->total_distance_m?(float)$w->total_distance_m:null,'original_distance'=>null!==$w->original_distance?(float)$w->original_distance:null,'original_distance_unit'=>$w->original_distance_unit,'elapsed_time_ms'=>null!==$w->elapsed_time_ms?(int)$w->elapsed_time_ms:null,'moving_time_ms'=>null!==$w->moving_time_ms?(int)$w->moving_time_ms:null,'pool_length_m'=>null!==$w->pool_length_m?(float)$w->pool_length_m:null,'original_pool_length'=>null!==($w->original_pool_length??null)?(float)$w->original_pool_length:null,'pool_length_unit'=>$w->pool_length_unit,'primary_stroke'=>$w->primary_stroke,'avg_swolf'=>null!==($w->avg_swolf??null)?(float)$w->avg_swolf:null,'equivalent_steps'=>null!==($w->equivalent_steps??null)?(int)$w->equivalent_steps:null,'steps_active_ms'=>null!==($w->steps_active_ms??null)?(int)$w->steps_active_ms:null,'steps_rate'=>null!==($w->steps_rate??null)?(int)$w->steps_rate:null,'steps_method'=>$w->steps_method??null,'steps_version'=>$w->steps_version??null,'average_heart_rate'=>null!==$w->average_heart_rate?(int)$w->average_heart_rate:null,'max_heart_rate'=>null!==$w->max_heart_rate?(int)$w->max_heart_rate:null,'average_cadence'=>null!==$w->average_cadence?(float)$w->average_cadence:null,'max_cadence'=>null!==$w->max_cadence?(float)$w->max_cadence:null,'device_manufacturer'=>$w->device_manufacturer,'device_model'=>$w->device_model);}
