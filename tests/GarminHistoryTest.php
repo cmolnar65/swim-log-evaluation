@@ -19,7 +19,8 @@ final class GarminHistoryTest extends TestCase {
             $this->assertSame( array(), History::activity_step( 42, $cursor, array( 'lap_swimming' ) )['activities'] );
             $this->assertSame( array(), History::measurement_step( 42, $cursor, array( 'weight', 'heart_rate' ) )['results'] );
             $this->assertSame( array(), History::activity_step( 42, $cursor, array( 'running' ) )['activities'] );
-            $this->assertTrue( is_wp_error( History::activity_step( 42, $cursor, array( 'cycling' ) ) ) );
+            $this->assertSame( array(), History::activity_step( 42, $cursor, array( 'cycling' ) )['activities'] );
+            $this->assertTrue( is_wp_error( History::activity_step( 42, $cursor, array( 'unsupported_sport' ) ) ) );
             $this->assertTrue( is_wp_error( History::measurement_step( 42, $cursor, array( 'blood_pressure' ) ) ) );
             $this->assertTrue( is_wp_error( History::activity_step( 43, $cursor, array( 'lap_swimming' ) ) ) );
             $cursor['offset'] = '0';
