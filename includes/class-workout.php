@@ -361,6 +361,8 @@ final class Workout {
 			if ( false === Database::write( 'delete', $health_connect_heart_rate_samples, array( 'workout_id' => $workout_id, 'user_id' => $user_id ) ) ) throw new \Exception( 'health_connect_samples' );
 			if ( false === Database::write( 'delete', $health_connect_activities, array( 'workout_id' => $workout_id, 'user_id' => $user_id ) ) ) throw new \Exception( 'health_connect_activity' );
 			if ( Workout_Visibility::ready() && false === Database::write('delete',Database::table('workout_visibility'),array('workout_id'=>$workout_id,'owner_id'=>$user_id)) ) throw new \Exception('visibility');
+            require_once __DIR__ . '/class-workout-reconciliation.php';
+            if ( ! Workout_Reconciliation::delete_workout_decisions( $user_id, $workout_id ) ) throw new \Exception( 'reconciliation' );
             if ( 1 !== Database::write( 'delete',  $workouts, array( 'id' => $workout_id, 'user_id' => $user_id ), array( '%d', '%d' ) ) ) throw new \Exception( 'workout' );
 			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-evaluator.php';
 			Evaluator::recalculate_personal_bests( $user_id );
