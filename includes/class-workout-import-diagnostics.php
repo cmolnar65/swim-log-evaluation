@@ -123,11 +123,10 @@ final class Workout_Import_Diagnostics {
         if ( Land_Activity::is_land( $workout->workout_type ) && ! Land_Activity::authorized( $owner ) ) return self::denied();
 
         $imports = Database::read( 'get_results', $wpdb->prepare(
-            'SELECT id,source_type,source_provider,import_status,imported_at,authoritative_import_id ' .
+            'SELECT id,source_type,source_provider,import_status,imported_at ' .
             'FROM %i WHERE user_id=%d AND workout_id=%d ORDER BY id ASC LIMIT 100',
             Database::table( 'imports' ), $owner, $workout_id
         ) );
-        // The authoritative import is a *workout* field, not an imports-table field.
         if ( ! empty( $wpdb->last_error ) ) return new \WP_Error( 'swimlog_diagnostics_storage', __( 'Unable to read import diagnostics.', 'chriss-swim-training-progress-evaluation' ) );
 
         $sources = array();
