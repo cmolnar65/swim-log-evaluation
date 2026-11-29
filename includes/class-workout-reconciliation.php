@@ -79,6 +79,9 @@ final class Workout_Reconciliation {
         } elseif ( $start_diff > ( null === $ae && null === $be ? 90 : 120 ) ) {
             return null;
         }
+        $environment_a = self::field( $left, 'activity_environment' );
+        $environment_b = self::field( $right, 'activity_environment' );
+        if ( null !== $environment_a && null !== $environment_b && $environment_a !== $environment_b ) return null;
         $da = self::field( $left, 'total_distance_m' );
         $db = self::field( $right, 'total_distance_m' );
         $both_distance = null !== $da && null !== $db && is_numeric( $da ) && is_numeric( $db ) && (float) $da > 0 && (float) $db > 0;
@@ -113,7 +116,7 @@ final class Workout_Reconciliation {
     public static function source( $owner, $workout ) {
         global $wpdb;
         $id = (int) self::field( $workout, 'id' );
-        if ( ! self::authorized( $owner ) || ! $id ) return '';
+        if ( ! self::authorized( $owner ) || ! $id || (int) self::field( $workout, 'user_id' ) !== (int) $owner ) return '';
         $type = (string) self::field( $workout, 'source_type' );
         if ( 'health_connect' === $type ) return 'Health Connect';
         if ( 'manual' === $type || 'manual_workout' === $type ) return 'Manual';
@@ -133,7 +136,7 @@ final class Workout_Reconciliation {
         global $wpdb;
         if ( self::owner_error( $owner ) ) return array();
         $id = (int) self::field( $workout, 'id' );
-        if ( $id <= 0 ) return array();
+        if ( $id <= 0 || (int) self::field( $workout, 'user_id' ) !== (int) $owner ) return array();
         $counts = Database::read( 'get_row', $wpdb->prepare(
             'SELECT (SELECT COUNT(*) FROM %i WHERE workout_id=%d) AS laps, (SELECT COUNT(*) FROM %i WHERE workout_id=%d) AS lengths, (SELECT COUNT(*) FROM %i WHERE workout_id=%d AND latitude IS NOT NULL AND longitude IS NOT NULL) AS gps_points, (SELECT COUNT(*) FROM %i WHERE workout_id=%d AND user_id=%d) AS heart_rate_samples',
             Database::table( 'laps' ), $id, Database::table( 'lengths' ), $id,
