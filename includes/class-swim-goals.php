@@ -11,6 +11,10 @@ final class Swim_Goals {
 	const MONTHLY_DISTANCE = 'monthly_distance';
 	const WEEKLY_FREQUENCY = 'weekly_frequency';
 	const PB_IMPROVEMENT = 'pb_improvement';
+	const PERIOD_DURATION = 'period_duration';
+	const SINGLE_DURATION = 'single_duration';
+	const PERIOD_COUNT = 'period_count';
+	const SINGLE_WORKOUT_PB = 'single_workout_pb';
 	const YARDS_TO_METERS = 0.9144;
 
 	public static function create( $user_id, $input ) {
@@ -25,6 +29,7 @@ final class Swim_Goals {
 			$goal['baseline_performance_id'] = (int) $baseline->id;
 			$goal['baseline_duration_ms'] = (int) $baseline->duration_ms;
 		}
+		if ( self::SINGLE_WORKOUT_PB === $goal['goal_type'] ) $goal['baseline_duration_ms'] = self::current_workout_personal_best( $user_id, $goal['target_distance_m'] );
 		global $wpdb;
 		$now = current_time( 'mysql' );
 		$data = array_merge( $goal, array( 'user_id' => $user_id, 'created_at' => $now, 'updated_at' => $now ) );
@@ -62,9 +67,9 @@ final class Swim_Goals {
 	public static function calendar_markers( $user_id, $start, $end ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT * FROM %i WHERE user_id = %d AND ((goal_type IN (%s,%s) AND end_date BETWEEN %s AND %s) OR (goal_type IN (%s,%s,%s,%s) AND (start_date BETWEEN %s AND %s OR end_date BETWEEN %s AND %s))) ORDER BY start_date ASC, id ASC",
+			"SELECT * FROM %i WHERE user_id = %d AND ((goal_type IN (%s,%s) AND end_date BETWEEN %s AND %s) OR (goal_type IN (%s,%s,%s,%s,%s,%s,%s,%s) AND (start_date BETWEEN %s AND %s OR end_date BETWEEN %s AND %s))) ORDER BY start_date ASC, id ASC",
 			Database::table( 'goals' ), absint( $user_id ), self::SINGLE, self::PB_IMPROVEMENT, $start, $end,
-			self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, $start, $end, $start, $end
+			self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, self::PERIOD_DURATION, self::SINGLE_DURATION, self::PERIOD_COUNT, self::SINGLE_WORKOUT_PB, $start, $end, $start, $end
 		) );
 		$markers = array();
 		foreach ( (array) $rows as $row ) {
@@ -88,9 +93,9 @@ final class Swim_Goals {
 		$type = isset( $input['goal_type'] ) ? sanitize_key( $input['goal_type'] ) : '';
 		if ( self::PERIOD === $type && ! empty( $input['single_workout'] ) ) $type = self::SINGLE_WORKOUT;
 		$unit = isset( $input['course_unit'] ) ? sanitize_key( $input['course_unit'] ) : '';
-		$types = array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, self::PB_IMPROVEMENT );
+		$types = array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, self::PB_IMPROVEMENT, self::PERIOD_DURATION, self::SINGLE_DURATION, self::PERIOD_COUNT, self::SINGLE_WORKOUT_PB );
 		if ( ! in_array( $type, $types, true ) ) return new \WP_Error( 'swimlog_goal_type', __( 'Select a supported goal type.', 'chriss-swim-training-progress-evaluation' ) );
-		if ( self::WEEKLY_FREQUENCY === $type ) $unit = 'm';
+		if ( in_array( $type, array( self::WEEKLY_FREQUENCY, self::PERIOD_DURATION, self::SINGLE_DURATION, self::PERIOD_COUNT ), true ) ) $unit = 'm';
 		if ( ! in_array( $unit, array( 'm', 'yd' ), true ) ) return new \WP_Error( 'swimlog_goal_course', __( 'Select meters or yards.', 'chriss-swim-training-progress-evaluation' ) );
 
 		$today = wp_date( 'Y-m-d', null, wp_timezone() );
@@ -127,6 +132,8 @@ final class Swim_Goals {
 			'target_distance_value' => null,
 			'target_pace_ms' => null,
 			'frequency_per_week' => null,
+			'target_duration_ms' => null,
+			'target_count' => null,
 			'baseline_performance_id' => null,
 			'baseline_duration_ms' => null,
 			'target_improvement_ms' => null,
@@ -146,10 +153,15 @@ final class Swim_Goals {
 				/* translators: 1: swim distance, 2: course unit. */
 				$base['title'] = sprintf( __( '%1$d %2$s pace goal', 'chriss-swim-training-progress-evaluation' ), $distance, $unit );
 			}
-		} elseif ( self::PERIOD === $type || self::SINGLE_WORKOUT === $type || self::MONTHLY_DISTANCE === $type ) {
+		} elseif ( self::PERIOD === $type || self::SINGLE_WORKOUT === $type || self::MONTHLY_DISTANCE === $type || self::SINGLE_WORKOUT_PB === $type ) {
 			$distance = isset( $input['target_distance'] ) && is_numeric( $input['target_distance'] ) ? (float) $input['target_distance'] : 0.0;
 			if ( ! is_finite( $distance ) || $distance <= 0 || $distance > 100000000 ) return new \WP_Error( 'swimlog_goal_volume', __( 'Enter a positive distance for the date-range goal.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_distance_m'] = round( 'yd' === $unit ? $distance * self::YARDS_TO_METERS : $distance, 3 );
+			if ( in_array( $type, array( self::SINGLE_WORKOUT, self::SINGLE_WORKOUT_PB ), true ) && isset( $input['target_duration_ms'] ) && '' !== $input['target_duration_ms'] ) {
+				$duration = is_numeric( $input['target_duration_ms'] ) ? (int) $input['target_duration_ms'] : 0;
+				if ( $duration < 1 || $duration > 86400000 ) return new \WP_Error( 'swimlog_goal_duration', __( 'Enter a workout time target greater than zero and no longer than 24 hours.', 'chriss-swim-training-progress-evaluation' ) );
+				$base['target_duration_ms'] = $duration;
+			}
 			if ( '' === $base['title'] ) {
 				if ( self::SINGLE_WORKOUT === $type ) {
 					/* translators: 1: target distance, 2: course unit. */
@@ -163,6 +175,16 @@ final class Swim_Goals {
 				}
 				$base['title'] = sprintf( $title_format, self::format_native( $distance ), $unit );
 			}
+		} elseif ( in_array( $type, array( self::PERIOD_DURATION, self::SINGLE_DURATION ), true ) ) {
+			$duration = isset( $input['target_duration_ms'] ) && is_numeric( $input['target_duration_ms'] ) ? (int) $input['target_duration_ms'] : 0;
+			if ( $duration < 1 || $duration > 31536000000 ) return new \WP_Error( 'swimlog_goal_duration', __( 'Enter a positive swim duration of no more than 8,760 hours.', 'chriss-swim-training-progress-evaluation' ) );
+			$base['target_duration_ms'] = $duration;
+			if ( '' === $base['title'] ) $base['title'] = __( 'Swim duration goal', 'chriss-swim-training-progress-evaluation' );
+		} elseif ( self::PERIOD_COUNT === $type ) {
+			$count = absint( $input['target_count'] ?? 0 );
+			if ( $count < 1 || $count > 10000 ) return new \WP_Error( 'swimlog_goal_count', __( 'Enter a workout count from 1 to 10,000.', 'chriss-swim-training-progress-evaluation' ) );
+			$base['target_count'] = $count;
+			if ( '' === $base['title'] ) $base['title'] = sprintf( /* translators: %d: total swim workout target. */ __( '%d swim workouts', 'chriss-swim-training-progress-evaluation' ), $count );
 		} elseif ( self::WEEKLY_FREQUENCY === $type ) {
 			$frequency = absint( $input['frequency_per_week'] ?? 0 );
 			if ( $frequency < 1 || $frequency > 14 ) return new \WP_Error( 'swimlog_goal_frequency', __( 'Choose between 1 and 14 swim sessions per week.', 'chriss-swim-training-progress-evaluation' ) );
@@ -193,6 +215,8 @@ final class Swim_Goals {
 		$goal['target_distance_value'] = null === ( $goal['target_distance_value'] ?? null ) ? null : absint( $goal['target_distance_value'] );
 		$goal['target_pace_ms'] = null === ( $goal['target_pace_ms'] ?? null ) ? null : absint( $goal['target_pace_ms'] );
 		$goal['frequency_per_week'] = null === ( $goal['frequency_per_week'] ?? null ) ? null : absint( $goal['frequency_per_week'] );
+		$goal['target_duration_ms'] = null === ( $goal['target_duration_ms'] ?? null ) ? null : absint( $goal['target_duration_ms'] );
+		$goal['target_count'] = null === ( $goal['target_count'] ?? null ) ? null : absint( $goal['target_count'] );
 		$goal['baseline_performance_id'] = null === ( $goal['baseline_performance_id'] ?? null ) ? null : absint( $goal['baseline_performance_id'] );
 		$goal['baseline_duration_ms'] = null === ( $goal['baseline_duration_ms'] ?? null ) ? null : absint( $goal['baseline_duration_ms'] );
 		$goal['target_improvement_ms'] = null === ( $goal['target_improvement_ms'] ?? null ) ? null : absint( $goal['target_improvement_ms'] );
@@ -201,6 +225,8 @@ final class Swim_Goals {
 		elseif ( self::MONTHLY_DISTANCE === $goal['goal_type'] ) $progress = self::monthly_distance_progress( $goal );
 		elseif ( self::WEEKLY_FREQUENCY === $goal['goal_type'] ) $progress = self::weekly_frequency_progress( $goal );
 		elseif ( self::PB_IMPROVEMENT === $goal['goal_type'] ) $progress = self::personal_best_progress( $goal );
+		elseif ( self::SINGLE_WORKOUT_PB === $goal['goal_type'] ) $progress = self::workout_personal_best_progress( $goal );
+		elseif ( in_array( $goal['goal_type'], array( self::PERIOD_DURATION, self::SINGLE_DURATION, self::PERIOD_COUNT ), true ) ) $progress = self::duration_or_count_progress( $goal );
 		else $progress = self::distance_progress( $goal );
 
 		if ( in_array( $goal['goal_type'], array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT ), true ) ) {
@@ -213,6 +239,23 @@ final class Swim_Goals {
 					$progress['progress_meters'] = (float) $goal['target_distance_m'];
 					$progress['progress_percent'] = 100.0;
 				}
+			}
+		}
+		if ( in_array( $goal['goal_type'], array( self::PERIOD_DURATION, self::SINGLE_DURATION, self::PERIOD_COUNT, self::SINGLE_WORKOUT_PB ), true ) ) {
+			$achievement = self::achievement_for( $goal, 'goal' );
+			if ( 'achieved' === $progress['status'] && ! $achievement ) {
+				$value = self::PERIOD_COUNT === $goal['goal_type'] ? (float) $goal['target_count'] : ( self::SINGLE_WORKOUT_PB === $goal['goal_type'] ? null : (float) $goal['target_duration_ms'] );
+				self::record_achievement( $goal, 'goal', $goal['start_date'], $goal['end_date'], $progress['completion_date'], $value, $progress['result_duration_ms'] ?? null, null, $progress['completion_workout_id'] ?? null );
+				$achievement = self::achievement_for( $goal, 'goal' );
+			}
+			if ( $achievement ) {
+				$progress['completion_date'] = $achievement->achievement_date;
+				$progress['status'] = 'achieved';
+				$progress['completion_workout_id'] = $achievement->workout_id ? (int) $achievement->workout_id : null;
+				$progress['result_duration_ms'] = null === $achievement->result_duration_ms ? ( $progress['result_duration_ms'] ?? null ) : (int) $achievement->result_duration_ms;
+				if ( self::PERIOD_COUNT === $goal['goal_type'] ) $progress['progress_count'] = (int) $goal['target_count'];
+				elseif ( self::SINGLE_WORKOUT_PB !== $goal['goal_type'] ) $progress['progress_duration_ms'] = (int) $goal['target_duration_ms'];
+				$progress['progress_percent'] = 100.0;
 			}
 		}
 		return array_merge( $goal, $progress );
@@ -250,6 +293,14 @@ final class Swim_Goals {
 				Database::table( 'performances' ), (int) $goal['user_id'], (int) $goal['target_distance_value'], $goal['course_unit'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (int) $goal['target_pace_ms'], (int) $goal['target_distance_value']
 			) );
 			if ( $row ) { $result_duration = (int) $row->duration_ms; $performance_id = (int) $row->id; $workout_id = (int) $row->workout_id; }
+		}
+		if ( self::SINGLE_WORKOUT === $goal['goal_type'] && ! empty( $progress['completion_workout_id'] ) ) {
+			global $wpdb;
+			$row = Database::read( 'get_row', $wpdb->prepare(
+				'SELECT id,elapsed_time_ms FROM %i WHERE id = %d AND user_id = %d AND workout_type IN (%s,%s)',
+				Database::table( 'workouts' ), (int) $progress['completion_workout_id'], (int) $goal['user_id'], 'pool', 'open_water'
+			) );
+			if ( $row ) { $result_duration = null === $row->elapsed_time_ms ? null : (int) $row->elapsed_time_ms; $workout_id = (int) $row->id; }
 		}
 		$value = self::SINGLE === $goal['goal_type'] ? null : (float) $goal['target_distance_m'];
 		return self::record_achievement( $goal, 'legacy', (string) $goal['start_date'], (string) $goal['end_date'], (string) $progress['completion_date'], $value, $result_duration, $performance_id, $workout_id );
@@ -323,7 +374,7 @@ final class Swim_Goals {
 	private static function distance_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT id,workout_start,total_distance_m FROM %i WHERE user_id = %d AND workout_type IN ('pool','open_water') AND total_distance_m IS NOT NULL AND workout_start >= %s AND workout_start < %s ORDER BY workout_start ASC,id ASC",
+			"SELECT id,workout_start,total_distance_m,elapsed_time_ms FROM %i WHERE user_id = %d AND workout_type IN ('pool','open_water') AND total_distance_m IS NOT NULL AND workout_start >= %s AND workout_start < %s ORDER BY workout_start ASC,id ASC",
 			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
 		) );
 		$target = max( 0.001, (float) $goal['target_distance_m'] );
@@ -331,14 +382,22 @@ final class Swim_Goals {
 		$meters = 0.0;
 		$best_single_workout = 0.0;
 		$completion_date = null;
+		$completion_workout_id = null;
+		$result_duration_ms = null;
 		foreach ( (array) $rows as $row ) {
 			$distance = (float) $row->total_distance_m;
 			if ( ! is_finite( $distance ) || $distance <= 0 ) continue;
 			if ( $single_workout ) {
-				$best_single_workout = max( $best_single_workout, $distance );
-				if ( $distance >= $target ) {
+				if ( $distance > $best_single_workout ) {
+					$best_single_workout = $distance;
+					$result_duration_ms = null === $row->elapsed_time_ms ? null : (int) $row->elapsed_time_ms;
+				}
+				$time_qualifies = empty( $goal['target_duration_ms'] ) || ( (int) $row->elapsed_time_ms > 0 && (int) $row->elapsed_time_ms <= (int) $goal['target_duration_ms'] );
+				if ( $distance >= $target && $time_qualifies ) {
 					$meters = $target;
 					$completion_date = substr( (string) $row->workout_start, 0, 10 );
+					$completion_workout_id = (int) $row->id;
+					$result_duration_ms = null === $row->elapsed_time_ms ? null : (int) $row->elapsed_time_ms;
 					break;
 				}
 				continue;
@@ -353,12 +412,93 @@ final class Swim_Goals {
 		if ( $single_workout && null === $completion_date ) $meters = $best_single_workout;
 		return array(
 			'progress_meters' => $meters,
-			'progress_percent' => round( 100 * $meters / $target, 1 ),
+			'progress_percent' => min( 100.0, round( 100 * $meters / $target, 1 ) ),
 			'best_pace_ms' => null,
 			'achieved_at' => null,
 			'completion_date' => $completion_date,
+			'completion_workout_id' => $completion_workout_id,
+			'result_duration_ms' => $result_duration_ms,
 			'status' => self::status( $goal, null !== $completion_date ),
 		);
+	}
+
+	/** Track one date-range duration/count target without counting linked duplicate records twice. */
+	private static function duration_or_count_progress( $goal ) {
+		global $wpdb;
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			"SELECT w.id,w.workout_start,w.elapsed_time_ms FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (r.workout_id_a=w.id OR r.workout_id_b=w.id)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), (int) $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
+		) );
+		$is_count = self::PERIOD_COUNT === $goal['goal_type'];
+		$target = $is_count ? max( 1, (int) $goal['target_count'] ) : max( 1, (int) $goal['target_duration_ms'] );
+		$value = 0;
+		$completion = null;
+		$completion_workout_id = null;
+		$result_duration_ms = null;
+		$best_single = 0;
+		foreach ( (array) $rows as $row ) {
+			$duration = (int) ( $row->elapsed_time_ms ?? 0 );
+			if ( self::SINGLE_DURATION === $goal['goal_type'] ) {
+				if ( $duration > $best_single ) { $best_single = $duration; $result_duration_ms = $duration; }
+				$value = $best_single;
+				if ( $duration >= $target ) { $value = $target; $completion = substr( (string) $row->workout_start, 0, 10 ); $completion_workout_id = (int) $row->id; $result_duration_ms = $duration; break; }
+			} elseif ( $is_count ) {
+				$value++;
+				if ( $value >= $target ) { $value = $target; $completion = substr( (string) $row->workout_start, 0, 10 ); $completion_workout_id = (int) $row->id; break; }
+			} elseif ( $duration > 0 ) {
+				$value += $duration;
+				if ( $value >= $target ) { $value = $target; $completion = substr( (string) $row->workout_start, 0, 10 ); $completion_workout_id = (int) $row->id; break; }
+			}
+		}
+		return array(
+			'progress_meters' => null, 'progress_count' => $is_count ? $value : null,
+			'progress_duration_ms' => $is_count ? null : $value,
+			'progress_percent' => min( 100.0, round( 100 * $value / $target, 1 ) ),
+			'best_pace_ms' => null, 'achieved_at' => null, 'completion_date' => $completion,
+			'completion_workout_id' => $completion_workout_id, 'result_duration_ms' => $result_duration_ms,
+			'status' => self::status( $goal, null !== $completion ),
+		);
+	}
+
+	/** A personal-best goal compares the same measured whole-workout distance. */
+	private static function workout_personal_best_progress( $goal ) {
+		global $wpdb;
+		$target = (float) $goal['target_distance_m'];
+		$tolerance = max( 1.0, $target * 0.001 );
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			"SELECT id,workout_start,elapsed_time_ms FROM %i WHERE user_id=%d AND workout_type IN ('pool','open_water') AND total_distance_m BETWEEN %f AND %f AND elapsed_time_ms>0 AND workout_start >= %s AND workout_start < %s ORDER BY workout_start ASC,id ASC",
+			Database::table( 'workouts' ), (int) $goal['user_id'], $target - $tolerance, $target + $tolerance, $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+		) );
+		$baseline = (int) ( $goal['baseline_duration_ms'] ?? 0 );
+		$current = null;
+		$completion = null;
+		$completion_workout_id = null;
+		foreach ( (array) $rows as $row ) {
+			$duration = (int) $row->elapsed_time_ms;
+			if ( null === $current || $duration < $current ) $current = $duration;
+			$time_qualifies = empty( $goal['target_duration_ms'] ) || $duration <= (int) $goal['target_duration_ms'];
+			if ( ( $baseline <= 0 || $duration < $baseline ) && $time_qualifies && null === $completion ) {
+				$completion = substr( (string) $row->workout_start, 0, 10 );
+				$completion_workout_id = (int) $row->id;
+			}
+		}
+		return array(
+			'progress_meters' => null, 'progress_percent' => null !== $completion ? 100.0 : 0.0,
+			'best_pace_ms' => null, 'achieved_at' => null, 'completion_date' => $completion,
+			'completion_workout_id' => $completion_workout_id, 'result_duration_ms' => $current,
+			'current_best_duration_ms' => $current, 'baseline_duration_ms' => $baseline ?: null,
+			'status' => self::status( $goal, null !== $completion ),
+		);
+	}
+
+	private static function current_workout_personal_best( $user_id, $distance_m ) {
+		global $wpdb;
+		$distance_m = (float) $distance_m;
+		$tolerance = max( 1.0, $distance_m * 0.001 );
+		return Database::read( 'get_var', $wpdb->prepare(
+			"SELECT MIN(elapsed_time_ms) FROM %i WHERE user_id=%d AND workout_type IN ('pool','open_water') AND total_distance_m BETWEEN %f AND %f AND elapsed_time_ms>0",
+			Database::table( 'workouts' ), absint( $user_id ), $distance_m - $tolerance, $distance_m + $tolerance
+		) ) ?: null;
 	}
 
 	private static function monthly_distance_progress( $goal ) {
@@ -543,12 +683,13 @@ final class Swim_Goals {
 			'target_distance_value' => $goal['target_distance_value'], 'target_pace_ms' => $goal['target_pace_ms'],
 			'stroke' => $goal['stroke'], 'start_date' => $goal['start_date'], 'end_date' => $goal['end_date'],
 			'frequency_per_week' => $goal['frequency_per_week'] ?? null, 'target_improvement_ms' => $goal['target_improvement_ms'] ?? null,
+			'target_duration_ms' => $goal['target_duration_ms'] ?? null, 'target_count' => $goal['target_count'] ?? null,
 			'baseline_duration_ms' => $goal['baseline_duration_ms'] ?? null, 'current_session_count' => $goal['current_session_count'] ?? null,
 			'current_target_sessions' => $goal['current_target_sessions'] ?? null, 'period_count' => $goal['period_count'] ?? null,
 			'achievement_count' => $goal['achievement_count'] ?? null,
 			'progress_meters' => $goal['progress_meters'], 'progress_percent' => $goal['progress_percent'],
 			'best_pace_ms' => $goal['best_pace_ms'], 'completion_date' => $goal['completion_date'] ?? null,
-			'single_workout' => self::SINGLE_WORKOUT === $goal['goal_type'], 'status' => $goal['status'],
+			'single_workout' => in_array( $goal['goal_type'], array( self::SINGLE_WORKOUT, self::SINGLE_DURATION, self::SINGLE_WORKOUT_PB ), true ), 'status' => $goal['status'],
 		);
 	}
 
@@ -578,3 +719,4 @@ final class Swim_Goals {
 		return rtrim( rtrim( number_format( (float) $value, 3, '.', '' ), '0' ), '.' );
 	}
 }
+

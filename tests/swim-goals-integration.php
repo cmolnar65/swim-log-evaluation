@@ -24,29 +24,39 @@ try {
 	$past_end = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS, wp_timezone() );
 	$due = wp_date( 'Y-m-d', time() + ( 7 * DAY_IN_SECONDS ), wp_timezone() );
 	$now = current_time( 'mysql' );
-	$insert_workout = static function ( $type, $date, $distance_m ) use ( $owner, $now, &$created_workouts ) {
+	$insert_workout = static function ( $type, $date, $distance_m, $duration_ms = null ) use ( $owner, $now, &$created_workouts ) {
 		global $wpdb;
-		Database::write( 'insert', Database::table( 'workouts' ), array( 'user_id' => $owner, 'workout_type' => $type, 'workout_start' => $date . ' 08:00:00', 'total_distance_m' => $distance_m, 'created_at' => $now, 'updated_at' => $now ) );
+		Database::write( 'insert', Database::table( 'workouts' ), array( 'user_id' => $owner, 'workout_type' => $type, 'workout_start' => $date . ' 08:00:00', 'total_distance_m' => $distance_m, 'elapsed_time_ms' => $duration_ms, 'created_at' => $now, 'updated_at' => $now ) );
 		$id = (int) $wpdb->insert_id; $created_workouts[] = $id; return $id;
 	};
-	$insert_workout( 'pool', $past_start, 1000 );
-	$insert_workout( 'pool', $past_middle, 914.4 ); // 1,000 yd, normalized in canonical meters.
-	$crossing_workout_id = $insert_workout( 'open_water', $crossing_day, 500 );
-	$insert_workout( 'running', $past_middle, 5000 );
-	$insert_workout( 'pool', $past_later, 5000 );
-	$insert_workout( 'pool', $past_end, 10000 );
-	$insert_workout( 'pool', $today, 900 );
+	$insert_workout( 'pool', $past_start, 1000, 7200000 );
+	$insert_workout( 'pool', $past_middle, 914.4, 3600000 ); // 1,000 yd, normalized in canonical meters.
+	$crossing_workout_id = $insert_workout( 'open_water', $crossing_day, 500, 1800000 );
+	$insert_workout( 'running', $past_middle, 5000, 9999999 );
+	$insert_workout( 'pool', $past_later, 5000, 5400000 );
+	$insert_workout( 'pool', $past_end, 10000, 3600000 );
+	$insert_workout( 'pool', $today, 900, 1800000 );
 	$period = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD, 'course_unit' => 'm', 'target_distance' => '2000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic all-swimming period' ) );
 	$verify( ! is_wp_error( $period ), 'Create date-range goal.' ); $created_goals[] = $period['id'];
 	$verify( abs( $period['progress_meters'] - 2000 ) < 0.001 && 100.0 === $period['progress_percent'] && $crossing_day === $period['completion_date'] && 'achieved' === $period['status'], 'Date-range progress caps at its target on the first crossing day and excludes later in-range swims, land and out-of-range distance.' );
 	$single_workout_goal = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD, 'single_workout' => '1', 'course_unit' => 'm', 'target_distance' => '5000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic 5K single workout' ) );
 	$verify( ! is_wp_error( $single_workout_goal ), 'Create single-workout date-range goal.' ); $created_goals[] = $single_workout_goal['id'];
 	$verify( 5000.0 === $single_workout_goal['progress_meters'] && 100.0 === $single_workout_goal['progress_percent'] && $past_later === $single_workout_goal['completion_date'] && 'achieved' === $single_workout_goal['status'], 'Single-workout goal uses the first qualifying swim, caps progress, and ignores the larger later workout.' );
+	$timed_distance = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT, 'course_unit' => 'm', 'target_distance' => '5000', 'target_duration_ms' => '5400000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic timed distance' ) );
+	$verify( ! is_wp_error( $timed_distance ) && $past_later === $timed_distance['completion_date'] && 5400000 === (int) $timed_distance['result_duration_ms'], 'A distance-and-time goal requires one swim to meet both limits and retains its recorded time.' ); $created_goals[] = $timed_distance['id'];
+	$timed_history = Database::read( 'get_row', $wpdb->prepare( 'SELECT workout_id,result_duration_ms FROM %i WHERE goal_id = %d AND user_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $timed_distance['id'], $owner, 'legacy' ) );
+	$verify( $timed_history && 5400000 === (int) $timed_history->result_duration_ms && (int) $timed_distance['completion_workout_id'] === (int) $timed_history->workout_id, 'Timed single-workout goals preserve the qualifying workout and elapsed time in immutable achievement history.' );
+	$duration_total = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '18000000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic five hours' ) );
+	$verify( ! is_wp_error( $duration_total ) && 18000000 === (int) $duration_total['progress_duration_ms'] && $past_later === $duration_total['completion_date'] && 'achieved' === $duration_total['status'], 'Date-range duration sums elapsed pool and open-water swim time, ignores land activity, and stops at the first target crossing.' ); $created_goals[] = $duration_total['id'];
+	$single_duration = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '3600000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic one hour workout' ) );
+	$verify( ! is_wp_error( $single_duration ) && $past_start === $single_duration['completion_date'] && 7200000 === (int) $single_duration['result_duration_ms'], 'Single-workout duration records the qualifying workout time and freezes the first achievement.' ); $created_goals[] = $single_duration['id'];
+	$count_goal = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD_COUNT, 'course_unit' => 'm', 'target_count' => '3', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic swim count' ) );
+	$verify( ! is_wp_error( $count_goal ) && 3 === (int) $count_goal['progress_count'] && $crossing_day === $count_goal['completion_date'] && 'achieved' === $count_goal['status'], 'Date-range workout count counts pool and open-water swims, excludes land workouts, and records the crossing date.' ); $created_goals[] = $count_goal['id'];
 	$single = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE, 'course_unit' => 'm', 'target_distance_value' => 1500, 'target_pace_ms' => 120000, 'start_date' => $today, 'end_date' => $due, 'title' => 'Synthetic pace goal' ) );
 	$verify( ! is_wp_error( $single ), 'Create one-time pace goal.' ); $created_goals[] = $single['id'];
 	$one_day = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD, 'course_unit' => 'yd', 'target_distance' => '500', 'start_date' => $past_middle, 'end_date' => $past_middle, 'title' => 'Synthetic one-day goal' ) );
 	$verify( ! is_wp_error( $one_day ), 'Create one-day period goal.' ); $created_goals[] = $one_day['id'];
-	$performance_workout = $insert_workout( 'pool', $today, 1500 );
+	$performance_workout = $insert_workout( 'pool', $today, 1500, 1700000 );
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $performance_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1700000, 'evaluation_version' => 'synthetic', 'achieved_at' => $now, 'created_at' => $now ) );
 	$single = Swim_Goals::get_for_user( $single['id'], $owner );
 	$verify( 'achieved' === $single['status'] && '' === $single['stroke'] && substr( $now, 0, 10 ) === $single['completion_date'], 'Matching exact-course performance at any stroke achieves the one-time goal and reports its completion date.' );
@@ -61,7 +71,12 @@ try {
 	$verify( 1 === $frequency['period_count'] && 1 === $frequency['achievement_count'] && 'achieved' === $frequency['periods'][0]['status'] && 3 === $frequency['periods'][0]['session_count'], 'Weekly frequency goal counts swim workouts once and caps the weekly session display at target.' );
 	$pb = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => 1500, 'stroke' => 'BR', 'target_improvement_seconds' => '10', 'end_date' => $due, 'title' => 'Synthetic breaststroke improvement' ) );
 	$verify( ! is_wp_error( $pb ) && 1700000 === $pb['baseline_duration_ms'], 'PB improvement goal snapshots the matching distance/course/stroke baseline.' ); $created_goals[] = $pb['id'];
-	$pb_workout = $insert_workout( 'pool', $today, 1500 );
+	$workout_pb = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT_PB, 'course_unit' => 'm', 'target_distance' => '5000', 'start_date' => $today, 'end_date' => $due, 'title' => 'Synthetic 5K workout PB' ) );
+	$verify( ! is_wp_error( $workout_pb ) && 5400000 === (int) $workout_pb['baseline_duration_ms'], 'A workout PB goal snapshots the best existing time for its measured whole-workout distance.' ); $created_goals[] = $workout_pb['id'];
+	$workout_pb_record = $insert_workout( 'pool', $today, 5000, 3000000 );
+	$workout_pb = Swim_Goals::get_for_user( $workout_pb['id'], $owner );
+	$verify( 'achieved' === $workout_pb['status'] && $today === $workout_pb['completion_date'] && $workout_pb_record === $workout_pb['completion_workout_id'] && 3000000 === (int) $workout_pb['current_best_duration_ms'], 'A faster matching workout inside the goal dates creates the personal-best achievement.' );
+	$pb_workout = $insert_workout( 'pool', $today, 1500, 1685000 );
 	$after_goal = current_time( 'mysql' );
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $pb_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1685000, 'evaluation_version' => 'synthetic', 'achieved_at' => $after_goal, 'created_at' => $after_goal ) );
 	$pb = Swim_Goals::get_for_user( $pb['id'], $owner );
@@ -108,3 +123,4 @@ try {
 	require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $owner ); wp_delete_user( $other );
 	$_GET = $get; wp_set_current_user( $old_user );
 }
+

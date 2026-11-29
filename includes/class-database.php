@@ -128,7 +128,7 @@ final class Database {
 			}
 		}
 		$goal_columns = self::read( 'get_col', $wpdb->prepare( 'SHOW COLUMNS FROM %i', self::table( 'goals' ) ) );
-		if ( array_diff( array( 'id', 'user_id', 'goal_type', 'title', 'course_unit', 'target_distance_m', 'target_distance_value', 'target_pace_ms', 'frequency_per_week', 'baseline_performance_id', 'baseline_duration_ms', 'target_improvement_ms', 'stroke', 'start_date', 'end_date', 'created_at', 'updated_at' ), (array) $goal_columns ) ) return false;
+		if ( array_diff( array( 'id', 'user_id', 'goal_type', 'title', 'course_unit', 'target_distance_m', 'target_distance_value', 'target_pace_ms', 'target_duration_ms', 'target_count', 'frequency_per_week', 'baseline_performance_id', 'baseline_duration_ms', 'target_improvement_ms', 'stroke', 'start_date', 'end_date', 'created_at', 'updated_at' ), (array) $goal_columns ) ) return false;
 		$goal_indexes = self::read( 'get_results', $wpdb->prepare( 'SHOW INDEX FROM %i', self::table( 'goals' ) ) );
 		$goal_index_columns = array();
 		foreach ( (array) $goal_indexes as $index ) {
@@ -526,6 +526,8 @@ final class Database {
 			target_distance_m decimal(12,3) NULL,
 			target_distance_value int(10) unsigned NULL,
 			target_pace_ms bigint(20) unsigned NULL,
+			target_duration_ms bigint(20) unsigned NULL,
+			target_count int(10) unsigned NULL,
 			frequency_per_week smallint(5) unsigned NULL,
 			baseline_performance_id bigint(20) unsigned NULL,
 			baseline_duration_ms bigint(20) unsigned NULL,
@@ -679,6 +681,7 @@ final class Database {
         return Workout_Visibility::migrate();
 	}
 }
+
 
 
 

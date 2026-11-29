@@ -478,7 +478,7 @@ All routes in this section require the matching app bearer write scope. They use
 
 ### Goals
 
-`GET /goals` returns every supported goal type with current progress, status, and completion date. `POST /goals` accepts the existing goal fields for one-time performance, date-range distance, single-workout distance, recurring monthly distance, weekly frequency, and personal-best improvement goals.
+`GET /goals` returns every supported goal type with current progress, status, and completion date. `POST /goals` accepts structured goal definitions through the owner-scoped `goals:write` token. In addition to existing one-time performance, date-range distance, recurring monthly distance, weekly frequency, and personal-best improvement goals, clients can create `single_workout_distance`, `period_duration`, `single_duration`, `period_count`, and `single_workout_pb` goals. Supply `target_distance` in the selected `course_unit` for distance goals, `target_duration_ms` for elapsed-time targets, and `target_count` for workout-count targets. `start_date` and `end_date` are inclusive. A single-workout distance goal can include `target_duration_ms` as its time limit; a single-workout PB goal records the swimmer's baseline at creation. The request is validated by the same goal service used by the private WordPress Goals page. The API accepts only structured JSON; text parsing remains private to the WordPress page.
 
 `GET /goals/{id}` returns one owner goal and its computed progress. `GET /goals/{id}/achievements` returns the owner’s immutable milestone snapshots, including recurring-period achievements. `DELETE /goals/{id}` returns HTTP 409 when any achievement record exists. The API never deletes or rewrites recorded milestone history.
 
@@ -546,3 +546,4 @@ Both require explicit owner Public Results and the per-workout public grant. Res
 Public fields: ID, date without start clock, type, distance/native units, elapsed/moving durations, pool course, stroke, SWOLF/equivalent swimming steps, recorded active lengths, safe splits and performance durations. Notes, photos, location labels, device/source details, files, raw metadata, health/sensor fields and stored personal-best flags are excluded. `route` is null unless the additional workout route flag and applicable explicit owner route consent permit geometry. When allowed, it contains `segments` of latitude/longitude pairs, without timestamps or sensor values. A public workout grants no management permission.
 
 See [canonical contract](docs/public-workout-visibility.md) and [standalone implementation prompt](docs/standalone-public-visibility-handoff.md). The legacy authenticated API remains separate and excludes GPS trackpoints even when route sharing is enabled.
+

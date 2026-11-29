@@ -108,6 +108,30 @@ final class SwimGoalsTest extends TestCase {
 		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => '125', 'stroke' => 'FR', 'target_improvement_seconds' => '1', 'start_date' => '2026-11-01', 'end_date' => '2026-12-31' ) ) ) );
 	}
 
+	public function test_duration_and_date_range_count_goals_validate_and_normalize_targets() {
+		$duration = Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PERIOD_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '54000000', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) );
+		$this->assertIsArray( $duration );
+		$this->assertSame( 54000000, $duration['target_duration_ms'] );
+		$this->assertNull( $duration['target_distance_m'] );
+		$single = Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::SINGLE_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '3600000', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) );
+		$this->assertSame( Swim_Goals::SINGLE_DURATION, $single['goal_type'] );
+		$count = Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PERIOD_COUNT, 'course_unit' => 'm', 'target_count' => '20', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) );
+		$this->assertSame( 20, $count['target_count'] );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PERIOD_COUNT, 'course_unit' => 'm', 'target_count' => '0', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) ) ) );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::SINGLE_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '0', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) ) ) );
+	}
+
+	public function test_single_workout_distance_time_and_personal_best_goals_accept_arbitrary_distances() {
+		$timed = Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT, 'course_unit' => 'm', 'target_distance' => '1609.344', 'target_duration_ms' => '1420000', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) );
+		$this->assertIsArray( $timed );
+		$this->assertSame( 1609.344, $timed['target_distance_m'] );
+		$this->assertSame( 1420000, $timed['target_duration_ms'] );
+		$pb = Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT_PB, 'course_unit' => 'yd', 'target_distance' => '1760', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31' ) );
+		$this->assertIsArray( $pb );
+		$this->assertSame( 1609.344, $pb['target_distance_m'] );
+		$this->assertNull( $pb['target_duration_ms'] );
+	}
+
 	public function test_goal_storage_and_progress_queries_are_owner_scoped_and_private() {
 		$source = file_get_contents( dirname( __DIR__ ) . '/includes/class-swim-goals.php' );
 		$this->assertStringContainsString( 'WHERE id = %d AND user_id = %d', $source );
@@ -132,8 +156,13 @@ final class SwimGoalsTest extends TestCase {
 		$admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-goals.php' );
 		$rest = file_get_contents( dirname( __DIR__ ) . '/includes/class-rest-api.php' );
 		$this->assertStringContainsString( "current_user_can( 'swimlog_manage_own_workouts' )", $admin );
-		$this->assertStringContainsString( "check_admin_referer( 'swimlog_goal_action' )", $admin );
+		$this->assertStringContainsString( 'check_admin_referer(', $admin );
+		$this->assertStringContainsString( 'check_admin_referer( in_array( $action, $text_actions, true ) ? \'swimlog_goal_text_import\' : \'swimlog_goal_action\' )', $admin );
+		$this->assertStringContainsString( "Database::write( 'query', 'START TRANSACTION' )", $admin );
+		$this->assertStringContainsString( "Database::write( 'query', 'ROLLBACK' )", $admin );
+		$this->assertStringContainsString( 'Goal_Text_Importer::parse(', $admin );
 		$this->assertStringContainsString( "current_user_can( 'swimlog_manage_all_users' )", $admin );
 		$this->assertStringNotContainsString( "'/goals'", $rest );
 	}
 }
+

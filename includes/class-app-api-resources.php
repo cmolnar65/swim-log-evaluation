@@ -306,9 +306,17 @@ final class App_API_Resources {
 	}
 
 	public static function create_goal( $request ) {
-		$allowed = array( 'goal_type', 'single_workout', 'title', 'course_unit', 'target_distance_value', 'target_pace_ms', 'start_date', 'end_date', 'start_month', 'end_month', 'frequency_per_week', 'target_improvement_ms', 'stroke' );
+		$allowed = array( 'goal_type', 'single_workout', 'title', 'course_unit', 'target_distance', 'target_distance_value', 'target_pace_ms', 'target_duration_ms', 'target_count', 'start_date', 'end_date', 'start_month', 'end_month', 'frequency_per_week', 'target_improvement_seconds', 'target_improvement_ms', 'stroke' );
 		$payload = self::json_payload( $request, $allowed, array( 'goal_type' ) );
 		if ( is_wp_error( $payload ) ) return $payload;
+		/* Preserve the existing app field while mapping volume goals to the service's input name. */
+		if ( ! array_key_exists( 'target_distance', $payload ) && array_key_exists( 'target_distance_value', $payload ) && ! in_array( $payload['goal_type'], array( 'single_performance', 'pb_improvement' ), true ) ) {
+			$payload['target_distance'] = $payload['target_distance_value'];
+		}
+		/* The API historically accepted milliseconds; the service takes improvement seconds. */
+		if ( ! array_key_exists( 'target_improvement_seconds', $payload ) && isset( $payload['target_improvement_ms'] ) && is_numeric( $payload['target_improvement_ms'] ) ) {
+			$payload['target_improvement_seconds'] = (float) $payload['target_improvement_ms'] / 1000;
+		}
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
 		$goal = Swim_Goals::create( self::owner(), $payload );
 		if ( is_wp_error( $goal ) ) return self::service_error( $goal );
@@ -700,3 +708,4 @@ final class App_API_Resources {
 		return self::response( self::event_projection( $row ) );
 	}
 }
+

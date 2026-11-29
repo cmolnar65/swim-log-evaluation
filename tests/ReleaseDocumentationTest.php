@@ -16,7 +16,7 @@ final class ReleaseDocumentationTest extends TestCase {
   $this->assertStringContainsString("Version: 1.6-dev",$plugin);
   $this->assertStringContainsString("SWIMLOG_EVALUATION_VERSION', '1.6-dev'",$plugin);
   $this->assertStringContainsString('## v1.2 release checkpoint',$github);
-  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.1'",$plugin);
+  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.2'",$plugin);
   $this->assertStringContainsString('## v1.4 release history',$github);
   $this->assertStringContainsString('opt-in automatic measurement synchronization',$github);
   $this->assertStringContainsString('opt-in hourly iHealth background sync',$readme);
@@ -88,5 +88,6 @@ final class ReleaseDocumentationTest extends TestCase {
   foreach(array('Measured reps require one actual swim time per repetition','not split into personal-best times','Untimed sets still count toward training volume','does not create open-water GPS routes')as$help)$this->assertStringContainsString($help,$admin);
  }
 }
+
 
 

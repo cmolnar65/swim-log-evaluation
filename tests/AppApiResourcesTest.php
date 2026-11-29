@@ -111,4 +111,21 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringContainsString( 'WHERE goal_id = %d AND user_id = %d', $source );
 		$this->assertStringContainsString( "history is preserved.', 'chriss-swim-training-progress-evaluation' ), 409 )", $source );
 	}
+
+	public function test_goal_api_accepts_structured_duration_count_and_single_workout_targets() {
+		$source = file_get_contents( dirname( __DIR__ ) . '/includes/class-app-api-resources.php' );
+		$doc = file_get_contents( dirname( __DIR__ ) . '/REST-API.md' );
+		$create_start = strpos( $source, 'public static function create_goal' );
+		$create_end = strpos( $source, 'public static function delete_goal', $create_start );
+		$create_goal = substr( $source, $create_start, $create_end - $create_start );
+		foreach ( array( 'target_distance', 'target_duration_ms', 'target_count', 'target_improvement_seconds' ) as $field ) {
+			$this->assertStringContainsString( "'" . $field . "'", $create_goal );
+		}
+		foreach ( array( 'period_duration', 'single_duration', 'period_count', 'single_workout_distance', 'single_workout_pb' ) as $type ) {
+			$this->assertStringContainsString( '`' . $type . '`', $doc );
+		}
+		$this->assertStringContainsString( 'target_distance`, `target_duration_ms`, and `target_count', $doc );
+		$this->assertStringContainsString( 'owner-scoped `goals:write` token', $doc );
+	}
 }
+

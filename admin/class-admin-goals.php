@@ -5,14 +5,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /** Owner-scoped goal creation, listing and progress display. */
 final class Admin_Goals {
+	private static $text_import_preview = null;
+	private static $text_import_error = '';
+	private static $text_import_value = '';
+
 	public static function handle_actions() {
 		if ( empty( $_POST['swimlog_goal_action'] ) ) return;
 		if ( ! current_user_can( 'swimlog_manage_own_workouts' ) ) wp_die( esc_html__( 'You do not have permission to manage goals.', 'chriss-swim-training-progress-evaluation' ) );
-		check_admin_referer( 'swimlog_goal_action' );
+		$action = sanitize_key( wp_unslash( $_POST['swimlog_goal_action'] ) );
+		$text_actions = array( 'text_preview', 'text_import' );
+		check_admin_referer( in_array( $action, $text_actions, true ) ? 'swimlog_goal_text_import' : 'swimlog_goal_action' );
 		$user_id = Admin_UI::selected_user_id();
 		if ( $user_id !== get_current_user_id() && ! current_user_can( 'swimlog_manage_all_users' ) ) wp_die( esc_html__( 'You cannot manage goals for this swimmer.', 'chriss-swim-training-progress-evaluation' ) );
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
-		$action = sanitize_key( wp_unslash( $_POST['swimlog_goal_action'] ) );
 		if ( 'create' === $action ) {
 			$input = isset( $_POST['goal'] ) && is_array( $_POST['goal'] ) ? map_deep( wp_unslash( $_POST['goal'] ), 'sanitize_text_field' ) : array();
 			if ( 'single_performance' === ( $input['goal_type'] ?? '' ) ) {
@@ -23,6 +28,28 @@ final class Admin_Goals {
 			$redirect = Admin_UI::url( array( 'page' => 'swimlog-goals', 'goal_result' => is_wp_error( $result ) ? 'error' : 'created' ), $user_id );
 			if ( is_wp_error( $result ) ) $redirect = add_query_arg( 'goal_error', rawurlencode( $result->get_error_message() ), $redirect );
 			wp_safe_redirect( $redirect );
+			exit;
+		}
+		if ( in_array( $action, $text_actions, true ) ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-unit-preferences.php';
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-goal-text-importer.php';
+			self::$text_import_value = isset( $_POST['goal_text'] ) && is_string( $_POST['goal_text'] ) ? wp_unslash( $_POST['goal_text'] ) : '';
+			$prefs = Unit_Preferences::get( $user_id );
+			$parsed = Goal_Text_Importer::parse( self::$text_import_value, $prefs['swim_course'] ?? 'm' );
+			if ( is_wp_error( $parsed ) ) { self::$text_import_error = $parsed->get_error_message(); return; }
+			self::$text_import_preview = $parsed;
+			if ( 'text_preview' === $action ) return;
+			if ( false === Database::write( 'query', 'START TRANSACTION' ) ) { self::$text_import_error = __( 'The goals could not be saved. Try again.', 'chriss-swim-training-progress-evaluation' ); return; }
+			foreach ( $parsed as $goal_input ) {
+				$created = Swim_Goals::create( $user_id, $goal_input );
+				if ( is_wp_error( $created ) ) {
+					Database::write( 'query', 'ROLLBACK' );
+					self::$text_import_error = sprintf( __( 'No goals were saved. %s', 'chriss-swim-training-progress-evaluation' ), $created->get_error_message() );
+					return;
+				}
+			}
+			if ( false === Database::write( 'query', 'COMMIT' ) ) { Database::write( 'query', 'ROLLBACK' ); self::$text_import_error = __( 'The goals could not be saved. Try again.', 'chriss-swim-training-progress-evaluation' ); return; }
+			wp_safe_redirect( Admin_UI::url( array( 'page' => 'swimlog-goals', 'goal_result' => 'imported', 'goal_count' => count( $parsed ) ), $user_id ) );
 			exit;
 		}
 		if ( 'delete' === $action ) {
@@ -53,6 +80,18 @@ final class Admin_Goals {
 			<p><?php esc_html_e( 'Set private swimming goals and track progress from recorded workouts. Pace goals use evaluated performances for the exact distance and course. Distance goals total recorded pool and open-water swimming within the inclusive dates.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<nav class="swimlog-goal-nav" aria-label="<?php esc_attr_e( 'Goals navigation', 'chriss-swim-training-progress-evaluation' ); ?>"><a class="button" href="#swimlog-set-goal"><?php esc_html_e( 'Set Goal', 'chriss-swim-training-progress-evaluation' ); ?></a> <a class="button" href="#swimlog-list-goals"><?php esc_html_e( 'List Goals', 'chriss-swim-training-progress-evaluation' ); ?></a></nav>
 			<h2 id="swimlog-set-goal"><?php esc_html_e( 'Set Goal', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+			<section class="swimlog-settings-section" aria-labelledby="swimlog-goal-text-import-title">
+				<h3 id="swimlog-goal-text-import-title"><?php esc_html_e( 'Import goals from text', 'chriss-swim-training-progress-evaluation' ); ?></h3>
+				<p class="description"><?php esc_html_e( 'Paste one goal per line. A month heading applies to following lines; explicit “between” dates apply to that goal. Review the parsed goals before saving.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<form method="post"><?php wp_nonce_field( 'swimlog_goal_text_import' ); ?><?php Admin_UI::context_fields( $user_id ); ?><label class="screen-reader-text" for="swimlog-goal-text"><?php esc_html_e( 'Goal text', 'chriss-swim-training-progress-evaluation' ); ?></label><textarea class="large-text code" rows="10" id="swimlog-goal-text" name="goal_text" maxlength="20000" required><?php echo esc_textarea( self::$text_import_value ); ?></textarea><p><button type="submit" class="button" name="swimlog_goal_action" value="text_preview"><?php esc_html_e( 'Preview goals', 'chriss-swim-training-progress-evaluation' ); ?></button></p></form>
+				<?php if ( is_array( self::$text_import_preview ) ) : ?>
+					<h4><?php echo esc_html( sprintf( /* translators: %d: goals found in pasted text. */ __( '%d goals ready to import', 'chriss-swim-training-progress-evaluation' ), count( self::$text_import_preview ) ) ); ?></h4>
+					<div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><thead><tr><th><?php esc_html_e( 'Goal text', 'chriss-swim-training-progress-evaluation' ); ?></th><th><?php esc_html_e( 'Goal type', 'chriss-swim-training-progress-evaluation' ); ?></th><th><?php esc_html_e( 'Target', 'chriss-swim-training-progress-evaluation' ); ?></th><th><?php esc_html_e( 'Date range', 'chriss-swim-training-progress-evaluation' ); ?></th></tr></thead><tbody>
+					<?php foreach ( self::$text_import_preview as $preview ) : ?><tr><td><?php echo esc_html( $preview['title'] ); ?></td><td><?php echo esc_html( self::goal_type_label( $preview ) ); ?></td><td><?php echo esc_html( self::preview_target( $preview ) ); ?></td><td><?php echo esc_html( $preview['start_date'] . ' – ' . $preview['end_date'] ); ?></td></tr><?php endforeach; ?>
+					</tbody></table></div>
+					<form method="post"><?php wp_nonce_field( 'swimlog_goal_text_import' ); ?><?php Admin_UI::context_fields( $user_id ); ?><textarea class="screen-reader-text" name="goal_text"><?php echo esc_textarea( self::$text_import_value ); ?></textarea><button type="submit" class="button button-primary" name="swimlog_goal_action" value="text_import"><?php echo esc_html( sprintf( /* translators: %d: goals to create. */ __( 'Create %d goals', 'chriss-swim-training-progress-evaluation' ), count( self::$text_import_preview ) ) ); ?></button></form>
+				<?php endif; ?>
+			</section>
 			<div class="swimlog-goal-forms">
 				<section class="swimlog-settings-section"><h3><?php esc_html_e( 'One-time distance and pace', 'chriss-swim-training-progress-evaluation' ); ?></h3>
 					<p class="description"><?php esc_html_e( 'A goal is achieved by one recorded evaluated swim at the selected distance and course, meeting or beating the target pace before the due date. Any stroke can qualify.', 'chriss-swim-training-progress-evaluation' ); ?></p>
@@ -130,7 +169,13 @@ final class Admin_Goals {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only validation notice.
 		$error = isset( $_GET['goal_error'] ) ? sanitize_text_field( wp_unslash( $_GET['goal_error'] ) ) : '';
 		if ( $error ) echo '<div class="notice notice-error"><p>' . esc_html( $error ) . '</p></div>';
+		elseif ( self::$text_import_error ) echo '<div class="notice notice-error"><p>' . esc_html( self::$text_import_error ) . '</p></div>';
 		elseif ( in_array( $result, array( 'created', 'deleted' ), true ) ) echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( 'created' === $result ? __( 'Goal saved.', 'chriss-swim-training-progress-evaluation' ) : __( 'Goal deleted.', 'chriss-swim-training-progress-evaluation' ) ) . '</p></div>';
+		elseif ( 'imported' === $result ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice count.
+			$count = isset( $_GET['goal_count'] ) ? absint( wp_unslash( $_GET['goal_count'] ) ) : 0;
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( sprintf( /* translators: %d: number of goals imported. */ __( '%d goals created.', 'chriss-swim-training-progress-evaluation' ), $count ) ) . '</p></div>';
+		}
 		elseif ( 'error' === $result ) echo '<div class="notice notice-error"><p>' . esc_html__( 'The goal could not be changed.', 'chriss-swim-training-progress-evaluation' ) . '</p></div>';
 	}
 
@@ -146,6 +191,10 @@ final class Admin_Goals {
 			Swim_Goals::MONTHLY_DISTANCE => __( 'Recurring monthly distance', 'chriss-swim-training-progress-evaluation' ),
 			Swim_Goals::WEEKLY_FREQUENCY => __( 'Weekly swim frequency', 'chriss-swim-training-progress-evaluation' ),
 			Swim_Goals::PB_IMPROVEMENT => __( 'Personal-best improvement', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::PERIOD_DURATION => __( 'Date-range swim time', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::SINGLE_DURATION => __( 'Single-workout duration', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::PERIOD_COUNT => __( 'Date-range swim count', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::SINGLE_WORKOUT_PB => __( 'Single-workout personal best', 'chriss-swim-training-progress-evaluation' ),
 		);
 		return $labels[ $goal['goal_type'] ] ?? __( 'Goal', 'chriss-swim-training-progress-evaluation' );
 	}
@@ -160,8 +209,12 @@ final class Admin_Goals {
 		if ( Swim_Goals::SINGLE === $goal['goal_type'] ) return $goal['target_distance_value'] . ' ' . $goal['course_unit'] . ' · ' . self::format_pace( $goal['target_pace_ms'] ) . ' / 100 ' . $goal['course_unit'];
 		if ( Swim_Goals::PB_IMPROVEMENT === $goal['goal_type'] ) return $goal['target_distance_value'] . ' ' . $goal['course_unit'] . ' ' . $goal['stroke'] . ' · improve ' . number_format_i18n( $goal['target_improvement_ms'] / 1000, 2 ) . ' s from ' . self::format_duration( $goal['baseline_duration_ms'] );
 		if ( Swim_Goals::WEEKLY_FREQUENCY === $goal['goal_type'] ) return sprintf( /* translators: %d: weekly session count. */ __( '%d swims per week', 'chriss-swim-training-progress-evaluation' ), $goal['frequency_per_week'] );
+		if ( self::is_duration_goal( $goal['goal_type'] ) ) return self::format_goal_duration( $goal['target_duration_ms'] );
+		if ( Swim_Goals::PERIOD_COUNT === $goal['goal_type'] ) return sprintf( /* translators: %d: swim workout count. */ __( '%d swim workouts', 'chriss-swim-training-progress-evaluation' ), $goal['target_count'] );
 		$target = (float) $goal['target_distance_m'] / ( 'yd' === $goal['course_unit'] ? Swim_Goals::YARDS_TO_METERS : 1 );
 		$formatted = rtrim( rtrim( number_format_i18n( $target, 3 ), '0' ), '.' ) . ' ' . $goal['course_unit'];
+		if ( Swim_Goals::SINGLE_WORKOUT_PB === $goal['goal_type'] ) $formatted .= ' · ' . __( 'new PB', 'chriss-swim-training-progress-evaluation' );
+		if ( ! empty( $goal['target_duration_ms'] ) ) $formatted .= ' · ' . self::format_goal_duration( $goal['target_duration_ms'] );
 		return Swim_Goals::MONTHLY_DISTANCE === $goal['goal_type'] ? $formatted . ' / month' : $formatted;
 	}
 
@@ -176,6 +229,23 @@ final class Admin_Goals {
 			echo esc_html( sprintf( /* translators: 1: improvement in seconds, 2: current best time, 3: target improvement in seconds. */ __( 'Improvement %1$s s · current best %2$s · target %3$s s', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( $goal['current_improvement_ms'] / 1000, 2 ), $current, number_format_i18n( $goal['target_improvement_ms'] / 1000, 2 ) ) );
 			return;
 		}
+		if ( Swim_Goals::SINGLE_WORKOUT_PB === $goal['goal_type'] ) {
+			$current = empty( $goal['current_best_duration_ms'] ) ? __( 'No matching timed swim yet', 'chriss-swim-training-progress-evaluation' ) : self::format_goal_duration( $goal['current_best_duration_ms'] );
+			$baseline = empty( $goal['baseline_duration_ms'] ) ? __( 'no previous recorded time', 'chriss-swim-training-progress-evaluation' ) : sprintf( /* translators: %s: prior best time. */ __( 'previous best %s', 'chriss-swim-training-progress-evaluation' ), self::format_goal_duration( $goal['baseline_duration_ms'] ) );
+			echo esc_html( sprintf( /* translators: 1: current time, 2: previous best description. */ __( 'Current best %1$s · %2$s', 'chriss-swim-training-progress-evaluation' ), $current, $baseline ) );
+			return;
+		}
+		if ( self::is_duration_goal( $goal['goal_type'] ) ) {
+			$progress = self::format_goal_duration( $goal['progress_duration_ms'] ?? 0 );
+			$target = self::format_goal_duration( $goal['target_duration_ms'] );
+			echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( $progress . ' / ' . $target . ' (' . number_format_i18n( (float) $goal['progress_percent'], 1 ) . '%)' );
+			if ( Swim_Goals::SINGLE_DURATION === $goal['goal_type'] && ! empty( $goal['result_duration_ms'] ) ) echo '<br>' . esc_html( sprintf( /* translators: %s: elapsed duration of the qualifying workout. */ __( 'Recorded workout time: %s', 'chriss-swim-training-progress-evaluation' ), self::format_goal_duration( $goal['result_duration_ms'] ) ) );
+			return;
+		}
+		if ( Swim_Goals::PERIOD_COUNT === $goal['goal_type'] ) {
+			echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( sprintf( /* translators: 1: current swim count, 2: target swim count, 3: progress percentage. */ __( '%1$d / %2$d swims (%3$s%%)', 'chriss-swim-training-progress-evaluation' ), (int) $goal['progress_count'], (int) $goal['target_count'], number_format_i18n( (float) $goal['progress_percent'], 1 ) ) );
+			return;
+		}
 		$unit = $goal['course_unit'];
 		if ( Swim_Goals::WEEKLY_FREQUENCY === $goal['goal_type'] ) {
 			echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( sprintf( /* translators: 1: sessions so far this week, 2: target sessions, 3: achieved weeks, 4: total weeks. */ __( 'This week %1$d / %2$d swims · %3$d of %4$d weeks achieved', 'chriss-swim-training-progress-evaluation' ), (int) $goal['current_session_count'], (int) $goal['current_target_sessions'], (int) $goal['achievement_count'], (int) $goal['period_count'] ) );
@@ -185,6 +255,7 @@ final class Admin_Goals {
 		$current = (float) $goal['progress_meters'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
 		$target = (float) $goal['target_distance_m'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
 		echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( rtrim( rtrim( number_format_i18n( $current, 1 ), '0' ), '.' ) . ' / ' . rtrim( rtrim( number_format_i18n( $target, 1 ), '0' ), '.' ) . ' ' . $unit . ' (' . number_format_i18n( (float) $goal['progress_percent'], 1 ) . '%)' );
+		if ( Swim_Goals::SINGLE_WORKOUT === $goal['goal_type'] && ! empty( $goal['result_duration_ms'] ) ) echo '<br>' . esc_html( sprintf( /* translators: %s: elapsed time of the distance workout. */ __( 'Recorded workout time: %s', 'chriss-swim-training-progress-evaluation' ), self::format_goal_duration( $goal['result_duration_ms'] ) ) );
 		if ( Swim_Goals::MONTHLY_DISTANCE === $goal['goal_type'] ) self::period_summary( $goal );
 	}
 
@@ -214,6 +285,26 @@ final class Admin_Goals {
 		return sprintf( '%d:%02d.%02d', floor( $seconds / 60 ), $seconds % 60, $hundredths );
 	}
 
+	private static function is_duration_goal( $type ) {
+		return in_array( $type, array( Swim_Goals::PERIOD_DURATION, Swim_Goals::SINGLE_DURATION ), true );
+	}
+
+	private static function format_goal_duration( $milliseconds ) {
+		$milliseconds = max( 0, (int) $milliseconds );
+		if ( $milliseconds < 3600000 ) return self::format_duration( $milliseconds );
+		$total_seconds = (int) floor( $milliseconds / 1000 );
+		return sprintf( '%d:%02d:%02d', floor( $total_seconds / 3600 ), floor( ( $total_seconds % 3600 ) / 60 ), $total_seconds % 60 );
+	}
+
+	private static function preview_target( $goal ) {
+		if ( self::is_duration_goal( $goal['goal_type'] ) ) return self::format_goal_duration( $goal['target_duration_ms'] );
+		if ( Swim_Goals::PERIOD_COUNT === $goal['goal_type'] ) return sprintf( /* translators: %d: swim workout count. */ __( '%d workouts', 'chriss-swim-training-progress-evaluation' ), $goal['target_count'] );
+		$value = rtrim( rtrim( number_format_i18n( (float) $goal['target_distance'], 3 ), '0' ), '.' ) . ' ' . $goal['course_unit'];
+		if ( Swim_Goals::SINGLE_WORKOUT_PB === $goal['goal_type'] ) $value .= ' · ' . __( 'new PB', 'chriss-swim-training-progress-evaluation' );
+		if ( ! empty( $goal['target_duration_ms'] ) ) $value .= ' · ' . self::format_goal_duration( $goal['target_duration_ms'] );
+		return $value;
+	}
+
 	private static function completion_date_label( $date ) {
 		$parsed = \DateTimeImmutable::createFromFormat( '!Y-m-d', (string) $date, wp_timezone() );
 		return $parsed ? wp_date( get_option( 'date_format' ), $parsed->getTimestamp(), wp_timezone() ) : (string) $date;
@@ -239,3 +330,4 @@ final class Admin_Goals {
 		return sprintf( '%d:%02d.%02d', floor( $seconds / 60 ), $seconds % 60, $hundredths );
 	}
 }
+
