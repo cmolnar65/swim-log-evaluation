@@ -119,8 +119,8 @@ final class Sync_Health {
             foreach ( array( 'added', 'updated', 'skipped', 'failed' ) as $key ) $measure_counts[$key] = (int) ( $measure_counts[$key] ?? 0 ) + max( 0, (int) ( $result[$key] ?? 0 ) );
         }
         $measure_attempt = self::timestamp( (string) ( $measure_state['attempt_utc'] ?? '' ) );
-        $measure_success = self::timestamp( (string) ( $measure_state['finished_utc'] ?? '' ) );
-        if ( 'complete' !== $measure_status ) $measure_success = null;
+        $measure_success = self::timestamp( (string) get_user_meta( $owner, Garmin_Measurement_Sync::LAST_SUCCESS, true ) );
+        if ( null === $measure_success && 'complete' === $measure_status ) $measure_success = self::timestamp( (string) ( $measure_state['finished_utc'] ?? '' ) );
         $cards[] = self::card( 'Garmin measurements', $measure_enabled,
             self::classify( $measure_enabled, $measure_status, $measure_success, $measure_attempt, $now ),
             $measure_attempt, $measure_success, $measure_next, $measure_counts,
@@ -138,8 +138,8 @@ final class Sync_Health {
             foreach ( array( 'added', 'updated', 'skipped', 'failed', 'conflicts', 'possible_duplicates' ) as $key ) $ih_counts[$key] = (int) ( $ih_counts[$key] ?? 0 ) + max( 0, (int) ( $result[$key] ?? 0 ) );
         }
         $ih_attempt = self::timestamp( (string) ( $ih_state['attempt_utc'] ?? '' ) );
-        $ih_success = self::timestamp( (string) ( $ih_state['finished_utc'] ?? '' ) );
-        if ( 'complete' !== $ih_status ) $ih_success = null;
+        $ih_success = self::timestamp( (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_SUCCESS, true ) );
+        if ( null === $ih_success && 'complete' === $ih_status ) $ih_success = self::timestamp( (string) ( $ih_state['finished_utc'] ?? '' ) );
         $cards[] = self::card( 'iHealth measurements', $ih_enabled,
             self::classify( $ih_enabled, $ih_status, $ih_success, $ih_attempt, $now ),
             $ih_attempt, $ih_success, $ih_next, $ih_counts, $ih_enabled ? implode( ', ', array_map( 'sanitize_key', $ih_settings['categories'] ) ) : 'Not scheduled' );
