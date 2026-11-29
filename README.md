@@ -8,6 +8,16 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Cycling parity (v1.6-dev, unreleased)
+
+Cycling is supported in FIT uploads (FIT sport 2), Garmin discovery, optional hourly synchronization and historical imports, private manual entry, and Health Connect. Garmin activity type keys for common ride variants normalize to cycling; availability depends on actual provider records. Existing scheduled-sync selections remain unchanged, so cycling must be selected explicitly.
+
+Health Connect workouts stay private by default. Owner-only workout visibility controls now allow explicit sharing (including cycling), guarded by the existing per-workout nonce/revision and global Public Results permission. Route geometry has separate consent controls; health measurements and raw Health Connect details are not included in public output.
+
+The owner-authenticated, read-only REST API retains a swim-only default for compatibility. To include private land workouts, use `include_land=1` or filter `workout_type=cycling` (or another supported land type). Land access additionally requires the owner's land-management permission. GPS/trackpoint geometry, notes, source identifiers and Health Connect detail samples are never returned by these endpoints.
+
+
+
 The `develop` branch is the unreleased v1.6-dev line. Version 1.5 remains the current stable WordPress.org release; its release history and tag are unchanged.
 
 ## v1.4 release history
