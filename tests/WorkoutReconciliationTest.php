@@ -35,6 +35,14 @@ final class WorkoutReconciliationTest extends TestCase {
         $this->assertNull( Reconciliation::compare( $this->row( 'pool', 'malformed date' ), $this->row() ) );
     }
 
+    public function test_conflicting_indoor_outdoor_types_are_not_assumed_identical() {
+        $indoor = $this->row( 'cycling', '2026-11-10 07:00:00', 15000, 3600000, array( 'activity_environment' => 'indoor' ) );
+        $outdoor = $this->row( 'cycling', '2026-11-10 07:00:30', 15000, 3600000, array( 'activity_environment' => 'outdoor' ) );
+        $this->assertNull( Reconciliation::compare( $indoor, $outdoor ) );
+        $unknown = $this->row( 'cycling', '2026-11-10 07:00:30', 15000, 3600000 );
+        $this->assertNotNull( Reconciliation::compare( $indoor, $unknown ) );
+    }
+
     public function test_missing_distances_are_not_assumed_zero_and_need_stronger_time_match() {
         $a = $this->row( 'walking', '2026-11-10 07:00:00', null );
         $b = $this->row( 'walking', '2026-11-10 07:00:30', 5000 );
