@@ -1,6 +1,6 @@
 # REST API Reference
 
-This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability `GET` routes remain read-only. Android can use a separate PKCE-authorized owner token for those reads and a narrowly scoped `PATCH` to update display preferences. The Health Connect receiver remains a separate restricted write route that creates only private supported records.
+This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability `GET` routes remain read-only. Android can use a separate PKCE-authorized owner token for those reads, a scoped `PATCH` for display preferences, and narrowly scoped operations on the authenticated swimmer’s own workouts, goals, plans, structured workouts, events, and race results. The Health Connect receiver remains a separate restricted import route.
 
 ## Base URL and version
 
@@ -10,7 +10,7 @@ All routes use the WordPress REST namespace `swimlog/v1`:
 https://example.com/wp-json/swimlog/v1
 ```
 
-The existing **GET-only read routes** are unchanged. The Android Health Connect app uses a browser-based authorization flow and one owner-scoped **POST** import receiver. The receiver only creates private, supported records; it does not provide general workout editing or deletion.
+The existing data-portability **GET-only read routes** are unchanged. General app writes use separate owner-bound scopes and existing domain services. Health Connect uses its own browser authorization, token, and **POST** import receiver; it cannot call the general app write routes.
 
 ## Authorization
 
@@ -42,7 +42,7 @@ Do not store Application Passwords in source control, client-side JavaScript, pu
 - Course units use `m` or `yd`.
 - Stroke codes are `FR`, `BR`, `BACK`, `FLY`, `MIXED`, and where applicable `UNKNOWN`.
 - Optional source measurements can be `null`; missing measurements are not manufactured.
-- The API deliberately excludes workout notes, preserved source files/paths, original uploaded filenames, import records, open-water coordinates, and GPS trackpoints.
+- Data-portability workout list/detail projections exclude workout notes, preserved source files/paths, original uploaded filenames, import records, open-water coordinates, and GPS trackpoints. The owner-only manual-workout editing document and the owner’s own goal, plan, structured-workout, event, and race-result resources include only the notes/instructions needed to manage those records.
 
 ## Android app API authorization
 
@@ -63,10 +63,16 @@ Content-Type: application/json
 
 The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. The token is separate from the Health Connect token, stored only as a keyed hash, and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. REST API Access being turned off also revokes it.
 
-The scopes are fixed:
+The scopes are fixed; newly authorized tokens receive all six listed scopes. Reauthorize after this API expansion to replace an older token and receive the new resource scopes:
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
-- `preferences:write`: `PATCH /me/preferences` only. It does not permit workout edits, access to another account, or access to the private health-measurement calendar or GPS routes.
+- `preferences:write`: `PATCH /me/preferences` only.
+- `workouts:write`: create, update, and delete the authenticated owner’s workouts.
+- `goals:write`: create goals and delete goals that have no achievement history.
+- `planning:write`: create, update, move, recur, associate, and delete planned workouts; create, edit, hide, unhide, and delete structured workouts.
+- `events:write`: create, edit, and delete the owner’s events and update their race results.
+
+Write scopes never allow choosing another owner. Application Password authentication remains read-only. The Android token cannot access private health-measurement calendar data, GPS routes, imported source files, or WordPress administration.
 
 ## GET /me
 
@@ -419,7 +425,47 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | GET | `/calendar` | Private calendar data and weekly summaries. |
 | GET | `/analytics/pool` | Pool performance/efficiency analytics. |
 | GET | `/analytics/training-trends` | Training-volume trends. |
+| POST / PATCH / DELETE | `/workouts`, `/workouts/{id}` | Owner-only manual workout creation, metadata/manual-pool edits, and deletion; requires `workouts:write`. |
+| GET | `/workouts/{id}/manual-document` | Editable source document for an owned manual pool workout. |
+| GET / POST / DELETE | `/goals`, `/goals/{id}` | Goal definitions and calculated progress; achievement history cannot be deleted. |
+| GET / POST / PATCH / DELETE | `/planned-workouts`, `/planned-workouts/{id}` | Owner’s planned workouts and completion links. |
+| POST / PATCH | `/planned-workouts/{id}/move`, `/planned-workouts/{id}/duplicate`, `/planned-workouts/{id}/recurrence`, `/planned-workouts/{id}/status`, `/planned-workouts/{id}/completion-candidates`, `/planned-workouts/{id}/completed-workout`, `/planned-workouts/{id}/structure`, `/planned-workouts/duplicate-week` | Existing plan move, copy, recurrence, lifecycle, matching, and structured-workout association operations. |
+| GET / POST / PATCH / DELETE | `/structured-workouts`, `/structured-workouts/{id}` | Owner’s structured prescriptions. |
+| POST | `/structured-workouts/{id}/lifecycle` | Hide, unhide, or delete an eligible prescription. |
+| GET / POST / PATCH / DELETE | `/event-records`, `/event-records/{id}`, `/event-records/{id}/result` | Owner’s event definitions and race results. |
 
+
+## Owner resource management
+
+All routes in this section require the matching app bearer write scope. They use the token-bound swimmer as owner. Application Passwords and read-only tokens cannot mutate records. Send JSON objects; unsupported fields are rejected. Successful responses use `Cache-Control: private, no-store`.
+
+### Workouts
+
+`POST /workouts` accepts a manual pool workout document with `workout` and `segments`, or a supported manual land activity with `activity`, local `start` (`YYYY-MM-DDTHH:MM`), optional `distance`, `distance_unit` (`m`, `km`, `mi`), and `duration_minutes`. Swim documents use the existing manual-workout schema and are validated by the same service as the web form.
+
+`GET /workouts/{id}/manual-document` returns the source document only for an owner’s manual pool workout. `PATCH /workouts/{id}` accepts either `{"document": {...}}` for an owner’s manual pool workout or a subset of `location_id` and `notes` for any owned workout. Imported workout source fields cannot be rewritten. `DELETE /workouts/{id}` removes only the owner’s selected workout through the existing cleanup service.
+
+### Locations
+
+`GET /locations` lists only the authenticated swimmer’s locations with venue names and pool measurements for workout/event selection. It omits coordinates and private location notes.
+
+### Goals
+
+`GET /goals` returns every supported goal type with current progress, status, and completion date. `POST /goals` accepts the existing goal fields for one-time performance, date-range distance, single-workout distance, recurring monthly distance, weekly frequency, and personal-best improvement goals.
+
+`GET /goals/{id}` returns one owner goal and its computed progress. `GET /goals/{id}/achievements` returns the owner’s immutable milestone snapshots, including recurring-period achievements. `DELETE /goals/{id}` returns HTTP 409 when any achievement record exists. The API never deletes or rewrites recorded milestone history.
+
+### Planned workouts and structured workouts
+
+`GET /planned-workouts?start=YYYY-MM-DD&end=YYYY-MM-DD` uses an inclusive start and exclusive end, limited to 366 days per request. `POST /planned-workouts` creates a plan. `PATCH /planned-workouts/{id}` updates supplied plan fields and retains omitted fields. `DELETE` uses the existing structure-history preservation rule.
+
+Plan actions are `POST /planned-workouts/{id}/move` with `date`, `POST /duplicate` with optional `planned_date`, `POST /recurrence` with weekday numbers and `end_date` (maximum 366-day span), `POST /planned-workouts/duplicate-week` with `source_start` and `target_start`, and `PATCH /status` with a supported status. `GET /completion-candidates` lists same-day matching workouts. `PATCH /completed-workout` accepts an owned `workout_id` or `null` to clear the match. `GET /structure` returns the attached owner prescription document, or `null` when none is linked. `PATCH /structure` accepts an owned `structure_id` or `null` to link or unlink a prescription.
+
+`GET /structured-workouts?filter=active|hidden|all` lists the owner’s prescriptions. `POST /structured-workouts` accepts `title` and a validated `document`. `PATCH /structured-workouts/{id}` updates the title and/or document. `DELETE /structured-workouts/{id}` deletes only when no plan or recorded swim references it. `POST /structured-workouts/{id}/lifecycle` accepts `hide`, `unhide`, or `delete`; recorded or referenced structures remain protected by existing service rules.
+
+### Events and race results
+
+`GET /event-records?view=upcoming|past|all` lists the owner’s event records. `POST /event-records` creates one; `PATCH /event-records/{id}` updates supplied event fields; `DELETE` removes that owner’s event. `PATCH /event-records/{id}/result` updates `time` (race time string or `null`), `placement` (positive integer or `null`), and/or `notes`. The existing `GET /events` readiness route remains unchanged.
 
 ## GET /calendar/measurements
 

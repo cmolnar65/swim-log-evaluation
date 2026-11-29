@@ -20,6 +20,7 @@ if(!function_exists('wp_date')){function wp_date($f,$ts=null,$tz=null){$d=new Da
 if(!function_exists('number_format_i18n')){function number_format_i18n($number,$decimals=0){return number_format((float)$number,(int)$decimals,'.',',');}}
 if(!function_exists('is_user_logged_in')){function is_user_logged_in(){global $swimlog_test_logged_in;return null===$swimlog_test_logged_in?true:(bool)$swimlog_test_logged_in;}}
 if(!function_exists('get_current_user_id')){function get_current_user_id(){global $swimlog_test_current_user_id;return $swimlog_test_current_user_id?:42;}}
+if(!function_exists('wp_set_current_user')){function wp_set_current_user($uid){global $swimlog_test_current_user_id,$swimlog_test_logged_in;$swimlog_test_current_user_id=(int)$uid;$swimlog_test_logged_in=true;return get_userdata($uid);}}
 if(!function_exists('current_user_can')){function current_user_can($cap){global $swimlog_test_capabilities;return !empty($swimlog_test_capabilities[$cap]);}}
 if(!function_exists('user_can')){function user_can($user,$cap){global $swimlog_test_capabilities;return !empty($swimlog_test_capabilities[$cap]);}}
 if(!function_exists('get_user_meta')){function get_user_meta($uid,$key,$single=true){global $swimlog_test_user_meta;return $swimlog_test_user_meta[$uid][$key]??'';}}

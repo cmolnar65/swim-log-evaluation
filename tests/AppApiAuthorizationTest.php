@@ -125,10 +125,20 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertIsString( $token );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'read' ) );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'preferences:write' ) );
-		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'workouts:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'workouts:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'goals:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'planning:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'events:write' ) );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( str_replace( 'slapi_42_', 'slapi_43_', $token ), 'read' ) );
 		$this->assertSame( 'slapi_', substr( $token, 0, 6 ) );
 		$this->assertArrayNotHasKey( 'swimlog_health_connect_tokens', $swimlog_test_user_meta[42] );
+		$this->assertNotSame( $token, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY]['token_hash'], 'The bearer secret is never stored in plaintext.' );
+		$read_only = $swimlog_test_user_meta[42][App_API_Tokens::META_KEY];
+		$read_only['scopes'] = array( 'read' );
+		$swimlog_test_user_meta[42][App_API_Tokens::META_KEY] = $read_only;
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'workouts:write' ), 'Read-only tokens cannot mutate user resources.' );
+		$read_only['scopes'] = App_API_Tokens::SCOPES;
+		$swimlog_test_user_meta[42][App_API_Tokens::META_KEY] = $read_only;
 
 		$swimlog_test_user_meta[42]['swimlog_rest_api_access'] = '0';
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'read' ), 'Disabling REST API Access immediately disables the app token.' );
@@ -159,7 +169,7 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( array( 'access_token', 'token_type', 'scope' ), array_keys( $result ) );
 		$this->assertSame( 'Bearer', $result['token_type'] );
-		$this->assertSame( 'read preferences:write', $result['scope'] );
+		$this->assertSame( 'read preferences:write workouts:write goals:write planning:write events:write', $result['scope'] );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'read' ) );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $result['access_token'], 'health-connect:import' ) );
 		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload ), 'Authorization codes cannot be replayed.' );

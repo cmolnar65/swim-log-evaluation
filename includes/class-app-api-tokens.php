@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Owner-bound bearer credentials for the native app REST API. */
 final class App_API_Tokens {
 	const META_KEY = 'swimlog_app_api_token_v1';
-	const SCOPES = array( 'read', 'preferences:write' );
+	const SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write' );
 
 	private static function digest( $token ) {
 		return hash_hmac( 'sha256', $token, wp_salt( 'auth' ) );
@@ -47,7 +47,7 @@ final class App_API_Tokens {
 		if ( ! is_array( $stored ) || empty( $stored['token_hash'] ) || ! hash_equals( (string) $stored['token_hash'], self::digest( $token ) ) ) return 0;
 		if ( empty( $stored['scopes'] ) || ! is_array( $stored['scopes'] ) || ! in_array( $required_scope, $stored['scopes'], true ) ) return 0;
 		if ( '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) || ! user_can( $owner, 'swimlog_view_own_results' ) ) return 0;
-		if ( 'preferences:write' === $required_scope && ! user_can( $owner, 'swimlog_manage_own_workouts' ) ) return 0;
+		if ( 'read' !== $required_scope && ! user_can( $owner, 'swimlog_manage_own_workouts' ) ) return 0;
 		return $owner;
 	}
 
