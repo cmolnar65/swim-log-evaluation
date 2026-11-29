@@ -37,7 +37,7 @@ final class Garmin_History {
     /** One raw page of one inclusive source-calendar day. Empty pages prove exhaustion. */
     public static function activity_step( $owner, $cursor, $types ) {
         if ( ! self::authorized( $owner ) ) return self::error( 'forbidden' );
-        if ( ! self::valid( $cursor ) || ! is_array( $types ) || ! $types || count( $types ) > 4 ) return self::error();
+        if ( ! self::valid( $cursor ) || ! is_array( $types ) || ! $types || count( $types ) > count( Land_Activity::garmin_types() ) ) return self::error();
         foreach ( $types as $type ) if ( ! is_string( $type ) || '' === Land_Activity::normalize_garmin_type( $type ) ) return self::error();
         if ( $cursor['done'] ) return array( 'cursor' => $cursor, 'activities' => array(), 'raw_count' => 0 );
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-garmin-personal-api.php';
