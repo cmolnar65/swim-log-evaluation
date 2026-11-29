@@ -21,7 +21,7 @@ final class CSV_Importer {
 		$pool_m=$pool!==null?($unit==='yd'?$pool*0.9144:$pool):null;
 		$start=$summary?$this->datetime($summary['swimdate']??'', $summary['swimstarttime']??($summary['start']??'')):null;
 		$end=$summary?$this->datetime($summary['swimdate']??'', $summary['swimendtime']??($summary['end']??'')):null;
-		$lengths=array();$seq=1;$offset=0;$total_native=0;
+		$lengths=array();$trackpoints=array();$seq=1;$offset=0;$total_native=0;
 		if($detail_header){
 			for($i=$detail_start;$i<count($rows);$i++){
 				if(!array_filter($rows[$i],function($v){return trim((string)$v)!=='';}))continue;
@@ -30,14 +30,19 @@ final class CSV_Importer {
 				$move=$this->seconds($r['movetime']??'');$rest=$this->seconds($r['resttime']??'');$ms=(int)round((($type==='rest'?$rest:$move)??0)*1000);
 				$native=$type==='active'?($this->number($r[$unit==='yd'?'lengthyd':'lengthm']??($r[$unit==='yd'?'lengthyards':'lengthm']??''))??$pool??0):0;$total_native+=$native;
 				$stroke=$type==='active'?$this->stroke($r['strk']??'') : null;
-				$raw=$r; $lengths[]=array('sequence_no'=>$seq++,'start_time'=>$this->datetime($r['swimdate']??'', $r['swimtime']??''),'start_offset_ms'=>$offset,'distance_m'=>$unit==='yd'?$native*0.9144:$native,'elapsed_time_ms'=>$ms?:null,'stroke'=>$stroke,'length_type'=>$type,'source_length_index'=>isset($r['len'])?absint($r['len']):null,'raw_metadata'=>wp_json_encode($raw));$offset+=$ms;
+				$sample_time=$this->datetime($r['swimdate']??'', $r['swimtime']??'');
+				$bpm=$this->heart_rate_sample($r);
+				if(null!==$bpm&&$sample_time)$trackpoints[]=array('sequence_no'=>count($trackpoints)+1,'recorded_at'=>$sample_time,'latitude'=>null,'longitude'=>null,'distance_m'=>null,'heart_rate'=>$bpm,'cadence'=>null);
+				$raw=$r; $lengths[]=array('sequence_no'=>$seq++,'start_time'=>$sample_time,'start_offset_ms'=>$offset,'distance_m'=>$unit==='yd'?$native*0.9144:$native,'elapsed_time_ms'=>$ms?:null,'stroke'=>$stroke,'length_type'=>$type,'source_length_index'=>isset($r['len'])?absint($r['len']):null,'raw_metadata'=>wp_json_encode($raw));$offset+=$ms;
 			}
 		}
 		$distance=$summary?$this->number($summary[$unit==='yd'?'distyd':'distm']??($summary[$unit==='yd'?'distanceyd':'distance']??($summary['distance']??''))):null;if(null===$distance&&$total_native)$distance=$total_native;
 		// FORM detail timing preserves hundredths of a second; prefer it over whole-second summary start/end when available.
 		$elapsed=$offset?:($start&&$end?max(0,(strtotime($end)-strtotime($start))*1000):null);
-		return array('source'=>'csv','parser_version'=>self::VERSION,'workout'=>array('workout_start'=>$start,'workout_end'=>$end,'total_distance_m'=>$distance!==null?($unit==='yd'?$distance*0.9144:$distance):null,'original_distance'=>$distance,'original_distance_unit'=>$unit,'elapsed_time_ms'=>$elapsed,'pool_length_m'=>$pool_m,'original_pool_length'=>$pool,'pool_length_unit'=>$unit,'device_manufacturer'=>'FORM','device_model'=>$summary['device']??null,'notes'=>$summary['swimtitle']??null),'laps'=>array(),'lengths'=>$lengths,'metadata'=>$summary?array_merge($summary,array('_form_location'=>trim((string)($summary['location']??'')),'_firmware'=>trim((string)($summary['firmware']??'')))):array());
+		return array('source'=>'csv','parser_version'=>self::VERSION,'workout'=>array('workout_start'=>$start,'workout_end'=>$end,'total_distance_m'=>$distance!==null?($unit==='yd'?$distance*0.9144:$distance):null,'original_distance'=>$distance,'original_distance_unit'=>$unit,'elapsed_time_ms'=>$elapsed,'pool_length_m'=>$pool_m,'original_pool_length'=>$pool,'pool_length_unit'=>$unit,'device_manufacturer'=>'FORM','device_model'=>$summary['device']??null,'notes'=>$summary['swimtitle']??null),'laps'=>array(),'lengths'=>$lengths,'trackpoints'=>$trackpoints,'metadata'=>$summary?array_merge($summary,array('_form_location'=>trim((string)($summary['location']??'')),'_firmware'=>trim((string)($summary['firmware']??'')))):array());
 	}
+	/** Preserve explicit per-length HR measurements as timestamped samples; summary-only HR is not used for zones. */
+	private function heart_rate_sample($row){foreach(array('heartrate','heartratebpm','hr','bpm') as $key){if(!isset($row[$key])||''===trim((string)$row[$key]))continue;$value=trim((string)$row[$key]);if(!preg_match('/^\d{1,3}$/D',$value))return null;$bpm=(int)$value;return $bpm>=20&&$bpm<=250?$bpm:null;}return null;}
 	private function course_unit($summary,$detail_header){$pool=(string)($summary['poolsize']??'');if(preg_match('/yd|yard/i',$pool))return'yd';if(preg_match('/\bm\b|meter/i',$pool))return'm';foreach((array)$detail_header as $k){if(in_array($k,array('lengthyd','lengthyards','distyd','distyards'),true))return'yd';}return'm';}
 	private function has_any($haystack,$needles){foreach($needles as$n){if(in_array($n,$haystack,true))return true;}return false;}
 	private function unique_keys($keys){$seen=array();$out=array();foreach($keys as$key){$base=$key!==''?$key:'column';$seen[$base]=($seen[$base]??0)+1;$out[]=$seen[$base]===1?$base:$base.$seen[$base];}return$out;}
