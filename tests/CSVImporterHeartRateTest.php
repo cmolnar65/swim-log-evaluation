@@ -3,7 +3,15 @@ use PHPUnit\Framework\TestCase;
 use SwimLogEvaluation\CSV_Importer;
 
 if ( ! function_exists( 'WP_Filesystem' ) ) {
+	class Swimlog_Test_CSV_Filesystem {
+		public function get_contents( $path ) {
+			return file_get_contents( $path );
+		}
+	}
+
 	function WP_Filesystem() {
+		global $wp_filesystem;
+		if ( ! $wp_filesystem ) $wp_filesystem = new Swimlog_Test_CSV_Filesystem();
 		return true;
 	}
 }
