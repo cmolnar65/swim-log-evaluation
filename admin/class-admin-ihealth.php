@@ -140,6 +140,12 @@ final class Admin_IHealth {
         $sync_settings = IHealth_Background_Sync::settings( $owner );
         $sync_state = get_user_meta( $owner, IHealth_Background_Sync::STATE, true );
         if ( ! is_array( $sync_state ) ) $sync_state = array();
+        $last_completed_scan = (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_COMPLETED, true );
+        $last_partial_scan = (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_PARTIAL, true );
+        $last_successful_scan = (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_SUCCESS, true );
+        if ( '' === $last_completed_scan && in_array( $sync_state['status'] ?? '', array( 'complete', 'complete_with_errors' ), true ) ) $last_completed_scan = (string) ( $sync_state['finished_utc'] ?? '' );
+        if ( '' === $last_partial_scan && 'complete_with_errors' === ( $sync_state['status'] ?? '' ) ) $last_partial_scan = (string) ( $sync_state['finished_utc'] ?? '' );
+        if ( '' === $last_successful_scan && 'complete' === ( $sync_state['status'] ?? '' ) ) $last_successful_scan = (string) ( $sync_state['finished_utc'] ?? '' );
         $statuses = array(
             'saved' => __( 'The encrypted iHealth app settings were saved. Authorize below to verify them.', 'chriss-swim-training-progress-evaluation' ),
             'verified' => __( 'iHealth confirmed the selected categories and the app credentials were verified.', 'chriss-swim-training-progress-evaluation' ),
@@ -265,6 +271,11 @@ final class Admin_IHealth {
                         if ( $summary ) echo '<br>' . esc_html( implode( ' · ', $summary ) );
                     }
                 ?></p>
+                <p class="description">
+                    <strong><?php esc_html_e( 'Last completed scan:', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php echo '' !== $last_completed_scan ? esc_html( $last_completed_scan . ' UTC' ) : esc_html__( 'No recorded scan', 'chriss-swim-training-progress-evaluation' ); ?><br>
+                    <strong><?php esc_html_e( 'Last partial scan:', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php echo '' !== $last_partial_scan ? esc_html( $last_partial_scan . ' UTC' ) : esc_html__( 'No recorded scan', 'chriss-swim-training-progress-evaluation' ); ?><br>
+                    <strong><?php esc_html_e( 'Last fully successful scan:', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php echo '' !== $last_successful_scan ? esc_html( $last_successful_scan . ' UTC' ) : esc_html__( 'No recorded scan', 'chriss-swim-training-progress-evaluation' ); ?>
+                </p>
             <?php endif; ?>
 
             <?php if ( is_array( $connection ) && in_array( 'OpenApiWeight', $connection['api_names'], true ) && $app['has_sc'] && $app['has_weight_sv'] ) : ?>

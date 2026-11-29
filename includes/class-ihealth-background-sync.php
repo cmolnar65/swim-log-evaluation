@@ -13,6 +13,8 @@ final class IHealth_Background_Sync {
     const GENERATION = 'swimlog_ihealth_background_sync_generation';
     const STATE = 'swimlog_ihealth_background_sync_state';
     const LAST_SUCCESS = 'swimlog_ihealth_background_last_success_utc';
+    const LAST_COMPLETED = 'swimlog_ihealth_background_last_completed_utc';
+    const LAST_PARTIAL = 'swimlog_ihealth_background_last_partial_utc';
     const MAX_PAGES_PER_CATEGORY = 2;
 
     private static function allowed_categories() {
@@ -171,6 +173,22 @@ final class IHealth_Background_Sync {
         ++$result['pages'];
     }
 
+    /**
+     * Persist the final timestamps independently so a later full success does not
+     * erase when the most recent completed scan had category failures.
+     */
+    private static function record_finished_scan( $owner, $state ) {
+        $status = (string) ( $state['status'] ?? '' );
+        $finished = (string) ( $state['finished_utc'] ?? '' );
+        if ( ! in_array( $status, array( 'complete', 'complete_with_errors' ), true ) || '' === $finished ) return;
+        update_user_meta( $owner, self::LAST_COMPLETED, $finished );
+        if ( 'complete_with_errors' === $status ) {
+            update_user_meta( $owner, self::LAST_PARTIAL, $finished );
+        } else {
+            update_user_meta( $owner, self::LAST_SUCCESS, $finished );
+        }
+    }
+
     /** Run only from WordPress cron; failures are isolated by selected data category. */
     public static function run( $owner ) {
         if ( ! wp_doing_cron() || ! is_int( $owner ) || $owner < 1 ) return;
@@ -257,7 +275,7 @@ final class IHealth_Background_Sync {
             // If settings changed during provider requests, discard this stale job state.
             if ( hash_equals( (string) $generation, (string) get_user_meta( $owner, self::GENERATION, true ) ) ) {
                 update_user_meta( $owner, self::STATE, $state );
-                if ( 'complete' === ( $state['status'] ?? '' ) ) update_user_meta( $owner, self::LAST_SUCCESS, $state['finished_utc'] );
+                if ( ! $has_more ) self::record_finished_scan( $owner, $state );
                 if ( $has_more ) self::later( $owner );
             }
         } catch ( \Throwable $exception ) {

@@ -144,11 +144,18 @@ final class Sync_Health {
             foreach ( array( 'added', 'updated', 'skipped', 'failed', 'conflicts', 'possible_duplicates' ) as $key ) $ih_counts[$key] = (int) ( $ih_counts[$key] ?? 0 ) + max( 0, (int) ( $result[$key] ?? 0 ) );
         }
         $ih_attempt = self::timestamp( (string) ( $ih_state['attempt_utc'] ?? '' ) );
+        $ih_completed = self::timestamp( (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_COMPLETED, true ) );
+        $ih_partial = self::timestamp( (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_PARTIAL, true ) );
         $ih_success = self::timestamp( (string) get_user_meta( $owner, IHealth_Background_Sync::LAST_SUCCESS, true ) );
+        if ( null === $ih_completed && in_array( $ih_status, array( 'complete', 'complete_with_errors' ), true ) ) $ih_completed = self::timestamp( (string) ( $ih_state['finished_utc'] ?? '' ) );
+        if ( null === $ih_partial && 'complete_with_errors' === $ih_status ) $ih_partial = self::timestamp( (string) ( $ih_state['finished_utc'] ?? '' ) );
         if ( null === $ih_success && 'complete' === $ih_status ) $ih_success = self::timestamp( (string) ( $ih_state['finished_utc'] ?? '' ) );
-        $cards[] = self::card( 'iHealth measurements', $ih_enabled,
+        $ih_card = self::card( 'iHealth measurements', $ih_enabled,
             self::classify( $ih_enabled, $ih_status, $ih_success, $ih_attempt, $now ),
             $ih_attempt, $ih_success, $ih_next, $ih_counts, $ih_enabled ? implode( ', ', array_map( 'sanitize_key', $ih_settings['categories'] ) ) : 'Not scheduled' );
+        $ih_card['last_completed_scan'] = $ih_completed;
+        $ih_card['last_partial_scan'] = $ih_partial;
+        $cards[] = $ih_card;
 
         $hc_active = Health_Connect_Tokens::is_active( $owner );
         $hc_state = get_user_meta( $owner, self::HC_STATE, true );
