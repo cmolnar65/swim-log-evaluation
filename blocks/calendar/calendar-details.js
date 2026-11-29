@@ -254,7 +254,6 @@
 	C.showPlannedWorkoutDetail = showPlannedWorkoutDetail;
 	C.planField = planField;
 	C.showPlanEditor = showPlanEditor;
-	C.updatePoolFields = updatePoolFields;
 	C.calendarPlanRequest = calendarPlanRequest;
 	C.showRecurrenceEditor = showRecurrenceEditor;
 	C.showCompletionCandidates = showCompletionCandidates;
