@@ -102,6 +102,7 @@ final class Sync_Health {
         $garmin_state = $garmin_error || ( is_array( $garmin_result ) && ( (int) ( $garmin_result['pending'] ?? 0 ) > 0 || (int) ( $garmin_result['open_water_review'] ?? 0 ) > 0 ) ) ? 'partial' : 'complete';
         $garmin_next = wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) );
         if ( $garmin_active && ! $garmin_next ) $garmin_state = 'schedule_error';
+        if ( $garmin_active && ! Garmin_Personal_API::connection_ready( $owner ) ) $garmin_state = 'failed';
         $cards[] = self::card( 'Garmin activities', $garmin_active,
             self::classify( $garmin_active, $garmin_state, $garmin_success, $garmin_attempt, $now ),
             $garmin_attempt, $garmin_success, $garmin_next, $garmin_result,
@@ -114,6 +115,7 @@ final class Sync_Health {
         $measure_enabled = (bool) $measurement_categories;
         $measure_status = (string) ( $measure_state['status'] ?? '' );
         if ( $measure_enabled && ! $measure_next ) $measure_status = 'schedule_error';
+        if ( $measure_enabled && ! Garmin_Personal_API::connection_ready( $owner ) ) $measure_status = 'failed';
         $measure_counts = array();
         foreach ( (array) ( $measure_state['results'] ?? array() ) as $result ) if ( is_array( $result ) ) {
             foreach ( array( 'added', 'updated', 'skipped', 'failed' ) as $key ) $measure_counts[$key] = (int) ( $measure_counts[$key] ?? 0 ) + max( 0, (int) ( $result[$key] ?? 0 ) );
@@ -133,6 +135,7 @@ final class Sync_Health {
         $ih_status = (string) ( $ih_state['status'] ?? '' );
         $ih_next = wp_next_scheduled( IHealth_Background_Sync::HOOK, array( $owner ) );
         if ( $ih_enabled && ! $ih_next ) $ih_status = 'schedule_error';
+        if ( $ih_enabled && null === IHealth_OAuth::connection( $owner ) ) $ih_status = 'failed';
         $ih_counts = array();
         foreach ( (array) ( $ih_state['results'] ?? array() ) as $result ) if ( is_array( $result ) ) {
             foreach ( array( 'added', 'updated', 'skipped', 'failed', 'conflicts', 'possible_duplicates' ) as $key ) $ih_counts[$key] = (int) ( $ih_counts[$key] ?? 0 ) + max( 0, (int) ( $result[$key] ?? 0 ) );
