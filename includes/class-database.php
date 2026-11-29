@@ -115,7 +115,7 @@ final class Database {
 	}
 
 	public static function required_tables() {
-		return array( 'imports', 'locations', 'workouts', 'manual_workouts', 'laps', 'lengths', 'trackpoints', 'performances', 'events', 'planned_workouts', 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_auth_codes', 'health_connect_activities', 'health_connect_heart_rate_samples', 'workout_visibility', 'goals' );
+		return array( 'imports', 'locations', 'workouts', 'manual_workouts', 'laps', 'lengths', 'trackpoints', 'performances', 'events', 'planned_workouts', 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_auth_codes', 'health_connect_activities', 'health_connect_heart_rate_samples', 'workout_visibility', 'workout_reconciliations', 'goals' );
 	}
 
 	public static function schema_is_complete() {
@@ -136,7 +136,14 @@ final class Database {
 		}
 		ksort( $goal_index_columns );
 		if ( array( 'user_id', 'start_date', 'end_date' ) !== array_values( $goal_index_columns ) ) return false;
-		$visibility_columns = self::read('get_col',$wpdb->prepare('SHOW COLUMNS FROM %i',self::table('workout_visibility')));
+		$reconcile_columns = self::read('get_col', $wpdb->prepare('SHOW COLUMNS FROM %i', self::table('workout_reconciliations')));
+        if ( array_diff( array( 'id', 'owner_id', 'workout_id_a', 'workout_id_b', 'preferred_workout_id', 'status', 'revision', 'created_at_gmt', 'updated_at_gmt' ), (array) $reconcile_columns ) ) return false;
+        $reconcile_indexes = self::read( 'get_results', $wpdb->prepare( 'SHOW INDEX FROM %i', self::table( 'workout_reconciliations' ) ) );
+        $pair_columns = array();
+        foreach ( (array) $reconcile_indexes as $index ) if ( 'owner_pair' === $index->Key_name && 0 === (int) $index->Non_unique ) $pair_columns[ (int) $index->Seq_in_index ] = $index->Column_name;
+        ksort( $pair_columns );
+        if ( array( 'owner_id', 'workout_id_a', 'workout_id_b' ) !== array_values( $pair_columns ) ) return false;
+        $visibility_columns = self::read('get_col',$wpdb->prepare('SHOW COLUMNS FROM %i',self::table('workout_visibility')));
         if(array_diff(array('workout_id','owner_id','visibility','route_public','revision','updated_at_gmt'),(array)$visibility_columns))return false;
         $visibility_primary=self::read('get_results',$wpdb->prepare("SHOW INDEX FROM %i WHERE Key_name='PRIMARY'",self::table('workout_visibility')));
         if(count($visibility_primary)!==1||$visibility_primary[0]->Column_name!=='workout_id')return false;
@@ -238,6 +245,7 @@ final class Database {
 		$health_connect_heart_rate_samples = self::table( 'health_connect_heart_rate_samples' );
 
 		$visibility = self::table('workout_visibility');
+        $reconciliations = self::table('workout_reconciliations');
         $sql = array();
         $sql[] = "CREATE TABLE $visibility (
             workout_id bigint(20) unsigned NOT NULL,
@@ -250,7 +258,23 @@ final class Database {
             KEY owner_visibility (owner_id,visibility)
         ) ENGINE=InnoDB $charset_collate;";
 
-		$sql[] = "CREATE TABLE $imports (
+		$sql[] = "CREATE TABLE $reconciliations (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            owner_id bigint(20) unsigned NOT NULL,
+            workout_id_a bigint(20) unsigned NOT NULL,
+            workout_id_b bigint(20) unsigned NOT NULL,
+            preferred_workout_id bigint(20) unsigned NULL,
+            status varchar(20) NOT NULL,
+            revision bigint(20) unsigned NOT NULL DEFAULT 1,
+            created_at_gmt datetime NOT NULL,
+            updated_at_gmt datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY owner_pair (owner_id,workout_id_a,workout_id_b),
+            KEY owner_left (owner_id,workout_id_a),
+            KEY owner_right (owner_id,workout_id_b)
+        ) ENGINE=InnoDB $charset_collate;";
+
+        $sql[] = "CREATE TABLE $imports (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			user_id bigint(20) unsigned NOT NULL,
 			workout_id bigint(20) unsigned NULL,
