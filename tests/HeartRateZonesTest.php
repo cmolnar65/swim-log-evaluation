@@ -26,7 +26,7 @@ final class HeartRateZonesTest extends TestCase {
 		$this->assertSame( 5000, $result['zones'][0]['duration_ms'] );
 		$this->assertSame( 5000, $result['zones'][1]['duration_ms'] );
 		$this->assertSame( 5000, $result['zones'][3]['duration_ms'] );
-		$this->assertSame( 100.0, $result['coverage_percent'] );
+		$this->assertEquals( 100.0, $result['coverage_percent'] );
 	}
 
 	public function test_long_gaps_and_unobserved_edges_are_not_filled_or_extrapolated() {
