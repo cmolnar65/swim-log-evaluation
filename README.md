@@ -8,6 +8,10 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Selectable swimming workout detail views (v1.6-dev, unreleased)
+
+Private pool-workout details offer **Table** and **Graphical** views for recorded active lengths and rest. Table intervals can be expanded individually; the graphical view uses separate colors for freestyle (purple), mixed (green), breaststroke (red), butterfly (blue), and backstroke (orange). The views use stored length, stroke, distance, time, stroke-count and SWOLF readings, keep course units consistent, and leave unavailable measurements blank. Intervals are separated only by stored rest records; the display does not infer unrecorded set boundaries. No schema change is required.
+
 ### Unified synchronization health dashboard (v1.6-dev, unreleased)
 
 A private **Sync Health** page is available from the Swim Training admin menu and the owner's training dashboard. It summarizes four independent pipelines: scheduled Garmin activities, scheduled Garmin health measurements, opt-in iHealth background measurements, and app-initiated Health Connect batch uploads.
