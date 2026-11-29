@@ -41,6 +41,8 @@ final class Admin_Sync_Health {
                         — <?php echo esc_html( $card['details'] ); ?></p>
                     <table class="widefat striped"><tbody>
                         <tr><th scope="row"><?php esc_html_e( 'Latest attempt', 'chriss-swim-training-progress-evaluation' ); ?></th><td><?php echo esc_html( self::time( $card['last_attempt'] ) ); ?></td></tr>
+                        <?php if ( array_key_exists( 'last_completed_scan', $card ) ) : ?><tr><th scope="row"><?php esc_html_e( 'Last completed scan', 'chriss-swim-training-progress-evaluation' ); ?></th><td><?php echo esc_html( self::time( $card['last_completed_scan'] ) ); ?></td></tr><?php endif; ?>
+                        <?php if ( array_key_exists( 'last_partial_scan', $card ) ) : ?><tr><th scope="row"><?php esc_html_e( 'Last partial scan', 'chriss-swim-training-progress-evaluation' ); ?></th><td><?php echo esc_html( self::time( $card['last_partial_scan'] ) ); ?></td></tr><?php endif; ?>
                         <tr><th scope="row"><?php esc_html_e( 'Last recorded full success', 'chriss-swim-training-progress-evaluation' ); ?></th><td><?php echo esc_html( self::time( $card['last_success'] ) ); ?></td></tr>
                         <tr><th scope="row"><?php esc_html_e( 'Next scheduled event', 'chriss-swim-training-progress-evaluation' ); ?></th><td><?php echo esc_html( self::time( $card['next_scheduled'] ) ); ?></td></tr>
                     </tbody></table>

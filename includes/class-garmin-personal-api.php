@@ -637,6 +637,7 @@ final class Garmin_Personal_API {
 		update_user_meta( $user_id, 'swimlog_garmin_sync_last_run', $completed_at );
 		update_user_meta( $user_id, 'swimlog_garmin_sync_last_result', $result );
 		if ( (int) ( $result['failed'] ?? 0 ) > 0 ) {
+			update_user_meta( $user_id, 'swimlog_garmin_sync_last_partial', $completed_at );
 			update_user_meta( $user_id, 'swimlog_garmin_sync_last_error', array(
 				'code' => 'swimlog_garmin_sync_partial',
 				'message' => __( 'Some activities could not be imported. Review the last completed scan counts.', 'chriss-swim-training-progress-evaluation' ),

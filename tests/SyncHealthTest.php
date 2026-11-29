@@ -99,5 +99,9 @@ final class SyncHealthTest extends TestCase {
         $this->assertStringNotContainsString( 'source_origin', $ui );
         $model = file_get_contents( dirname( __DIR__ ) . '/includes/class-sync-health.php' );
         $this->assertStringNotContainsString( 'register_rest_route', $model );
+        $this->assertStringContainsString( "'last_completed_scan'", $model );
+        $this->assertStringContainsString( "'last_partial_scan'", $model );
+        $this->assertStringContainsString( 'Last completed scan', $ui );
+        $this->assertStringContainsString( 'Last partial scan', $ui );
     }
 }

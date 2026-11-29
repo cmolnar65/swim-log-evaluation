@@ -103,10 +103,13 @@ final class Sync_Health {
         $garmin_next = wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) );
         if ( $garmin_active && ! $garmin_next ) $garmin_state = 'schedule_error';
         if ( $garmin_active && ! Garmin_Personal_API::connection_ready( $owner ) ) $garmin_state = 'failed';
-        $cards[] = self::card( 'Garmin activities', $garmin_active,
+        $garmin_card = self::card( 'Garmin activities', $garmin_active,
             self::classify( $garmin_active, $garmin_state, $garmin_success, $garmin_attempt, $now ),
             $garmin_attempt, $garmin_success, $garmin_next, $garmin_result,
             Garmin_Personal_API::connection_ready( $owner ) ? 'Connection verified' : ( Garmin_Personal_API::is_configured( $owner ) ? 'Connection not verified' : 'No connection' ) );
+        $garmin_card['last_completed_scan'] = self::timestamp( (string) get_user_meta( $owner, 'swimlog_garmin_sync_last_run', true ), true );
+        $garmin_card['last_partial_scan'] = self::timestamp( (string) get_user_meta( $owner, 'swimlog_garmin_sync_last_partial', true ), true );
+        $cards[] = $garmin_card;
 
         $measurement_categories = Garmin_Measurement_Sync::categories( $owner );
         $measure_state = get_user_meta( $owner, Garmin_Measurement_Sync::STATE, true );

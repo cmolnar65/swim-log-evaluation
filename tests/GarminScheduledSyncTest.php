@@ -32,6 +32,8 @@ final class GarminScheduledSyncTest extends TestCase {
   $this->assertStringContainsString('Last attempt:',$code);
   $this->assertStringContainsString('Last successful sync:',$code);
   $this->assertStringContainsString('Last completed scan:',$code);
+  $this->assertStringContainsString('Last partial scan:',$code);
+  $this->assertStringContainsString("'swimlog_garmin_sync_last_partial'",$code);
   $this->assertStringContainsString('Last error:',$code);
   $this->assertStringContainsString('Next scheduled check:',$code);
   $this->assertStringContainsString("wp_next_scheduled('swimlog_garmin_scheduled_sync',array(\$user_id))",$code);
@@ -49,10 +51,13 @@ final class GarminScheduledSyncTest extends TestCase {
    $this->assertSame('2026-01-01 12:00:00',get_user_meta(42,'swimlog_garmin_sync_last_success',true));
    $this->assertSame($partial,get_user_meta(42,'swimlog_garmin_sync_last_result',true));
    $this->assertNotEmpty(get_user_meta(42,'swimlog_garmin_sync_last_run',true));
+   $partial_at=get_user_meta(42,'swimlog_garmin_sync_last_partial',true);
+   $this->assertSame(get_user_meta(42,'swimlog_garmin_sync_last_run',true),$partial_at);
    $this->assertSame('swimlog_garmin_sync_partial',get_user_meta(42,'swimlog_garmin_sync_last_error',true)['code']);
    $complete=array('imported'=>0,'already'=>2,'pending'=>1,'open_water_review'=>1,'failed'=>0);
    $record->invoke(null,42,$complete);
    $this->assertSame($complete,get_user_meta(42,'swimlog_garmin_sync_last_result',true));
+   $this->assertSame($partial_at,get_user_meta(42,'swimlog_garmin_sync_last_partial',true),'A later successful scan does not replace the last partial scan time.');
    $this->assertSame(get_user_meta(42,'swimlog_garmin_sync_last_run',true),get_user_meta(42,'swimlog_garmin_sync_last_success',true));
    $this->assertSame('',get_user_meta(42,'swimlog_garmin_sync_last_error',true));
   }finally{$swimlog_test_user_meta=$previous;}
