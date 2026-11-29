@@ -10,6 +10,7 @@ final class Garmin_Measurement_Sync {
     const PREF = 'swimlog_garmin_measurement_categories';
     const GENERATION = 'swimlog_garmin_measurement_generation';
     const STATE = 'swimlog_garmin_measurement_state';
+    const LAST_SUCCESS = 'swimlog_garmin_measurement_last_success_utc';
 
     public static function register() {
         add_action( self::HOOK, array( __CLASS__, 'run' ) );
@@ -50,6 +51,7 @@ final class Garmin_Measurement_Sync {
         wp_clear_scheduled_hook( self::HOOK, array( (int) $owner ) );
         wp_clear_scheduled_hook( self::RETRY_HOOK, array( (int) $owner ) );
         delete_user_meta( (int) $owner, self::STATE );
+        delete_user_meta( (int) $owner, self::LAST_SUCCESS );
     }
 
     public static function deactivate() {
@@ -137,6 +139,7 @@ final class Garmin_Measurement_Sync {
             // Settings changed during HTTP: do not resurrect a disabled/changed schedule.
             if ( self::categories( $owner ) !== $categories || get_user_meta( $owner, self::GENERATION, true ) !== $generation ) return;
             update_user_meta( $owner, self::STATE, $state );
+            if ( 'complete' === ( $state['status'] ?? '' ) ) update_user_meta( $owner, self::LAST_SUCCESS, $state['finished_utc'] );
             if ( $state['pending'] ) {
                 $scheduled = self::later( $owner, $failed ? $delay : 60 );
                 if ( is_wp_error( $scheduled ) || ! $scheduled ) {
