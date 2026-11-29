@@ -146,6 +146,8 @@ final class Plugin {
 
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
 		if ( Database::install_schema() ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
+			if ( ! Swim_Goals::migrate_legacy_achievements() ) return;
 			self::migrate_upgrade_settings( $installed );
 			update_option( 'swimlog_db_version', SWIMLOG_EVALUATION_DB_VERSION );
 			self::maybe_backfill_swolf();
