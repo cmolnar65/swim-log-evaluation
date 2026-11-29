@@ -266,6 +266,8 @@ final class Swim_Goals {
 			'workout_id' => null === $workout_id ? null : (int) $workout_id,
 			'created_at_utc' => gmdate( 'Y-m-d H:i:s' ),
 		);
+		// Existing milestones are immutable; avoid issuing a duplicate-key write on every progress refresh.
+		if ( self::achievement_for( $goal, $period_key ) ) return true;
 		$inserted = Database::write( 'insert', Database::table( 'goal_achievements' ), $data );
 		if ( false !== $inserted ) return true;
 		return (bool) self::achievement_for( $goal, $period_key );
