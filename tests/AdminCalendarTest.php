@@ -8,14 +8,14 @@ final class AdminCalendarTest extends TestCase {
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$this->assertStringContainsString("wp_enqueue_style( 'swimlog-calendar' )",$blocks);$this->assertStringContainsString("wp_enqueue_script( 'swimlog-calendar-view' )",$blocks);
  }
  public function test_shared_calendar_has_date_jump_and_week_navigation_controls(){
-  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=swimlog_calendar_client_source();
   $this->assertStringContainsString('data-calendar-go-date',$blocks);$this->assertStringContainsString('data-calendar-go',$blocks);
   $this->assertStringContainsString('data-calendar-view="month"',$blocks);$this->assertStringContainsString('data-calendar-view="week"',$blocks);
   $this->assertStringContainsString("button.dataset.calendarAction === 'previous' ? -7 : 7",$view);
   $this->assertStringContainsString("root.dataset.firstDay || 'sunday'",$view);
  }
  public function test_week_duplicate_reuses_existing_secured_ajax_action(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');$blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
+  $view=swimlog_calendar_client_source();$blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
   $this->assertStringContainsString('data-calendar-duplicate-week',$view);$this->assertStringContainsString("plan_action: 'duplicate_week'",$view);
   $this->assertStringContainsString('Planned_Workout::duplicate_week( $user_id, $source_start, $target_start )',$blocks);
   $this->assertStringContainsString("check_ajax_referer( 'swimlog_calendar_plan', 'nonce' )",$blocks);

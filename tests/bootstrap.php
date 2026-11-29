@@ -58,4 +58,18 @@ require_once dirname(__DIR__).'/admin/class-admin.php';
 
 require_once dirname(__DIR__).'/includes/class-rest-api.php';
 
+if ( ! function_exists( 'swimlog_calendar_client_source' ) ) {
+	function swimlog_calendar_client_source() {
+		static $source = null;
+		if ( null !== $source ) {
+			return $source;
+		}
+		$source = '';
+		$files = array( 'calendar-core.js', 'calendar-health.js', 'calendar-day.js', 'calendar-render.js', 'calendar-details.js', 'calendar-navigation.js', 'view.js' );
+		foreach ( $files as $file ) {
+			$source .= file_get_contents( SWIMLOG_EVALUATION_DIR . 'blocks/calendar/' . $file );
+		}
+		return $source;
+	}
+}
 if(!function_exists('esc_attr')){function esc_attr($v){return esc_html($v);}}

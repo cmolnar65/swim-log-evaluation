@@ -53,7 +53,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_five_adds_private_month_navigation_and_today(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   foreach(array('data-calendar-action="previous"','data-calendar-action="today"','data-calendar-action="next"') as $needle)$this->assertStringContainsString($needle,$blocks);
   $this->assertStringContainsString("url.searchParams.set( 'start', start )",$view);
   $this->assertStringContainsString("url.searchParams.set( 'end', end )",$view);
@@ -63,7 +63,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_six_enables_month_week_switch_and_week_renderer(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('data-calendar-view="month"',$blocks);
   $this->assertStringContainsString('data-calendar-view="week"',$blocks);
   $this->assertStringNotContainsString('data-calendar-view="week" aria-pressed="false" disabled',$blocks);
@@ -72,7 +72,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString("setViewButtons( root, viewName )",$view);
  }
  public function test_phase_six_week_boundaries_follow_swimmer_first_day(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('function weekStart( focus, firstDay )',$view);
   $this->assertStringContainsString('firstDayNumber( firstDay )',$view);
   $this->assertStringContainsString("value === 'monday' ? 1",$view);
@@ -80,21 +80,21 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString('startDate.getDate() + 6',$view);
  }
  public function test_phase_six_week_navigation_moves_seven_days_and_today_uses_current_week(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString("currentView === 'week'",$view);
   $this->assertStringContainsString("button.dataset.calendarAction === 'previous' ? -7 : 7",$view);
   $this->assertStringContainsString("button.dataset.calendarAction === 'today'",$view);
   $this->assertStringContainsString("loadWeek( root, focus )",$view);
  }
  public function test_phase_six_week_view_uses_calendar_week_summary_only(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString("( data.weeks || [] )[0]",$view);
   foreach(array('workout_count','distance_m','active_time_ms') as $metric)$this->assertStringContainsString('summary.'.$metric,$view);
   foreach(array('calories','tss','fitness','recovery','injury') as $metric)$this->assertStringNotContainsString($metric,$view);
  }
  public function test_month_calendar_shows_weekly_activity_totals_on_grid_and_mobile_agenda(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
   $this->assertStringContainsString('Calendar::first_day_for_user( $user_id )',$blocks);
   $this->assertStringContainsString("Calendar::for_user( \$user_id, \$grid_start->format( 'Y-m-d' ), \$grid_end->format( 'Y-m-d' )",$blocks);
@@ -113,7 +113,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_seven_workout_cards_open_in_calendar_detail_panel(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('data-calendar-workout=',$blocks);
   $this->assertStringContainsString('data-calendar-detail="1"',$blocks);
   $this->assertStringContainsString('function showWorkoutDetail',$view);
@@ -130,7 +130,7 @@ final class CalendarBlockTest extends TestCase {
   foreach(array('latitude','longitude','trackpoint','notes','device_model','device_manufacturer','source_type') as $field)$this->assertStringNotContainsString($field,$body);
  }
  public function test_phase_seven_detail_exposes_useful_recorded_fields_without_leaving_calendar(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   foreach(array("'Date'","'Location'","'Distance'","'Active time'","'Elapsed time'","'Pool length'","'Primary stroke'") as $label)$this->assertStringContainsString($label,$view);
   $this->assertStringContainsString("panel.scrollIntoView",$view);
   $this->assertStringContainsString("close.dataset.calendarDetailClose = '1'",$view);
@@ -138,7 +138,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_eight_adds_narrow_screen_date_grouped_agenda(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
   $this->assertStringContainsString('data-calendar-agenda="1"',$blocks);
   $this->assertStringContainsString('function renderAgenda',$view);
@@ -149,7 +149,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString('.swimlog-calendar-agenda{display:block}',$css);
  }
  public function test_phase_eight_agenda_is_used_by_month_and_week_without_new_data_source(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertSame(1,substr_count($view,'renderAgenda( root, data, gridStart, end )'));
   $this->assertSame(2,substr_count($view,'renderAgenda( root, data, start, end )'));
   $this->assertStringContainsString('renderAgenda( root, data, gridStart, end )',$view);
@@ -159,7 +159,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringNotContainsString('/agenda',$view);
  }
  public function test_phase_eight_agenda_keeps_workout_details_and_events(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $start=strpos($view,'function agendaItemsByDate');
   $end=strpos($view,'function renderMonth',$start);
   $body=substr($view,$start,$end-$start);
@@ -169,7 +169,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_nine_adds_accessible_calendar_and_detail_relationships(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('aria-labelledby="swimlog-calendar-title-',$blocks);
   $this->assertStringContainsString('tabindex="-1"',$blocks);
   $this->assertStringContainsString('aria-controls="swimlog-calendar-detail-',$blocks);
@@ -177,7 +177,7 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString("div.setAttribute( 'aria-controls'",$view);
  }
  public function test_phase_nine_detail_supports_escape_and_focus_return(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString("event.key === 'Escape'",$view);
   $this->assertStringContainsString('closeWorkoutDetail( root, true )',$view);
   $this->assertStringContainsString('returnFocus = trigger || root._calendarReturnFocus',$view);
@@ -186,7 +186,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_phase_nine_announces_loading_and_busy_state(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('role="status" aria-live="polite"',$blocks);
   $this->assertStringContainsString("root.setAttribute( 'aria-busy', 'true' )",$view);
   $this->assertStringContainsString("root.setAttribute( 'aria-busy', 'false' )",$view);
@@ -221,7 +221,7 @@ final class CalendarBlockTest extends TestCase {
  }
  public function test_calendar_marks_site_today_in_month_week_and_mobile_agenda(){
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
   $this->assertStringContainsString('data-site-today=', $blocks);
   $this->assertStringContainsString("wp_date( 'Y-m-d', null, wp_timezone() )", $blocks);
@@ -230,6 +230,27 @@ final class CalendarBlockTest extends TestCase {
   $this->assertStringContainsString("markToday( root, group, key );",$view);
   $this->assertStringContainsString('.swimlog-calendar-day.is-today',$css);
   $this->assertStringContainsString('.swimlog-calendar-agenda-day.is-today',$css);
+ }
+
+ public function test_calendar_client_modules_are_registered_with_ordered_dependencies() {
+  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
+  $scripts=array(
+   array('swimlog-calendar-core','calendar-core.js'),
+   array('swimlog-calendar-health','calendar-health.js'),
+   array('swimlog-calendar-day','calendar-day.js'),
+   array('swimlog-calendar-render','calendar-render.js'),
+   array('swimlog-calendar-details','calendar-details.js'),
+   array('swimlog-calendar-navigation','calendar-navigation.js'),
+   array('swimlog-calendar-view','view.js'),
+  );
+  $offset=0;
+  foreach($scripts as $script) {
+   $position=strpos($blocks,"'".$script[0]."', '".$script[1]."'",$offset);
+   $this->assertNotFalse($position,$script[1].' must be registered in dependency order.');
+   $offset=$position+1;
+  }
+  $this->assertStringContainsString("array( 'swimlog-calendar-navigation' )",$blocks);
+  $this->assertStringContainsString('function init( root )',swimlog_calendar_client_source());
  }
 
 }

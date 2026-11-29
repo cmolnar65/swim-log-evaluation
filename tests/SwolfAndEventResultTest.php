@@ -55,7 +55,7 @@ final class SwolfAndEventResultTest extends TestCase {
     }
 
     public function test_private_event_notes_are_not_workout_or_plan_notes() {
-        $view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+        $view = swimlog_calendar_client_source();
         $this->assertStringContainsString( "form.dataset.calendarEventResultForm = '1'", $view );
         $this->assertStringContainsString( "requestEventResult( root, calendarEvent.id, 'read'", $view );
         $this->assertStringContainsString( "requestEventResult( root, form.dataset.eventId, 'save'", $view );

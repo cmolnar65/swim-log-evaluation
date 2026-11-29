@@ -24,7 +24,7 @@ final class CalendarPlanningInteractionTest extends TestCase {
   $this->assertStringContainsString('Planned_Structure_Link::attach( $copy_id, $copy_structure_id, $user_id )',$body);
  }
  public function test_calendar_client_never_receives_or_requests_private_notes(){
-  $view=strtolower(file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js'));
+  $view=strtolower(swimlog_calendar_client_source());
   $this->assertStringContainsString('swimlog_calendar_event_result',$view);
   $this->assertStringNotContainsString('plan.notes',$view);
   $this->assertStringNotContainsString('workout.notes',$view);
@@ -33,7 +33,7 @@ final class CalendarPlanningInteractionTest extends TestCase {
  }
  public function test_calendar_site_date_controls_past_planning() {
   $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $service=file_get_contents(dirname(__DIR__).'/includes/class-planned-workout.php');
   $this->assertStringContainsString('data-site-today=', $blocks);
   $this->assertStringContainsString("wp_date( 'Y-m-d', null, wp_timezone() )", $blocks);
@@ -42,12 +42,12 @@ final class CalendarPlanningInteractionTest extends TestCase {
   $this->assertStringContainsString('swimlog_planned_workout_past_date', $service);
  }
  public function test_empty_calendar_dates_offer_planning_in_server_month_and_dynamic_views(){
-  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=swimlog_calendar_client_source();
   $this->assertStringContainsString('data-calendar-plan-date=',$blocks);$this->assertStringContainsString('function planDateButton( key, root )',$view);
   $this->assertGreaterThanOrEqual(3,substr_count($view,'planDateButton( key, root )'));$this->assertStringContainsString('function showPlanEditor',$view);
  }
  public function test_calendar_plan_editor_supports_drag_drop_cross_month_clipboard_and_mobile_actions(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');$main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');
+  $view=swimlog_calendar_client_source();$main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');
   $this->assertStringContainsString("'Workout Plan / Workout Instructions', 'workout_instructions', 'textarea'",$view);
   foreach(array("[ 'edit', 'Edit' ]","[ 'duplicate', 'Duplicate' ]","[ 'skip', 'Mark Skipped' ]","[ 'cancel', 'Cancel Plan' ]","[ 'delete', 'Delete' ]","dataset.calendarPlanAction = 'restore'")as$needle)$this->assertStringContainsString($needle,$view);
   foreach(array('dragstart','dragover','drop','draggable','contextmenu','showMoveDate','showDateActions','pastePlan','data-calendar-move-form',"'move-date', 'Move to Date'","'copy', 'Copy Workout'","'cut', 'Cut Workout'")as$needle)$this->assertStringContainsString($needle,$view);

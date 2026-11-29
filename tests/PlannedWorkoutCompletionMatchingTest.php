@@ -16,7 +16,7 @@ final class PlannedWorkoutCompletionMatchingTest extends TestCase {
   $this->assertStringContainsString("'status' => 'completed', 'completed_workout_id' => \$workout_id",$body);
  }
  public function test_calendar_requires_explicit_confirmation_before_association(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+  $view=swimlog_calendar_client_source();
   $this->assertStringContainsString('function showCompletionCandidates',$view);
   $this->assertStringContainsString('No match is made until you confirm it.',$view);
   $this->assertStringContainsString("choose.textContent = 'Confirm Match'",$view);

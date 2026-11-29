@@ -18,7 +18,7 @@ final class PlannedWorkoutCalendarIntegrationTest extends TestCase {
 		$this->assertStringContainsString("'planned_workouts' => \$planned_rows",$source);
 	}
 	public function test_server_month_and_client_month_week_agenda_render_planned_workouts_distinctly() {
-		$blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');$css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
+		$blocks=file_get_contents(dirname(__DIR__).'/includes/class-blocks.php');$view=swimlog_calendar_client_source();$css=file_get_contents(dirname(__DIR__).'/assets/css/calendar.css');
 		$this->assertStringContainsString("foreach ( \$data['planned_workouts'] as \$planned_workout )",$blocks);
 		$this->assertStringContainsString('calendar_planned_workout_html',$blocks);
 		$this->assertStringContainsString('data-calendar-planned-workout=',$blocks);
@@ -27,7 +27,7 @@ final class PlannedWorkoutCalendarIntegrationTest extends TestCase {
 		$this->assertStringContainsString('button.swimlog-calendar-planned-workout',$css);
 	}
 	public function test_planned_workout_detail_exposes_complete_instructions_in_calendar() {
-		$view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');
+		$view=swimlog_calendar_client_source();
 		$this->assertStringContainsString('function showPlannedWorkoutDetail',$view);
 		$this->assertStringContainsString("label.textContent = 'Workout Instructions'",$view);
 		$this->assertStringContainsString('instructions.textContent = plan.workout_instructions',$view);

@@ -20,7 +20,7 @@ final class PlannedWorkoutRecurrenceTest extends TestCase {
   $this->assertStringContainsString("Planned_Workout::duplicate_week( \$user_id, \$source_start, \$target_start )",$body);
  }
  public function test_calendar_offers_repeat_without_private_notes_or_rest_writes(){
-  $view=file_get_contents(dirname(__DIR__).'/blocks/calendar/view.js');$rest=file_get_contents(dirname(__DIR__).'/includes/class-rest-api.php');
+  $view=swimlog_calendar_client_source();$rest=file_get_contents(dirname(__DIR__).'/includes/class-rest-api.php');
   $this->assertStringContainsString("[ 'repeat', 'Repeat' ]",$view);$this->assertStringContainsString('function showRecurrenceEditor',$view);$this->assertStringContainsString("plan_action: 'recur'",$view);
   $this->assertStringNotContainsString('plan.notes',strtolower($view));$this->assertStringNotContainsString('workout.notes',strtolower($view));$this->assertStringContainsString("'/health-connect/import-batch'",$rest);$this->assertStringNotContainsString('EDITABLE',$rest);$this->assertStringNotContainsString('DELETABLE',$rest);
  }

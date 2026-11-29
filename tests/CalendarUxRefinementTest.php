@@ -3,7 +3,7 @@ use PHPUnit\Framework\TestCase;
 
 final class CalendarUxRefinementTest extends TestCase {
 	public function test_mobile_agenda_renders_every_date_so_empty_dates_can_be_planned() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		$start = strpos( $view, 'function renderAgenda' );
 		$end = strpos( $view, 'function renderMonth', $start );
 		$body = substr( $view, $start, $end - $start );
@@ -13,14 +13,14 @@ final class CalendarUxRefinementTest extends TestCase {
 	}
 
 	public function test_initial_client_sync_populates_responsive_agenda() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		$start = strpos( $view, 'function init( root )' );
 		$body = substr( $view, $start );
 		$this->assertStringContainsString( "loadMonth( root, new Date( Number( root.dataset.year ), Number( root.dataset.month ) - 1, 1 ) );", $body );
 	}
 
 	public function test_week_recorded_workouts_keep_detail_payload() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		$start = strpos( $view, 'function renderWeek' );
 		$end = strpos( $view, 'function showDuplicateWeekEditor', $start );
 		$body = substr( $view, $start, $end - $start );
@@ -28,7 +28,7 @@ final class CalendarUxRefinementTest extends TestCase {
 	}
 
 	public function test_detail_close_collapses_recorded_and_planned_triggers() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		$start = strpos( $view, 'function closeWorkoutDetail' );
 		$end = strpos( $view, 'function weekStart', $start );
 		$body = substr( $view, $start, $end - $start );
@@ -38,7 +38,7 @@ final class CalendarUxRefinementTest extends TestCase {
 
 	public function test_item_types_are_textually_distinct_not_color_only() {
 		$blocks = file_get_contents( dirname( __DIR__ ) . '/includes/class-blocks.php' );
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		foreach ( array( 'Recorded', 'Planned', 'Event' ) as $label ) {
 			$this->assertStringContainsString( $label, $blocks );
 			$this->assertStringContainsString( $label, $view );
@@ -47,7 +47,7 @@ final class CalendarUxRefinementTest extends TestCase {
 	}
 
 	public function test_both_loaders_manage_busy_state_and_return_requests() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		foreach ( array( 'function loadWeek', 'function loadMonth' ) as $method ) {
 			$start = strpos( $view, $method );
 			$end = strpos( $view, "\n\tfunction ", $start + 20 );
@@ -59,7 +59,7 @@ final class CalendarUxRefinementTest extends TestCase {
 	}
 
 	public function test_phase_nine_b_preserves_privacy_and_database_contracts() {
-		$view = strtolower( file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' ) );
+		$view = strtolower( swimlog_calendar_client_source() );
 		foreach ( array( 'latitude', 'longitude', 'trackpoint', 'device_model', 'device_manufacturer', 'source_type' ) as $term ) {
 			$this->assertStringNotContainsString( $term, $view );
 		}
@@ -72,7 +72,7 @@ final class CalendarUxRefinementTest extends TestCase {
 	}
 
 	public function test_goal_markers_render_in_calendar_views_and_remain_private() {
-		$view = file_get_contents( dirname( __DIR__ ) . '/blocks/calendar/view.js' );
+		$view = swimlog_calendar_client_source();
 		$blocks = file_get_contents( dirname( __DIR__ ) . '/includes/class-blocks.php' );
 		$calendar = file_get_contents( dirname( __DIR__ ) . '/includes/class-calendar.php' );
 		$this->assertStringContainsString( "( data.goals || [] ).forEach", $view );
