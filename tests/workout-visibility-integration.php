@@ -36,15 +36,29 @@ try{
  $state=V::set_for_owner($run,array('visibility'=>'public','route_public'=>false),$nonce,$state['revision']);$verify(null===V::get_public($run)['route'],'Revocation removes all route geometry');
  update_user_meta($owner,'swimlog_public_results','0');$verify(!V::is_public($run)&&0===V::query_public($owner)['total'],'Master switch blocks workout and counts');$verify('public'===V::get_for_owner($run)['visibility'],'Global switch preserves individual preference');update_user_meta($owner,'swimlog_public_results','1');
  $new=$seed($owner,'pool',7);$verify(V::created($new,$owner),'New workout receives explicit private state');$verify(V::migrate()&&!V::is_public($new),'Repeated upgrade cannot expose new private history');
- // Even an explicitly marked public cycling row remains outside the allowed public type policy.
+ // Cycling is supported, but a new cycling workout must remain private until explicit owner consent.
  $bike=$seed($owner,'cycling',8);
- // Simulate a historical/inconsistent public flag directly: owner controls correctly refuse this type.
- $verify(false!==Database::write('insert',$vtable,array('workout_id'=>$bike,'owner_id'=>$owner,'visibility'=>'public','route_public'=>0,'revision'=>1,'updated_at_gmt'=>'2026-01-01 00:00:00')),'Seed disallowed cycling public flag');
+ $verify(V::created($bike,$owner)&&!V::is_public($bike),'New cycling workout defaults private');
+ $verify(3===V::query_public($owner)['total'],'Private cycling excluded from public totals');
+ wp_set_current_user($owner);
+ $bike_state=V::get_for_owner($bike);
+ $verify(!is_wp_error($bike_state)&&!$bike_state['effective_public'],'Owner can manage private cycling visibility');
+ $bike_state=V::set_for_owner($bike,array('visibility'=>'public','route_public'=>true),wp_create_nonce('swimlog_workout_visibility_'.$bike),$bike_state['revision']);
+ $verify(!is_wp_error($bike_state)&&$bike_state['effective_public']&&$bike_state['effective_route_public'],'Explicit cycling and all-sport route consents are independent');
  wp_set_current_user(0);
- $verify(!V::is_public($bike),'Unsupported cycling cannot be read publicly by ID');
+ $verify(V::is_public($bike),'Explicitly shared cycling available by ID');
+ $bike_dto=V::get_public($bike);
+ $verify(null!==$bike_dto&&null===$bike_dto['route'],'No cycling geometry without recorded route');
+ foreach(array('notes','device_model','workout_start','user_id')as$key)$verify(!array_key_exists($key,$bike_dto),'Cycling public projection excludes private '.$key);
  $bike_query=V::query_public($owner);
- $verify(3===$bike_query['total']&&3===count($bike_query['workouts']),'Unsupported cycling excluded from public list and count');
- $verify(is_wp_error(V::query_public($owner,array('workout_type'=>'cycling'))),'Unsupported cycling filter is rejected');
+ $verify(4===$bike_query['total']&&4===count($bike_query['workouts']),'Public cycling included in list and count');
+ $filtered_bikes=V::query_public($owner,array('workout_type'=>'cycling'));
+ $verify(1===$filtered_bikes['total']&&$bike===(int)$filtered_bikes['workouts'][0]['id'],'Public cycling filter returns only approved cycling');
+ wp_set_current_user($owner);
+ $bike_state=V::set_for_owner($bike,array('visibility'=>'private','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$bike),$bike_state['revision']);
+ $verify(!is_wp_error($bike_state)&&!$bike_state['effective_public'],'Cycling revocation succeeds');
+ wp_set_current_user(0);
+ $verify(!V::is_public($bike)&&3===V::query_public($owner)['total'],'Revoked cycling removed from public lookup and count');
  // Private faster PB must never determine public best/progression.
  foreach(array(array($pool,60000,0),array($new,30000,1))as$p)$verify(false!==Database::write('insert',Database::table('performances'),array('user_id'=>$owner,'workout_id'=>$p[0],'distance_value'=>100,'course_unit'=>'m','stroke'=>'FR','duration_ms'=>$p[1],'achieved_at'=>'2026-01-01 08:12:34','is_personal_best'=>$p[2],'evaluation_version'=>'synthetic','created_at'=>'2026-01-01 00:00:00')),'Synthetic performance');
  $verify(60000===(int)V::personal_bests($owner,'m')[100]['FR']->duration_ms,'Public PB ignores private faster flag');$verify(1===count(V::progression($owner,100,'m','FR')),'Public progression uses only eligible inputs');

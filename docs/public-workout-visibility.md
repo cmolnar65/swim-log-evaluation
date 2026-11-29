@@ -6,7 +6,7 @@ This canonical visibility policy is included in plugin release **1.4**. It was i
 
 Public access is read-only. A supported workout is public only when its actual owner's explicit `swimlog_public_results` user metadata is `'1'` **and** its canonical state is `public` or grandfathered `legacy_public`. Site defaults, a viewer's login, administrator read privileges and a WordPress post cannot bypass this policy. New workouts default private; toggling the master permission cannot publish private history.
 
-Supported types: `pool`, `open_water`, `running`, `walking`. Land records stay owner-private in the existing private calendar/detail/API unless an owner deliberately grants the separate canonical public projection. No land history is backfilled public. Measurements stay private and are never projected. Cycling remains unsupported/deferred; future support must deliberately integrate the same policy.
+Supported types: `pool`, `open_water`, `running`, `walking`, `cycling`, `hiking`, and `indoor_rowing`. Land records stay owner-private in the existing private calendar/detail/API unless an owner deliberately grants the separate canonical public projection. No land history is backfilled public, including cycling. Measurements stay private and are never projected.
 
 Public fields are limited to workout ID/date (no start clock), type, distance/native units, elapsed/moving durations, pool length/course, stroke, swimming SWOLF/equivalent steps, active recorded lengths, safe splits and swimming performance durations. Public PBs/progression are recomputed from eligible pool inputs; a private faster PB must not influence or suppress public results. Counts, pagination and separate sport/unit totals use eligible records only.
 
