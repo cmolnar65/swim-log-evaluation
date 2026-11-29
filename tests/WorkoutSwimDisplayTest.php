@@ -95,7 +95,7 @@ final class WorkoutSwimDisplayTest extends TestCase {
         $this->assertStringContainsString( "'BR' => 'BR'", $presentation );
         $this->assertStringContainsString( "'FLY' => 'FLY'", $presentation );
         $this->assertStringContainsString( "'BACK' => 'BACK'", $presentation );
-        $this->assertStringContainsString( "strtolower( $row['stroke'] )", $presentation );
+        $this->assertStringContainsString( "strtolower( \$row['stroke'] )", $presentation );
         $this->assertStringContainsString( 'ArrowRight', $script );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-fr', $style );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-mixed', $style );
