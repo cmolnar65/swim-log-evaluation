@@ -43,7 +43,7 @@ final class Admin_Goals {
 		$goals = Swim_Goals::list_for_user( $user_id );
 		$prefs = Unit_Preferences::get( $user_id );
 		$default_unit = in_array( $prefs['swim_course'] ?? 'm', array( 'm', 'yd' ), true ) ? $prefs['swim_course'] : 'm';
-		$week_start = new \\DateTimeImmutable( 'monday this week', wp_timezone() );
+		$week_start = new \DateTimeImmutable( 'monday this week', wp_timezone() );
 		$week_end = $week_start->modify( '+6 days' );
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-goals' );
 		?>
@@ -139,19 +139,30 @@ final class Admin_Goals {
 	}
 
 	private static function goal_type_label( $goal ) {
-		if ( Swim_Goals::SINGLE === $goal['goal_type'] ) return __( 'One-time performance', 'chriss-swim-training-progress-evaluation' );
-		return Swim_Goals::SINGLE_WORKOUT === $goal['goal_type'] ? __( 'Date-range distance · single workout', 'chriss-swim-training-progress-evaluation' ) : __( 'Date-range distance', 'chriss-swim-training-progress-evaluation' );
+		$labels = array(
+			Swim_Goals::SINGLE => __( 'One-time performance', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::PERIOD => __( 'Date-range distance', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::SINGLE_WORKOUT => __( 'Date-range distance · single workout', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::MONTHLY_DISTANCE => __( 'Recurring monthly distance', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::WEEKLY_FREQUENCY => __( 'Weekly swim frequency', 'chriss-swim-training-progress-evaluation' ),
+			Swim_Goals::PB_IMPROVEMENT => __( 'Personal-best improvement', 'chriss-swim-training-progress-evaluation' ),
+		);
+		return $labels[ $goal['goal_type'] ] ?? __( 'Goal', 'chriss-swim-training-progress-evaluation' );
 	}
 
 	private static function date_range( $goal ) {
-		if ( Swim_Goals::SINGLE === $goal['goal_type'] ) return sprintf( /* translators: %s: due date. */ __( 'Due %s', 'chriss-swim-training-progress-evaluation' ), $goal['end_date'] );
+		if ( in_array( $goal['goal_type'], array( Swim_Goals::SINGLE, Swim_Goals::PB_IMPROVEMENT ), true ) ) return sprintf( /* translators: %s: due date. */ __( 'Due %s', 'chriss-swim-training-progress-evaluation' ), $goal['end_date'] );
+		if ( Swim_Goals::MONTHLY_DISTANCE === $goal['goal_type'] ) return substr( $goal['start_date'], 0, 7 ) . ' – ' . substr( $goal['end_date'], 0, 7 );
 		return $goal['start_date'] . ' – ' . $goal['end_date'];
 	}
 
 	private static function target_label( $goal ) {
 		if ( Swim_Goals::SINGLE === $goal['goal_type'] ) return $goal['target_distance_value'] . ' ' . $goal['course_unit'] . ' · ' . self::format_pace( $goal['target_pace_ms'] ) . ' / 100 ' . $goal['course_unit'];
+		if ( Swim_Goals::PB_IMPROVEMENT === $goal['goal_type'] ) return $goal['target_distance_value'] . ' ' . $goal['course_unit'] . ' ' . $goal['stroke'] . ' · improve ' . number_format_i18n( $goal['target_improvement_ms'] / 1000, 2 ) . ' s from ' . self::format_duration( $goal['baseline_duration_ms'] );
+		if ( Swim_Goals::WEEKLY_FREQUENCY === $goal['goal_type'] ) return sprintf( /* translators: %d: weekly session count. */ __( '%d swims per week', 'chriss-swim-training-progress-evaluation' ), $goal['frequency_per_week'] );
 		$target = (float) $goal['target_distance_m'] / ( 'yd' === $goal['course_unit'] ? Swim_Goals::YARDS_TO_METERS : 1 );
-		return rtrim( rtrim( number_format_i18n( $target, 3 ), '0' ), '.' ) . ' ' . $goal['course_unit'];
+		$formatted = rtrim( rtrim( number_format_i18n( $target, 3 ), '0' ), '.' ) . ' ' . $goal['course_unit'];
+		return Swim_Goals::MONTHLY_DISTANCE === $goal['goal_type'] ? $formatted . ' / month' : $formatted;
 	}
 
 	private static function progress( $goal ) {
@@ -160,10 +171,45 @@ final class Admin_Goals {
 			else echo esc_html( sprintf( /* translators: 1: current pace, 2: course unit, 3: target pace. */ __( 'Best %1$s / 100 %2$s · target %3$s', 'chriss-swim-training-progress-evaluation' ), self::format_pace( $goal['best_pace_ms'] ), $goal['course_unit'], self::format_pace( $goal['target_pace_ms'] ) ) );
 			return;
 		}
+		if ( Swim_Goals::PB_IMPROVEMENT === $goal['goal_type'] ) {
+			$current = null === $goal['current_best_duration_ms'] ? __( 'No post-creation performance yet', 'chriss-swim-training-progress-evaluation' ) : self::format_duration( $goal['current_best_duration_ms'] );
+			echo esc_html( sprintf( /* translators: 1: improvement in seconds, 2: current best time, 3: target improvement in seconds. */ __( 'Improvement %1$s s · current best %2$s · target %3$s s', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( $goal['current_improvement_ms'] / 1000, 2 ), $current, number_format_i18n( $goal['target_improvement_ms'] / 1000, 2 ) ) );
+			return;
+		}
 		$unit = $goal['course_unit'];
+		if ( Swim_Goals::WEEKLY_FREQUENCY === $goal['goal_type'] ) {
+			echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( sprintf( /* translators: 1: sessions so far this week, 2: target sessions, 3: achieved weeks, 4: total weeks. */ __( 'This week %1$d / %2$d swims · %3$d of %4$d weeks achieved', 'chriss-swim-training-progress-evaluation' ), (int) $goal['current_session_count'], (int) $goal['current_target_sessions'], (int) $goal['achievement_count'], (int) $goal['period_count'] ) );
+			self::period_summary( $goal );
+			return;
+		}
 		$current = (float) $goal['progress_meters'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
 		$target = (float) $goal['target_distance_m'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
 		echo '<progress max="100" value="' . esc_attr( min( 100, (float) $goal['progress_percent'] ) ) . '" aria-label="' . esc_attr__( 'Goal progress', 'chriss-swim-training-progress-evaluation' ) . '"></progress> ' . esc_html( rtrim( rtrim( number_format_i18n( $current, 1 ), '0' ), '.' ) . ' / ' . rtrim( rtrim( number_format_i18n( $target, 1 ), '0' ), '.' ) . ' ' . $unit . ' (' . number_format_i18n( (float) $goal['progress_percent'], 1 ) . '%)' );
+		if ( Swim_Goals::MONTHLY_DISTANCE === $goal['goal_type'] ) self::period_summary( $goal );
+	}
+
+	private static function period_summary( $goal ) {
+		if ( empty( $goal['periods'] ) ) return;
+		echo '<details><summary>' . esc_html( sprintf( /* translators: 1: achieved periods, 2: all periods. */ __( '%1$d of %2$d periods achieved', 'chriss-swim-training-progress-evaluation' ), (int) $goal['achievement_count'], (int) $goal['period_count'] ) ) . '</summary><ul>';
+		foreach ( $goal['periods'] as $period ) {
+			$label = $period['label'] . ': ';
+			if ( isset( $period['session_count'] ) ) $label .= sprintf( /* translators: 1: completed sessions, 2: target sessions. */ __( '%1$d / %2$d swims', 'chriss-swim-training-progress-evaluation' ), (int) $period['session_count'], (int) $period['target_sessions'] );
+			else {
+				$unit = $goal['course_unit'];
+				$meters = (float) $period['progress_meters'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
+				$target = (float) $goal['target_distance_m'] / ( 'yd' === $unit ? Swim_Goals::YARDS_TO_METERS : 1 );
+				$label .= rtrim( rtrim( number_format_i18n( $meters, 1 ), '0' ), '.' ) . ' / ' . rtrim( rtrim( number_format_i18n( $target, 1 ), '0' ), '.' ) . ' ' . $unit;
+			}
+			if ( ! empty( $period['completion_date'] ) ) $label .= ' · ' . sprintf( /* translators: %s: achievement date. */ __( 'achieved %s', 'chriss-swim-training-progress-evaluation' ), $period['completion_date'] );
+			echo '<li>' . esc_html( $label ) . '</li>';
+		}
+		echo '</ul></details>';
+	}
+
+	private static function format_duration( $milliseconds ) {
+		$milliseconds = max( 0, (int) $milliseconds );
+		$seconds = (int) floor( $milliseconds / 1000 );
+		return sprintf( '%d:%02d.%02d', floor( $seconds / 60 ), $seconds % 60, (int) round( ( $milliseconds % 1000 ) / 10 ) );
 	}
 
 	private static function completion_date_label( $date ) {
