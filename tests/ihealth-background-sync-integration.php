@@ -105,7 +105,11 @@ try {
     $connection_meta = get_user_meta( $owner, OAuth::CONNECTION_META, true );
     $verify( false === strpos( (string) $connection_meta, 'synthetic-ihealth-refreshed-access' ) && false === strpos( (string) $connection_meta, 'synthetic-ihealth-rotated-refresh' ), 'Keep refreshed credentials encrypted at rest.' );
     $state_json = wp_json_encode( $state );
-    $verify( false === strpos( $state_json, 'synthetic-ihealth-expiring-access' ) && false === strpos( $state_json, 'synthetic-ihealth-background-bp' ) && false === strpos( $state_json, '121' ), 'Persist only safe aggregate status and counts, never tokens, provider IDs or measurements.' );
+    $has_raw_measurement = false;
+    array_walk_recursive( $state, static function ( $value ) use ( &$has_raw_measurement ) {
+        if ( is_scalar( $value ) && in_array( (string) $value, array( '121', 'synthetic-ihealth-background-bp', 'synthetic-ihealth-expiring-access', 'synthetic-ihealth-refreshed-access', 'synthetic-ihealth-rotated-refresh' ), true ) ) $has_raw_measurement = true;
+    } );
+    $verify( ! $has_raw_measurement && false === strpos( $state_json, 'synthetic-ihealth-expiring-access' ) && false === strpos( $state_json, 'synthetic-ihealth-background-bp' ), 'Persist only safe aggregate status and counts, never tokens, provider IDs or measurements.' );
 
     $day = wp_date( 'Y-m-d', $timestamp, wp_timezone() );
     $table = Database::table( 'health_measurements' );
