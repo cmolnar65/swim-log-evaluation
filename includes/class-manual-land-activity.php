@@ -58,6 +58,12 @@ final class Manual_Land_Activity {
 		$row['created_at'] = $now;
 		$row['updated_at'] = $now;
 		if ( false === Database::write( 'insert', Database::table( 'workouts' ), $row ) ) return new \WP_Error( 'swimlog_manual_land_save', __( 'The activity could not be saved. Please try again.', 'chriss-swim-training-progress-evaluation' ) );
-		return (int) $wpdb->insert_id;
+		$id = (int) $wpdb->insert_id;
+        require_once __DIR__ . '/class-workout-visibility.php';
+        if ( ! Workout_Visibility::created( $id, $owner ) ) {
+            Database::write( 'delete', Database::table( 'workouts' ), array( 'id' => $id, 'user_id' => $owner ) );
+            return new \WP_Error( 'swimlog_manual_land_save', __( 'The activity could not be saved. Please try again.', 'chriss-swim-training-progress-evaluation' ) );
+        }
+        return $id;
 	}
 }
