@@ -67,8 +67,10 @@ try {
     $mode = 'activity_list';
     $running = API::recent_activities( $owner, 10, '2026-11-28', '2026-11-28', array( 'running' ) );
     $verify( 1 === count( $running ) && 31001 === $running[0]['activityId'], 'Selecting Running includes Garmin treadmill_running and excludes unsupported activities.' );
+    $cycling = API::recent_activities( $owner, 10, '2026-11-28', '2026-11-28', array( 'cycling' ) );
+    $verify( 1 === count( $cycling ) && 31002 === $cycling[0]['activityId'], 'Selecting Cycling includes Garmin rides and excludes running.' );
     $mode = 'ok';
-    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'hiking', 'indoor_rowing' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
+    foreach ( array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ) as $type ) $verify( false !== strpos( $tested, 'name="garmin_sync_types[]" value="' . $type . '"' ), 'Explicit sync choice ' . $type );
     $verify( false !== strpos( $tested, 'Save measurement schedule' ), 'Measurement sync remains a separate control inside Automatic Sync.' );
     $verify( $schedule === wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) ) && array( 'weight' ) === Sync::categories( $owner ), 'Testing preserves existing schedules and selections.' );
     $verify( false === strpos( $tested, 'synthetic-workspace-key' ) && false === strpos( $tested, 'synthetic.workspace.token' ), 'Workspace exposes no secret or token.' );
