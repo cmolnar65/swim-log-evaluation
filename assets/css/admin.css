@@ -264,3 +264,41 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
+
+
+/* Private pool workout length views. */
+.swimlog-swim-tabs { display: flex; gap: 0; margin: 16px 0; }
+.swimlog-swim-tabs [role="tab"] { min-height: 40px; padding: 8px 18px; border: 1px solid #777; background: #f6f7f7; color: #1d2327; cursor: pointer; }
+.swimlog-swim-tabs [role="tab"]:first-child { border-radius: 5px 0 0 5px; }
+.swimlog-swim-tabs [role="tab"]:last-child { border-radius: 0 5px 5px 0; }
+.swimlog-swim-tabs [role="tab"][aria-selected="true"] { background: #646970; color: #fff; }
+.swimlog-swim-tabs [role="tab"]:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; z-index: 1; }
+.swimlog-swim-panel { max-width: 100%; min-width: 0; }
+.swimlog-swim-interval { margin: 10px 0; border: 1px solid #c3c4c7; background: #fff; }
+.swimlog-swim-interval > summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 14px; align-items: center; padding: 12px; background: #f0f6fc; cursor: pointer; list-style-position: inside; }
+.swimlog-swim-interval > summary > strong { font-size: 1.05em; }
+.swimlog-swim-summary-label { display: block; margin-bottom: 2px; color: #50575e; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.swimlog-swim-interval .swimlog-table-wrap { margin: 0; }
+.swimlog-swim-rest-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 10px 0; padding: 10px 14px; border: 1px solid #c3c4c7; border-radius: 24px; background: #e5e5e5; }
+.swimlog-swim-graphics { display: flex; flex-direction: column; gap: 20px; max-width: 100%; }
+.swimlog-swim-graphic-interval { min-width: 0; }
+.swimlog-swim-graphic-interval h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin: 16px 0 10px; }
+.swimlog-swim-graphic-interval h3 span { font-size: .9em; font-weight: 400; }
+.swimlog-swim-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.swimlog-swim-tile { box-sizing: border-box; flex: 0 1 170px; min-width: 135px; overflow: hidden; border: 1px solid #b8b8b8; border-radius: 24px 24px 8px 8px; background: #eee; text-align: center; }
+.swimlog-swim-tile-stroke { display: block; padding: 7px 5px; background: #777; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.swimlog-swim-tile-detail { display: flex; min-height: 52px; align-items: center; justify-content: space-around; gap: 6px; padding: 6px 8px; }
+.swimlog-swim-length-number { display: inline-flex; width: 30px; height: 30px; flex: 0 0 30px; align-items: center; justify-content: center; border: 2px solid #1d2327; border-radius: 50%; }
+.swimlog-swim-tile.is-fr .swimlog-swim-tile-stroke { background: #8e44ad; color: #fff; }
+.swimlog-swim-tile.is-mixed .swimlog-swim-tile-stroke { background: #2e7d32; color: #fff; }
+.swimlog-swim-tile.is-br .swimlog-swim-tile-stroke { background: #c62828; color: #fff; }
+.swimlog-swim-tile.is-fly .swimlog-swim-tile-stroke { background: #1565c0; color: #fff; }
+.swimlog-swim-tile.is-back .swimlog-swim-tile-stroke { background: #ef922e; color: #1d2327; }
+.swimlog-swim-tile.is-unknown .swimlog-swim-tile-stroke,
+.swimlog-swim-tile.is-rest .swimlog-swim-tile-stroke { background: #a5a5a5; color: #1d2327; }
+.swimlog-swim-tile.is-rest { flex-basis: 170px; }
+@media screen and (max-width: 782px) {
+    .swimlog-swim-interval > summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+    .swimlog-swim-tile { flex-basis: calc(50% - 4px); min-width: 130px; }
+    .swimlog-swim-tile-detail { flex-wrap: wrap; }
+}
