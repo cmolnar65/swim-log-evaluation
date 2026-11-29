@@ -62,13 +62,14 @@ final class Swim_Goals {
 	public static function calendar_markers( $user_id, $start, $end ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT * FROM %i WHERE user_id = %d AND ((goal_type = %s AND end_date BETWEEN %s AND %s) OR (goal_type IN (%s,%s) AND (start_date BETWEEN %s AND %s OR end_date BETWEEN %s AND %s))) ORDER BY start_date ASC, id ASC",
-			Database::table( 'goals' ), absint( $user_id ), self::SINGLE, $start, $end, self::PERIOD, self::SINGLE_WORKOUT, $start, $end, $start, $end
+			"SELECT * FROM %i WHERE user_id = %d AND ((goal_type IN (%s,%s) AND end_date BETWEEN %s AND %s) OR (goal_type IN (%s,%s,%s,%s) AND (start_date BETWEEN %s AND %s OR end_date BETWEEN %s AND %s))) ORDER BY start_date ASC, id ASC",
+			Database::table( 'goals' ), absint( $user_id ), self::SINGLE, self::PB_IMPROVEMENT, $start, $end,
+			self::PERIOD, self::SINGLE_WORKOUT, self::MONTHLY_DISTANCE, self::WEEKLY_FREQUENCY, $start, $end, $start, $end
 		) );
 		$markers = array();
 		foreach ( (array) $rows as $row ) {
 			$goal = self::with_progress( $row );
-			if ( self::SINGLE === $goal['goal_type'] ) {
+			if ( in_array( $goal['goal_type'], array( self::SINGLE, self::PB_IMPROVEMENT ), true ) ) {
 				$markers[] = self::calendar_row( $goal, $goal['end_date'], 'goal_due' );
 				continue;
 			}
@@ -530,10 +531,23 @@ final class Swim_Goals {
 			'marker' => $marker, 'course_unit' => $goal['course_unit'], 'target_distance_m' => $goal['target_distance_m'],
 			'target_distance_value' => $goal['target_distance_value'], 'target_pace_ms' => $goal['target_pace_ms'],
 			'stroke' => $goal['stroke'], 'start_date' => $goal['start_date'], 'end_date' => $goal['end_date'],
+			'frequency_per_week' => $goal['frequency_per_week'] ?? null, 'target_improvement_ms' => $goal['target_improvement_ms'] ?? null,
+			'baseline_duration_ms' => $goal['baseline_duration_ms'] ?? null, 'current_session_count' => $goal['current_session_count'] ?? null,
+			'current_target_sessions' => $goal['current_target_sessions'] ?? null, 'period_count' => $goal['period_count'] ?? null,
+			'achievement_count' => $goal['achievement_count'] ?? null,
 			'progress_meters' => $goal['progress_meters'], 'progress_percent' => $goal['progress_percent'],
 			'best_pace_ms' => $goal['best_pace_ms'], 'completion_date' => $goal['completion_date'] ?? null,
 			'single_workout' => self::SINGLE_WORKOUT === $goal['goal_type'], 'status' => $goal['status'],
 		);
+	}
+
+	private static function valid_month( $value ) {
+		if ( ! is_scalar( $value ) ) return false;
+		$value = trim( (string) $value );
+		$month = \DateTimeImmutable::createFromFormat( '!Y-m', $value, wp_timezone() );
+		$errors = \DateTimeImmutable::getLastErrors();
+		if ( false === $month || ( false !== $errors && ( $errors['warning_count'] || $errors['error_count'] ) ) || $month->format( 'Y-m' ) !== $value ) return false;
+		return $value;
 	}
 
 	private static function valid_date( $value ) {
