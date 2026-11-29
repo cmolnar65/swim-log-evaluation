@@ -115,7 +115,7 @@ final class Database {
 	}
 
 	public static function required_tables() {
-		return array( 'imports', 'locations', 'workouts', 'manual_workouts', 'laps', 'lengths', 'trackpoints', 'performances', 'events', 'planned_workouts', 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_auth_codes', 'health_connect_activities', 'health_connect_heart_rate_samples', 'workout_visibility', 'workout_reconciliations', 'goals' );
+		return array( 'imports', 'locations', 'workouts', 'manual_workouts', 'laps', 'lengths', 'trackpoints', 'performances', 'events', 'planned_workouts', 'health_reports', 'health_measurements', 'health_report_members', 'health_connect_tokens', 'health_connect_auth_codes', 'health_connect_activities', 'health_connect_heart_rate_samples', 'workout_visibility', 'workout_reconciliations', 'goals', 'goal_achievements' );
 	}
 
 	public static function schema_is_complete() {
@@ -128,7 +128,7 @@ final class Database {
 			}
 		}
 		$goal_columns = self::read( 'get_col', $wpdb->prepare( 'SHOW COLUMNS FROM %i', self::table( 'goals' ) ) );
-		if ( array_diff( array( 'id', 'user_id', 'goal_type', 'title', 'course_unit', 'target_distance_m', 'target_distance_value', 'target_pace_ms', 'stroke', 'start_date', 'end_date', 'created_at', 'updated_at' ), (array) $goal_columns ) ) return false;
+		if ( array_diff( array( 'id', 'user_id', 'goal_type', 'title', 'course_unit', 'target_distance_m', 'target_distance_value', 'target_pace_ms', 'frequency_per_week', 'baseline_performance_id', 'baseline_duration_ms', 'target_improvement_ms', 'stroke', 'start_date', 'end_date', 'created_at', 'updated_at' ), (array) $goal_columns ) ) return false;
 		$goal_indexes = self::read( 'get_results', $wpdb->prepare( 'SHOW INDEX FROM %i', self::table( 'goals' ) ) );
 		$goal_index_columns = array();
 		foreach ( (array) $goal_indexes as $index ) {
@@ -136,6 +136,17 @@ final class Database {
 		}
 		ksort( $goal_index_columns );
 		if ( array( 'user_id', 'start_date', 'end_date' ) !== array_values( $goal_index_columns ) ) return false;
+		$goal_achievement_columns = self::read( 'get_col', $wpdb->prepare( 'SHOW COLUMNS FROM %i', self::table( 'goal_achievements' ) ) );
+		if ( array_diff( array( 'id', 'goal_id', 'user_id', 'period_key', 'period_start', 'period_end', 'achievement_date', 'achieved_value', 'result_duration_ms', 'performance_id', 'workout_id', 'created_at_utc' ), (array) $goal_achievement_columns ) ) return false;
+		$goal_achievement_indexes = self::read( 'get_results', $wpdb->prepare( 'SHOW INDEX FROM %i', self::table( 'goal_achievements' ) ) );
+		$goal_occurrence_columns = array();
+		foreach ( (array) $goal_achievement_indexes as $index ) if ( 'user_goal_period' === $index->Key_name && 0 === (int) $index->Non_unique ) $goal_occurrence_columns[ (int) $index->Seq_in_index ] = $index->Column_name;
+		ksort( $goal_occurrence_columns );
+		if ( array( 'user_id', 'goal_id', 'period_key' ) !== array_values( $goal_occurrence_columns ) ) return false;
+		$goal_achievement_date_columns = array();
+		foreach ( (array) $goal_achievement_indexes as $index ) if ( 'owner_achievement_date' === $index->Key_name ) $goal_achievement_date_columns[ (int) $index->Seq_in_index ] = $index->Column_name;
+		ksort( $goal_achievement_date_columns );
+		if ( array( 'user_id', 'achievement_date' ) !== array_values( $goal_achievement_date_columns ) ) return false;
 		$reconcile_columns = self::read('get_col', $wpdb->prepare('SHOW COLUMNS FROM %i', self::table('workout_reconciliations')));
         if ( array_diff( array( 'id', 'owner_id', 'workout_id_a', 'workout_id_b', 'preferred_workout_id', 'status', 'revision', 'created_at_gmt', 'updated_at_gmt' ), (array) $reconcile_columns ) ) return false;
         $reconcile_indexes = self::read( 'get_results', $wpdb->prepare( 'SHOW INDEX FROM %i', self::table( 'workout_reconciliations' ) ) );
@@ -235,6 +246,7 @@ final class Database {
 		$events       = self::table( 'events' );
 		$planned_workouts = self::table( 'planned_workouts' );
 		$goals = self::table( 'goals' );
+		$goal_achievements = self::table( 'goal_achievements' );
 
 		$health_reports = self::table( 'health_reports' );
 		$health_measurements = self::table( 'health_measurements' );
@@ -514,6 +526,10 @@ final class Database {
 			target_distance_m decimal(12,3) NULL,
 			target_distance_value int(10) unsigned NULL,
 			target_pace_ms bigint(20) unsigned NULL,
+			frequency_per_week smallint(5) unsigned NULL,
+			baseline_performance_id bigint(20) unsigned NULL,
+			baseline_duration_ms bigint(20) unsigned NULL,
+			target_improvement_ms bigint(20) unsigned NULL,
 			stroke varchar(20) NOT NULL DEFAULT '',
 			start_date date NOT NULL,
 			end_date date NOT NULL,
@@ -522,6 +538,24 @@ final class Database {
 			PRIMARY KEY  (id),
 			KEY user_goal_range (user_id,start_date,end_date),
 			KEY user_goal_type (user_id,goal_type)
+		) $charset_collate;";
+		$sql[] = "CREATE TABLE $goal_achievements (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			goal_id bigint(20) unsigned NOT NULL,
+			user_id bigint(20) unsigned NOT NULL,
+			period_key varchar(10) NOT NULL,
+			period_start date NOT NULL,
+			period_end date NOT NULL,
+			achievement_date date NOT NULL,
+			achieved_value decimal(14,3) NULL,
+			result_duration_ms bigint(20) unsigned NULL,
+			performance_id bigint(20) unsigned NULL,
+			workout_id bigint(20) unsigned NULL,
+			created_at_utc datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY user_goal_period (user_id,goal_id,period_key),
+			KEY owner_achievement_date (user_id,achievement_date),
+			KEY goal_id (goal_id)
 		) $charset_collate;";
 		$sql[] = "CREATE TABLE $health_reports (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
