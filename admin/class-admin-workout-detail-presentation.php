@@ -68,6 +68,7 @@ final class Admin_Workout_Detail_Presentation {
             $interval_number++;
             $rows = array();
             $distance_total = 0.0;
+            $distance_complete = true;
             $duration_total = 0;
             $duration_complete = true;
             $strokes = array();
@@ -88,6 +89,7 @@ final class Admin_Workout_Detail_Presentation {
                 if ( null === $elapsed ) $duration_complete = false;
                 else $duration_total += $elapsed;
                 if ( null !== $distance ) $distance_total += $distance;
+                else $distance_complete = false;
                 if ( null === $elapsed ) $cumulative_known = false;
                 elseif ( $cumulative_known ) $cumulative_ms += $elapsed;
                 $rows[] = array(
@@ -107,10 +109,10 @@ final class Admin_Workout_Detail_Presentation {
                 'number' => $interval_number,
                 'rows' => $rows,
                 'length_count' => count( $rows ),
-                'distance' => $distance_total,
+                'distance' => $distance_complete ? $distance_total : null,
                 'elapsed_time_ms' => $duration,
                 'cumulative_time_ms' => $cumulative_known ? $cumulative_ms : null,
-                'average_pace_ms_per_100' => null !== $duration && $distance_total > 0 ? (int) round( $duration * 100 / $distance_total ) : null,
+                'average_pace_ms_per_100' => null !== $duration && $distance_complete && $distance_total > 0 ? (int) round( $duration * 100 / $distance_total ) : null,
                 'best_pace_ms_per_100' => $best_pace,
                 'stroke' => 1 === count( $strokes ) ? $strokes[0] : 'MIXED',
                 'course_unit' => $course_unit,
@@ -150,7 +152,7 @@ final class Admin_Workout_Detail_Presentation {
                                 <strong><?php echo esc_html( sprintf( /* translators: %d: recorded interval number. */ __( 'Interval %d', 'chriss-swim-training-progress-evaluation' ), $segment['number'] ) ); ?></strong>
                                 <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Stroke', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo esc_html( $strokes[ $segment['stroke'] ] ?? $strokes['UNKNOWN'] ); ?></span>
                                 <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Lengths', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo esc_html( number_format_i18n( $segment['length_count'] ) ); ?></span>
-                                <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Distance', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo esc_html( number_format_i18n( $segment['distance'], 1 ) . ' ' . $course_unit ); ?></span>
+                                <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Distance', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo null !== $segment['distance'] ? esc_html( number_format_i18n( $segment['distance'], 1 ) . ' ' . $course_unit ) : '—'; ?></span>
                                 <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Time', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo null !== $segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $segment['elapsed_time_ms'] ) ) : '—'; ?></span>
                                 <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Cumulative time', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo null !== $segment['cumulative_time_ms'] ? esc_html( Workout::format_duration( $segment['cumulative_time_ms'] ) ) : '—'; ?></span>
                                 <span><span class="swimlog-swim-summary-label"><?php esc_html_e( 'Average pace per 100', 'chriss-swim-training-progress-evaluation' ); ?></span><?php echo null !== $segment['average_pace_ms_per_100'] ? esc_html( Workout::format_duration( $segment['average_pace_ms_per_100'] ) . ' / 100 ' . $course_unit ) : '—'; ?></span>
@@ -177,7 +179,7 @@ final class Admin_Workout_Detail_Presentation {
                             <section class="swimlog-swim-graphic-interval" aria-labelledby="<?php echo esc_attr( $base_id . '-interval-' . $segment['number'] ); ?>">
                                 <h3 id="<?php echo esc_attr( $base_id . '-interval-' . $segment['number'] ); ?>">
                                     <?php echo esc_html( sprintf( /* translators: %d: recorded interval number. */ __( 'Interval %d', 'chriss-swim-training-progress-evaluation' ), $segment['number'] ) ); ?>
-                                    <span><?php echo esc_html( number_format_i18n( $segment['distance'], 1 ) . ' ' . $course_unit ); ?></span>
+                                    <span><?php echo null !== $segment['distance'] ? esc_html( number_format_i18n( $segment['distance'], 1 ) . ' ' . $course_unit ) : '—'; ?></span>
                                     <span><?php echo null !== $segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $segment['elapsed_time_ms'] ) ) : '—'; ?></span>
                                 </h3>
                                 <ol class="swimlog-swim-tiles">
