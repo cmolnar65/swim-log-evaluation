@@ -627,7 +627,24 @@ final class Garmin_Personal_API {
 			if(!in_array($type,$types,true))continue;$import=self::import_activity($user_id,$id,0,'open_water_swimming'===$type);if(is_wp_error($import)){if('swimlog_ows_location_review'===$import->get_error_code())$result['open_water_review']++;else$result['failed']++;continue;}$status=(string)($import['status']??'');
 			if('imported'===$status)$result['imported']++;elseif('pending_review'===$status)$result['pending']++;elseif(in_array($status,array('already_associated','associated','file_exists'),true))$result['already']++;else$result['failed']++;
 		}
-		update_user_meta($user_id,'swimlog_garmin_sync_last_run',current_time('mysql'));update_user_meta($user_id,'swimlog_garmin_sync_last_success',current_time('mysql'));update_user_meta($user_id,'swimlog_garmin_sync_last_result',$result);delete_user_meta($user_id,'swimlog_garmin_sync_last_error');return$result;
+		self::record_scheduled_sync_result( $user_id, $result );
+		return $result;
+	}
+
+	/** Record completed scans without mistaking partial imports for full success. */
+	private static function record_scheduled_sync_result( $user_id, $result ) {
+		$completed_at = current_time( 'mysql' );
+		update_user_meta( $user_id, 'swimlog_garmin_sync_last_run', $completed_at );
+		update_user_meta( $user_id, 'swimlog_garmin_sync_last_result', $result );
+		if ( (int) ( $result['failed'] ?? 0 ) > 0 ) {
+			update_user_meta( $user_id, 'swimlog_garmin_sync_last_error', array(
+				'code' => 'swimlog_garmin_sync_partial',
+				'message' => __( 'Some activities could not be imported. Review the last completed scan counts.', 'chriss-swim-training-progress-evaluation' ),
+			) );
+			return;
+		}
+		update_user_meta( $user_id, 'swimlog_garmin_sync_last_success', $completed_at );
+		delete_user_meta( $user_id, 'swimlog_garmin_sync_last_error' );
 	}
 
 

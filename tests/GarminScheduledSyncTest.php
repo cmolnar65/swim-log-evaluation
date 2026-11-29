@@ -27,9 +27,31 @@ final class GarminScheduledSyncTest extends TestCase {
   $this->assertStringContainsString('Duplicate activities are skipped, and ambiguous workout matches remain pending for review.',$code);
   $this->assertStringContainsString('Last attempt:',$code);
   $this->assertStringContainsString('Last successful sync:',$code);
+  $this->assertStringContainsString('Last completed scan:',$code);
   $this->assertStringContainsString('Last error:',$code);
   $this->assertStringContainsString('Next scheduled check:',$code);
   $this->assertStringContainsString("wp_next_scheduled('swimlog_garmin_scheduled_sync',array(\$user_id))",$code);
+ }
+ public function test_completed_garmin_scan_keeps_partial_results_distinct_from_last_success(){
+  global $swimlog_test_user_meta;
+  $previous=$swimlog_test_user_meta;
+  try{
+   $swimlog_test_user_meta=array(42=>array('swimlog_garmin_sync_last_success'=>'2026-01-01 12:00:00'));
+   require_once dirname(__DIR__).'/includes/class-garmin-personal-api.php';
+   $record=new ReflectionMethod('SwimLogEvaluation\\\\Garmin_Personal_API','record_scheduled_sync_result');
+   $record->setAccessible(true);
+   $partial=array('imported'=>2,'already'=>1,'pending'=>0,'open_water_review'=>1,'failed'=>1);
+   $record->invoke(null,42,$partial);
+   $this->assertSame('2026-01-01 12:00:00',get_user_meta(42,'swimlog_garmin_sync_last_success',true));
+   $this->assertSame($partial,get_user_meta(42,'swimlog_garmin_sync_last_result',true));
+   $this->assertNotEmpty(get_user_meta(42,'swimlog_garmin_sync_last_run',true));
+   $this->assertSame('swimlog_garmin_sync_partial',get_user_meta(42,'swimlog_garmin_sync_last_error',true)['code']);
+   $complete=array('imported'=>0,'already'=>2,'pending'=>1,'open_water_review'=>1,'failed'=>0);
+   $record->invoke(null,42,$complete);
+   $this->assertSame($complete,get_user_meta(42,'swimlog_garmin_sync_last_result',true));
+   $this->assertSame(get_user_meta(42,'swimlog_garmin_sync_last_run',true),get_user_meta(42,'swimlog_garmin_sync_last_success',true));
+   $this->assertSame('',get_user_meta(42,'swimlog_garmin_sync_last_error',true));
+  }finally{$swimlog_test_user_meta=$previous;}
  }
  public function test_all_four_scheduled_types_and_legacy_defaults_are_preserved(){
   global $swimlog_test_user_meta;
