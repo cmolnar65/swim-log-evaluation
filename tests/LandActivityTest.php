@@ -54,7 +54,7 @@ final class LandActivityTest extends TestCase {
     }
     public function test_land_imports_are_enabled_and_swim_types_are_preserved() {
         $this->assertTrue(Land_Activity::enabled());
-        $this->assertSame(array('lap_swimming','open_water_swimming','running','walking','hiking','indoor_rowing'),Land_Activity::garmin_types());
+        $this->assertSame(array('lap_swimming','open_water_swimming','running','walking','cycling','hiking','indoor_rowing'),Land_Activity::garmin_types());
         $this->assertFalse(is_wp_error(Land_Activity::validate($this->parse())));
     }
     public function test_distances_stay_separate_and_missing_is_not_a_zero_reading() {
