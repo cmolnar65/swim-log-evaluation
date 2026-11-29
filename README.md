@@ -8,6 +8,14 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Owner-reviewed cross-platform duplicate reconciliation (v1.6-dev, unreleased)
+
+The Workouts page now includes **Review possible duplicate workouts**. It compares same-sport recordings from Garmin FIT imports, Health Connect, manual entries and other preserved file sources using bounded start-time differences, overlapping recording intervals, and conservative distance tolerances. When distance or other measurements disagree, it presents the conflict rather than guessing. It displays provider labels and completeness (summary distance/duration/heart rate and counts of laps, lengths, route points, and available heart-rate samples), without including raw GPS positions, health samples, filenames or source identifiers.
+
+An authenticated workout owner may explicitly **link** a pair and select a preferred recording, mark a pair **not duplicates**, or **undo** the review. Each review uses a per-pair nonce and optimistic revision. These decisions are stored only in a private, indexed, owner-scoped ledger; original workout rows, source files, laps, GPS tracks, measurements, photos and public-sharing permissions are never deleted or overwritten. A preferred recording is advisory for the review screen: both original workouts continue to appear in existing workout histories and contribute to existing totals and swimming analytics. No automatic duplicate suppression or physical data merge is performed. Deleting a workout or account removes its review decisions, not another source's history. The idempotent schema migration to **2.0** adds the ledger without changing prior records.
+
+See [Duplicate reconciliation and limitations](docs/v1.6-duplicate-reconciliation.md) for review rules and safeguards.
+
 ### Cycling parity (v1.6-dev, unreleased)
 
 Cycling is supported in FIT uploads (FIT sport 2), Garmin discovery, optional hourly synchronization and historical imports, private manual entry, and Health Connect. Garmin activity type keys for common ride variants normalize to cycling; availability depends on actual provider records. Existing scheduled-sync selections remain unchanged, so cycling must be selected explicitly.
