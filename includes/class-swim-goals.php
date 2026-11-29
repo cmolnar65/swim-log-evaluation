@@ -15,20 +15,20 @@ final class Swim_Goals {
 
 	public static function create( $user_id, $input ) {
 		$user_id = absint( $user_id );
-		if ( ! $user_id || ! get_user_by( 'id', $user_id ) ) return new \\WP_Error( 'swimlog_goal_user', __( 'Select a valid swimmer.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( ! $user_id || ! get_user_by( 'id', $user_id ) ) return new \WP_Error( 'swimlog_goal_user', __( 'Select a valid swimmer.', 'chriss-swim-training-progress-evaluation' ) );
 		$goal = self::normalize_input( $input );
 		if ( is_wp_error( $goal ) ) return $goal;
 		if ( self::PB_IMPROVEMENT === $goal['goal_type'] ) {
 			$baseline = self::current_personal_best( $user_id, $goal['target_distance_value'], $goal['course_unit'], $goal['stroke'] );
-			if ( ! $baseline ) return new \\WP_Error( 'swimlog_goal_baseline', __( 'A recorded personal best is required for this exact distance, course and stroke.', 'chriss-swim-training-progress-evaluation' ) );
-			if ( $goal['target_improvement_ms'] >= (int) $baseline->duration_ms ) return new \\WP_Error( 'swimlog_goal_improvement', __( 'The requested improvement must be less than the current personal-best time.', 'chriss-swim-training-progress-evaluation' ) );
+			if ( ! $baseline ) return new \WP_Error( 'swimlog_goal_baseline', __( 'A recorded personal best is required for this exact distance, course and stroke.', 'chriss-swim-training-progress-evaluation' ) );
+			if ( $goal['target_improvement_ms'] >= (int) $baseline->duration_ms ) return new \WP_Error( 'swimlog_goal_improvement', __( 'The requested improvement must be less than the current personal-best time.', 'chriss-swim-training-progress-evaluation' ) );
 			$goal['baseline_performance_id'] = (int) $baseline->id;
 			$goal['baseline_duration_ms'] = (int) $baseline->duration_ms;
 		}
 		global $wpdb;
 		$now = current_time( 'mysql' );
 		$data = array_merge( $goal, array( 'user_id' => $user_id, 'created_at' => $now, 'updated_at' => $now ) );
-		if ( false === Database::write( 'insert', Database::table( 'goals' ), $data ) ) return new \\WP_Error( 'swimlog_goal_save', __( 'The goal could not be saved.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( false === Database::write( 'insert', Database::table( 'goals' ), $data ) ) return new \WP_Error( 'swimlog_goal_save', __( 'The goal could not be saved.', 'chriss-swim-training-progress-evaluation' ) );
 		return self::get_for_user( (int) $wpdb->insert_id, $user_id );
 	}
 
