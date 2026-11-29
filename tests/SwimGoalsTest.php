@@ -98,12 +98,12 @@ final class SwimGoalsTest extends TestCase {
 			'target_distance_value' => '100',
 			'stroke' => 'br',
 			'target_improvement_seconds' => '1.25',
-			'start_date' => '2026-11-01',
 			'end_date' => '2026-12-31',
 		) );
 		$this->assertIsArray( $goal );
 		$this->assertSame( 'BR', $goal['stroke'] );
 		$this->assertSame( 1250, $goal['target_improvement_ms'] );
+		$this->assertSame( wp_date( 'Y-m-d', null, wp_timezone() ), $goal['start_date'] );
 		$this->assertNull( $goal['baseline_duration_ms'] );
 		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => '125', 'stroke' => 'FR', 'target_improvement_seconds' => '1', 'start_date' => '2026-11-01', 'end_date' => '2026-12-31' ) ) ) );
 	}
