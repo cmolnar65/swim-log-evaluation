@@ -7,8 +7,8 @@ final class AdminMenuNavigationTest extends TestCase {
 		$start = strpos( $admin, 'public function register_menu()' );
 		$end = strpos( $admin, 'public function enqueue_assets', $start );
 		$menu = substr( $admin, $start, $end - $start );
-		$this->assertSame( 9, substr_count( $menu, "\$this->submenu(" ) );
-		foreach ( array( 'swimlog-dashboard', 'swimlog-calendar', 'swimlog-workouts', 'swimlog-planned-workouts', 'swimlog-analytics', 'swimlog-health-summary', 'swimlog-garmin', 'swimlog-events', 'swimlog-privacy' ) as $visible_page ) {
+		$this->assertSame( 10, substr_count( $menu, "\$this->submenu(" ) );
+		foreach ( array( 'swimlog-dashboard', 'swimlog-calendar', 'swimlog-workouts', 'swimlog-planned-workouts', 'swimlog-analytics', 'swimlog-health-summary', 'swimlog-garmin', 'swimlog-sync-health', 'swimlog-events', 'swimlog-privacy' ) as $visible_page ) {
 			$this->assertStringContainsString( "'$visible_page'", $menu );
 		}
 		foreach ( array( 'swimlog-upload', 'swimlog-manual-workout', 'swimlog-structured-workouts', 'swimlog-personal-bests', 'swimlog-training-volume', 'swimlog-training-trends', 'swimlog-pool-analytics', 'swimlog-goals', 'swimlog-locations', 'swimlog-settings', 'swimlog-shortcodes' ) as $grouped_page ) {
