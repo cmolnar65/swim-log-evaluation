@@ -114,7 +114,12 @@ final class SwimGoalsTest extends TestCase {
 		$this->assertStringContainsString( 'WHERE user_id = %d ORDER BY start_date DESC', $source );
 		$this->assertStringContainsString( "workout_type IN ('pool','open_water')", $source );
 		$this->assertStringContainsString( "p.course_unit = %s AND p.achieved_at >= %s AND p.achieved_at < %s", $source );
-		$this->assertStringNotContainsString( "AND p.stroke = %s", $source );
+		$performance_start = strpos( $source, 'private static function performance_progress' );
+		$distance_start = strpos( $source, 'private static function distance_progress' );
+		$this->assertNotFalse( $performance_start );
+		$this->assertNotFalse( $distance_start );
+		$this->assertStringNotContainsString( 'p.stroke = %s', substr( $source, $performance_start, $distance_start - $performance_start ) );
+		$this->assertStringContainsString( 'p.stroke = %s', $source );
 		$this->assertStringContainsString( 'AND user_id = %d', $source );
 		$this->assertStringContainsString( 'self::MONTHLY_DISTANCE === $goal[\'goal_type\']', $source );
 		$this->assertStringContainsString( 'self::WEEKLY_FREQUENCY === $goal[\'goal_type\']', $source );
