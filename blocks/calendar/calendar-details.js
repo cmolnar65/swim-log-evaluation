@@ -259,7 +259,6 @@
 	C.showCompletionCandidates = showCompletionCandidates;
 	C.parsePlanResponse = parsePlanResponse;
 	C.mutatePlan = mutatePlan;
-	C.report = report;
 	C.clipboardStatus = clipboardStatus;
 	C.validDestination = validDestination;
 	C.pastePlan = pastePlan;
