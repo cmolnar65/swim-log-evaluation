@@ -18,7 +18,7 @@ try {
         $user = wp_create_user( 'swimlog_ux_' . $name . '_' . wp_generate_password( 8, false ), wp_generate_password( 32 ) );
         if ( is_wp_error( $user ) ) throw new RuntimeException( 'Create usability owner.' );
         $users[$name] = (int) $user;
-        foreach ( array( 'swimlog_view_own_results', 'swimlog_manage_own_workouts', 'swimlog_manage_own_events', 'swimlog_manage_own_locations', 'swimlog_manage_settings', 'swimlog_upload_workouts' ) as $cap ) ( new WP_User( $user ) )->add_cap( $cap );
+        foreach ( array( 'swimlog_view_own_results', 'swimlog_manage_own_workouts', 'swimlog_manage_own_events', 'swimlog_manage_own_locations', 'swimlog_manage_settings', 'swimlog_upload_workouts' ) as $cap ) ( new WP_User( $user ) )->add_cap( $cap ); if ( 'owner' === $name ) ( new WP_User( $user ) )->add_cap( 'manage_options' );
     }
     $owner = $users['owner']; wp_set_current_user( $owner ); $date = wp_date( 'Y-m-d', time() + 86400 );
     $input = array( 'title' => 'Synthetic yard plan', 'planned_date' => $date, 'workout_type' => 'pool', 'pool_course' => 'yd', 'primary_stroke' => 'FR', 'planned_distance' => '2000', 'planned_distance_unit' => 'yd', 'pool_length_native' => '25', 'planned_duration' => '45:00.123', 'workout_instructions' => "8 x 250 FR\nSynthetic instruction", 'notes' => 'Synthetic original notes' );
