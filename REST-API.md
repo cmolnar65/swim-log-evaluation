@@ -261,6 +261,12 @@ If the workout does not exist or is not owned by the authenticated swimmer:
 {"code":"swimlog_rest_not_found","message":"Workout not found.","data":{"status":404}}
 ```
 
+## Swimming analytics access and privacy
+
+The private analytics routes in this section are available to the authenticated swimmer using either the existing REST API access permission or an owner-bound app token with the ordinary `read` scope. These routes do not accept a swimmer ID; analytics are calculated for the authenticated owner. Every successful response uses `Cache-Control: private, no-store`. App analytics access does not grant the separately consented `health:read` or `location:read` scopes.
+
+The routes reuse the plugin's existing records, Race Readiness, `Pool_Analytics`, and `Training_Trends` services. The API presents their existing calculations and does not estimate missing source readings.
+
 ## GET /personal-bests
 
 Returns current PBs for a course.
@@ -282,6 +288,8 @@ Response:
 
 Each PB row contains `distance_value`, `course_unit`, `stroke`, `duration_ms`, `achieved_at`, and `workout_id`. An `OVERALL` stroke row can represent the fastest stored performance at a distance across strokes.
 
+This is private, owner-scoped data and the response uses `Cache-Control: private, no-store`.
+
 ## GET /progression
 
 Returns chronological PB progression for an exact distance/course and optional stroke.
@@ -300,6 +308,8 @@ curl --user "wordpress_username:APPLICATION_PASSWORD" \
 Response fields: `distance_value`, `course_unit`, `stroke`, and `progression[]`. Each progression row uses the performance fields documented above.
 
 Invalid course returns HTTP 400 with code `swimlog_rest_course`. Invalid stroke returns HTTP 400 with code `swimlog_rest_stroke`. WordPress REST validation handles missing required parameters.
+
+The response is private, owner-scoped, and uses `Cache-Control: private, no-store`.
 
 ## GET /events
 
@@ -321,6 +331,8 @@ The top level also returns `lookback_days` (currently 42).
 The readiness object contains: `lookback_days`, `course_unit`, `stroke`, `event_distance`, `days_until_event`, `workout_count`, `length_count`, `distance_native`, `active_time_ms`, `last_workout_start`, `longest_recent_distance`, `longest_recent_duration_ms`, `longest_recent_workout_id`, `event_distance_or_longer`, `lifetime_pb_duration_ms`, `lifetime_pb_achieved_at`, `lifetime_pb_workout_id`, `recent_performance_count`, `recent_best_duration_ms`, `recent_best_achieved_at`, `recent_best_workout_id`, `recent_best_pace_100_ms`, `recent_average_pace_100_ms`, `latest_duration_ms`, `latest_achieved_at`, `latest_pace_100_ms`, `recent_change_ms`, `recent_change_percent`, `recent_best_vs_pb_ms`, `recent_best_vs_pb_percent`, and `descriptive_only`.
 
 Race Readiness is descriptive evidence, not a readiness score, race-time prediction, fitness estimate, or recovery assessment.
+
+The response is private, owner-scoped, and uses `Cache-Control: private, no-store`.
 
 ## GET /calendar
 
@@ -358,11 +370,18 @@ curl --user "wordpress_username:APPLICATION_PASSWORD" \
   "https://example.com/wp-json/swimlog/v1/analytics/pool?course=m&stroke=BR&months=6"
 ```
 
-Top-level fields are `filters`, `groups`, and `source_row_count`.
+Top-level fields are `filters`, `groups`, `repeat_trends`, and `source_row_count`. `filters` reports the effective `course`, `stroke`, `months`, `start`, and `end`; an unsupported course falls back to meters, an unsupported stroke removes the stroke filter, and months are clamped to 1–24. `source_row_count` counts the normalized active lengths selected by the effective course/stroke and date window.
 
-Each `groups[]` row contains `course_unit`, `pool_length`, `stroke`, `workout_count`, `active_lengths`, `distance_native`, `timed_lengths`, `avg_pace_100_ms`, `best_pace_100_ms`, `pace_consistency_cv`, `stroke_count_lengths`, `stroke_count_coverage_percent`, `avg_stroke_count`, `normalized_strokes_per_25`, `swolf_lengths`, `avg_swolf`, `metric_metadata`, and `months`. Monthly rows use the same metric rules.
+Each `groups[]` row contains `course_unit`, `pool_length`, `stroke`, `workout_count`, `active_lengths`, `distance_native`, `timed_lengths`, `avg_pace_100_ms`, `best_pace_100_ms`, `pace_consistency_cv`, `stroke_count_lengths`, `stroke_count_coverage_percent`, `avg_stroke_count`, `normalized_strokes_per_25`, `swolf_lengths`, `avg_swolf`, `metric_metadata`, and `months`. Each `months[]` row contains the same metrics plus `month`.
 
-Meters/yards, pool lengths, and strokes are kept separate. Missing timing/stroke counts are not estimated. `metric_metadata` documents units and provenance.
+`repeat_trends` compares measured repetitions within like-for-like groups and has two fields:
+
+- `rows[]`: one row per course, measured pool length, repeat distance, stroke, and month. Fields are `course_unit`, `pool_length`, `repeat_distance`, `stroke`, `month`, `full_month`, `repeat_workout_count`, `timed_repetition_count`, `avg_pace_100_ms`, `avg_workout_pace_cv`, `stroke_count_workout_count`, `stroke_count_samples`, `avg_stroke_count`, `previous_month`, `pace_change_ms`, `pace_change_percent`, `pace_cv_change_percentage_points`, and `stroke_count_change`.
+- `excluded`: counts for `inactive_length`, `missing_workout`, `invalid_course`, `missing_pool_length`, `missing_stroke`, `unknown_stroke`, `mixed_stroke`, `invalid_repeat_distance`, `missing_month`, `untimed_repetition`, `missing_stroke_count`, and `single_timed_repeat_workout`.
+
+Repeat pace requires at least two timed repetitions in a workout with the same measured course, pool length, repeat distance, and recognized individual stroke. Stroke-count averages use measured counts from eligible rows only. Month-to-month changes are provided only for adjacent complete calendar months; otherwise the comparison fields are `null`. Pace consistency is the average of each qualifying workout's pace coefficient of variation. Exclusion counts explain missing or incomparable readings and are not imputed.
+
+Meters/yards, pool lengths, repeat distances, and strokes are kept separate. `avg_pace_100_ms` and `best_pace_100_ms` are milliseconds per 100 native course units. `pace_consistency_cv` and repeat pace CV are percentages. Missing timing/stroke counts remain `null` or are represented in exclusions; they are never estimated. `metric_metadata` documents units and provenance. This private owner-scoped response uses `Cache-Control: private, no-store`.
 
 ## GET /analytics/training-trends
 
@@ -391,6 +410,8 @@ Top-level fields:
 Summary rows can contain `workout_count`, `distance_m`, `active_time_ms`, `pool_distance_m`, `open_water_distance_m`, `pool_workouts`, `open_water_workouts`, and `workouts_per_week`.
 
 A percentage comparison is `null` when the previous period is zero and the current period is nonzero. Training load means recorded volume only, not physiological stress, fitness, recovery, or injury risk.
+
+The response is private, owner-scoped, and uses `Cache-Control: private, no-store`. Analytics routes use the app token's ordinary `read` scope. They do not grant access to `/app/health-measurements` (`health:read`) or `/workouts/{id}/route` (`location:read`); those remain separate optional consents.
 
 ## Error handling
 
