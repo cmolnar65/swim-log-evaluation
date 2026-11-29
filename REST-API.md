@@ -20,7 +20,7 @@ WordPress/Application Password requests to the external data-portability routes 
 2. That user has the `swimlog_view_own_results` capability.
 3. That swimmer has explicitly enabled **REST API Access** under **Swim Training → Swimmer Configuration**.
 
-The Android app can instead use the dedicated PKCE-authorized bearer token described below. That token is also owner-bound, requires the same capability and REST API Access opt-in, and grants only its listed scopes. REST API Access defaults to OFF and is independent of **Public Results** and **Public Open-Water Routes**. In either mode, ownership is derived from the authenticated account/token; clients cannot select another swimmer.
+The Android app can instead use the dedicated PKCE-authorized bearer token described below. That token is also owner-bound, requires the same capability and REST API Access opt-in, and grants only its listed scopes. REST API Access defaults to OFF and is independent of **Public Results** and **Public Open-Water Routes**. With WordPress authentication, the owner is `get_current_user_id()`; with the app bearer, the owner is bound to the token. In either mode, clients cannot select another swimmer.
 
 `GET /calendar` is an internal authenticated calendar-data route and deliberately uses a separate permission callback. A swimmer with `swimlog_view_own_results` can read their own calendar without enabling REST API Access. A different swimmer ID is accepted only for a user with `swimlog_manage_all_users`. Public Results, Public Open-Water Routes, and REST API Access do not make another swimmer's calendar accessible. An Android app bearer token must also carry the `read` scope and the owner's REST API Access setting must remain enabled.
 
