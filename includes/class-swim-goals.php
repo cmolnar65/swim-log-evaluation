@@ -349,6 +349,173 @@ final class Swim_Goals {
 		);
 	}
 
+	private static function monthly_distance_progress( $goal ) {
+		global $wpdb;
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			"SELECT id,workout_start,total_distance_m FROM %i WHERE user_id = %d AND workout_type IN ('pool','open_water') AND total_distance_m IS NOT NULL AND workout_start >= %s AND workout_start < %s ORDER BY workout_start ASC,id ASC",
+			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+		) );
+		$by_month = array();
+		foreach ( (array) $rows as $row ) {
+			$distance = (float) $row->total_distance_m;
+			if ( ! is_finite( $distance ) || $distance <= 0 ) continue;
+			$key = substr( (string) $row->workout_start, 0, 7 );
+			$by_month[ $key ][] = $row;
+		}
+		$target = max( 0.001, (float) $goal['target_distance_m'] );
+		$cursor = new \DateTimeImmutable( substr( $goal['start_date'], 0, 7 ) . '-01', wp_timezone() );
+		$last = new \DateTimeImmutable( substr( $goal['end_date'], 0, 7 ) . '-01', wp_timezone() );
+		$periods = array();
+		while ( $cursor <= $last ) {
+			$key = $cursor->format( 'Y-m' );
+			$period_start = $cursor->format( 'Y-m-01' );
+			$period_end = $cursor->modify( 'last day of this month' )->format( 'Y-m-d' );
+			$meters = 0.0;
+			$completion = null;
+			$workout_id = null;
+			foreach ( $by_month[ $key ] ?? array() as $row ) {
+				$meters += (float) $row->total_distance_m;
+				if ( $meters >= $target ) {
+					$meters = $target;
+					$completion = substr( (string) $row->workout_start, 0, 10 );
+					$workout_id = (int) $row->id;
+					break;
+				}
+			}
+			if ( null !== $completion ) self::record_achievement( $goal, $key, $period_start, $period_end, $completion, $meters, null, null, $workout_id );
+			$achievement = self::achievement_for( $goal, $key );
+			$achieved = (bool) $achievement;
+			if ( $achieved ) { $meters = $target; $completion = $achievement->achievement_date; }
+			$period_goal = $goal; $period_goal['start_date'] = $period_start; $period_goal['end_date'] = $period_end;
+			$periods[] = array(
+				'key' => $key, 'label' => $cursor->format( 'F Y' ), 'start_date' => $period_start, 'end_date' => $period_end,
+				'progress_meters' => min( $target, $meters ), 'progress_percent' => min( 100.0, round( 100 * $meters / $target, 1 ) ),
+				'completion_date' => $completion, 'status' => self::status( $period_goal, $achieved ),
+			);
+			$cursor = $cursor->modify( '+1 month' );
+		}
+		$today = wp_date( 'Y-m-d', null, wp_timezone() );
+		$current = null;
+		foreach ( $periods as $period ) if ( $today >= $period['start_date'] && $today <= $period['end_date'] ) { $current = $period; break; }
+		if ( null === $current ) $current = $today < $goal['start_date'] ? reset( $periods ) : end( $periods );
+		$achieved_count = count( array_filter( $periods, static function ( $period ) { return 'achieved' === $period['status']; } ) );
+		$all_achieved = $periods && $achieved_count === count( $periods );
+		return array(
+			'progress_meters' => $current ? $current['progress_meters'] : 0.0,
+			'progress_percent' => $current ? $current['progress_percent'] : 0.0,
+			'best_pace_ms' => null, 'achieved_at' => null,
+			'completion_date' => $current['completion_date'] ?? null,
+			'status' => $all_achieved ? 'achieved' : self::status( $goal, false ),
+			'periods' => $periods, 'period_count' => count( $periods ), 'achievement_count' => $achieved_count,
+			'current_period' => $current ? $current['key'] : '',
+		);
+	}
+
+	private static function weekly_frequency_progress( $goal ) {
+		global $wpdb;
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			"SELECT w.id,w.workout_start FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id = w.user_id AND r.status = %s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id <> w.id AND (r.workout_id_a = w.id OR r.workout_id_b = w.id)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00',
+			Database::table( 'workout_reconciliations' ), 'linked'
+		) );
+		$by_date = array();
+		foreach ( (array) $rows as $row ) $by_date[ substr( (string) $row->workout_start, 0, 10 ) ][] = $row;
+		$frequency = max( 1, (int) $goal['frequency_per_week'] );
+		$cursor = new \DateTimeImmutable( $goal['start_date'], wp_timezone() );
+		$last = new \DateTimeImmutable( $goal['end_date'], wp_timezone() );
+		$periods = array();
+		while ( $cursor <= $last ) {
+			$period_start = $cursor->format( 'Y-m-d' );
+			$period_end = $cursor->modify( '+6 days' )->format( 'Y-m-d' );
+			$key = $period_start;
+			$count = 0;
+			$completion = null;
+			$workout_id = null;
+			$day = $cursor;
+			for ( $offset = 0; $offset < 7; $offset++ ) {
+				$date = $day->format( 'Y-m-d' );
+				foreach ( $by_date[ $date ] ?? array() as $row ) {
+					$count++;
+					if ( $count === $frequency ) { $completion = $date; $workout_id = (int) $row->id; }
+				}
+				$day = $day->modify( '+1 day' );
+			}
+			if ( null !== $completion ) self::record_achievement( $goal, $key, $period_start, $period_end, $completion, (float) $frequency, null, null, $workout_id );
+			$achievement = self::achievement_for( $goal, $key );
+			$achieved = (bool) $achievement;
+			if ( $achieved ) $completion = $achievement->achievement_date;
+			$period_goal = $goal; $period_goal['start_date'] = $period_start; $period_goal['end_date'] = $period_end;
+			$periods[] = array(
+				'key' => $key, 'label' => $period_start . ' – ' . $period_end, 'start_date' => $period_start, 'end_date' => $period_end,
+				'session_count' => $achieved ? $frequency : $count, 'target_sessions' => $frequency,
+				'progress_percent' => min( 100.0, round( 100 * min( $frequency, $count ) / $frequency, 1 ) ),
+				'completion_date' => $completion, 'status' => self::status( $period_goal, $achieved ),
+			);
+			$cursor = $cursor->modify( '+7 days' );
+		}
+		$today = wp_date( 'Y-m-d', null, wp_timezone() );
+		$current = null;
+		foreach ( $periods as $period ) if ( $today >= $period['start_date'] && $today <= $period['end_date'] ) { $current = $period; break; }
+		if ( null === $current ) $current = $today < $goal['start_date'] ? reset( $periods ) : end( $periods );
+		$achieved_count = count( array_filter( $periods, static function ( $period ) { return 'achieved' === $period['status']; } ) );
+		$all_achieved = $periods && $achieved_count === count( $periods );
+		return array(
+			'progress_meters' => null, 'progress_percent' => $periods ? round( 100 * $achieved_count / count( $periods ), 1 ) : 0.0,
+			'best_pace_ms' => null, 'achieved_at' => null,
+			'completion_date' => $current['completion_date'] ?? null,
+			'status' => $all_achieved ? 'achieved' : self::status( $goal, false ),
+			'periods' => $periods, 'period_count' => count( $periods ), 'achievement_count' => $achieved_count,
+			'current_period' => $current ? $current['key'] : '', 'current_session_count' => $current['session_count'] ?? 0,
+			'current_target_sessions' => $frequency,
+		);
+	}
+
+	private static function personal_best_progress( $goal ) {
+		global $wpdb;
+		$baseline = (int) ( $goal['baseline_duration_ms'] ?? 0 );
+		$target = (int) ( $goal['target_improvement_ms'] ?? 0 );
+		if ( $baseline <= 0 || $target <= 0 ) return array( 'best_pace_ms' => null, 'baseline_duration_ms' => $baseline, 'target_improvement_ms' => $target, 'current_best_duration_ms' => null, 'current_improvement_ms' => 0, 'progress_meters' => null, 'progress_percent' => 0.0, 'completion_date' => null, 'status' => self::status( $goal, false ) );
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND p.achieved_at >= %s ORDER BY p.achieved_at ASC,p.id ASC',
+			Database::table( 'performances' ), Database::table( 'workouts' ), $goal['user_id'], $goal['target_distance_value'], $goal['course_unit'], $goal['stroke'],
+			$goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (string) $goal['created_at']
+		) );
+		$best = null;
+		$qualifier = null;
+		$threshold = $baseline - $target;
+		foreach ( (array) $rows as $row ) {
+			$duration = (int) $row->duration_ms;
+			if ( null === $best || $duration < $best['duration_ms'] ) $best = array( 'id' => (int) $row->id, 'workout_id' => (int) $row->workout_id, 'duration_ms' => $duration, 'achieved_at' => (string) $row->achieved_at );
+			if ( null === $qualifier && $duration <= $threshold ) $qualifier = array( 'id' => (int) $row->id, 'workout_id' => (int) $row->workout_id, 'duration_ms' => $duration, 'achieved_at' => (string) $row->achieved_at );
+		}
+		$achievement = self::achievement_for( $goal, 'once' );
+		if ( null === $achievement && $qualifier ) {
+			self::record_achievement( $goal, 'once', $goal['start_date'], $goal['end_date'], substr( $qualifier['achieved_at'], 0, 10 ), (float) ( $baseline - $qualifier['duration_ms'] ), $qualifier['duration_ms'], $qualifier['id'], $qualifier['workout_id'] );
+			$achievement = self::achievement_for( $goal, 'once' );
+		}
+		$current_duration = null === $best ? null : $best['duration_ms'];
+		$improvement = null === $current_duration ? 0 : max( 0, $baseline - $current_duration );
+		if ( $achievement ) $improvement = max( $target, (int) round( (float) $achievement->achieved_value ) );
+		return array(
+			'baseline_duration_ms' => $baseline, 'target_improvement_ms' => $target,
+			'current_best_duration_ms' => $current_duration, 'current_improvement_ms' => $improvement,
+			'best_pace_ms' => $current_duration, 'progress_meters' => null,
+			'progress_percent' => $achievement ? 100.0 : min( 100.0, round( 100 * $improvement / $target, 1 ) ),
+			'completion_date' => $achievement ? $achievement->achievement_date : null,
+			'result_duration_ms' => $achievement ? $achievement->result_duration_ms : null,
+			'status' => self::status( $goal, (bool) $achievement ),
+		);
+	}
+
+	private static function current_personal_best( $user_id, $distance, $course, $stroke ) {
+		global $wpdb;
+		return Database::read( 'get_row', $wpdb->prepare(
+			' SELECT id,workout_id,duration_ms,achieved_at FROM %i WHERE user_id = %d AND distance_value = %d AND course_unit = %s AND stroke = %s ORDER BY duration_ms ASC,achieved_at ASC,id ASC LIMIT 1',
+			Database::table( 'performances' ), absint( $user_id ), absint( $distance ), $course, $stroke
+		) );
+	}
+
+
 	private static function status( $goal, $achieved ) {
 		if ( $achieved ) return 'achieved';
 		$today = wp_date( 'Y-m-d', null, wp_timezone() );
