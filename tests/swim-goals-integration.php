@@ -44,6 +44,7 @@ try {
 	$verify( 5000.0 === $single_workout_goal['progress_meters'] && 100.0 === $single_workout_goal['progress_percent'] && $past_later === $single_workout_goal['completion_date'] && 'achieved' === $single_workout_goal['status'], 'Single-workout goal uses the first qualifying swim, caps progress, and ignores the larger later workout.' );
 	$timed_distance = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT, 'course_unit' => 'm', 'target_distance' => '5000', 'target_duration_ms' => '5400000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic timed distance' ) );
 	$verify( ! is_wp_error( $timed_distance ) && $past_later === $timed_distance['completion_date'] && 5400000 === (int) $timed_distance['result_duration_ms'], 'A distance-and-time goal requires one swim to meet both limits and retains its recorded time.' ); $created_goals[] = $timed_distance['id'];
+	global $wpdb;
 	$timed_history = Database::read( 'get_row', $wpdb->prepare( 'SELECT workout_id,result_duration_ms FROM %i WHERE goal_id = %d AND user_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $timed_distance['id'], $owner, 'legacy' ) );
 	$verify( $timed_history && 5400000 === (int) $timed_history->result_duration_ms && (int) $timed_distance['completion_workout_id'] === (int) $timed_history->workout_id, 'Timed single-workout goals preserve the qualifying workout and elapsed time in immutable achievement history.' );
 	$duration_total = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '18000000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic five hours' ) );
@@ -88,7 +89,6 @@ try {
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
 	$verify( ! empty( array_filter( $monthly_markers, static function ( $marker ) use ( $monthly ) { return $marker['id'] === $monthly['id']; } ) ) && ! empty( array_filter( $frequency_markers, static function ( $marker ) use ( $frequency ) { return $marker['id'] === $frequency['id']; } ) ) && ! empty( array_filter( $pb_markers, static function ( $marker ) use ( $pb ) { return $marker['id'] === $pb['id'] && 'goal_due' === $marker['marker']; } ) ), 'Calendar exposes private monthly, weekly and PB goal markers in their date ranges.' );
 	$legacy_snapshot = Swim_Goals::get_for_user( $period['id'], $owner );
-	global $wpdb;
 	Database::write( 'delete', Database::table( 'goal_achievements' ), array( 'user_id' => $owner, 'goal_id' => $period['id'], 'period_key' => 'legacy' ) );
 	$verify( Swim_Goals::migrate_legacy_achievements(), 'Idempotent legacy achievement migration succeeds.' );
 	$restored_snapshot = Database::read( 'get_row', $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND goal_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $owner, $period['id'], 'legacy' ) );
@@ -123,4 +123,5 @@ try {
 	require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user( $owner ); wp_delete_user( $other );
 	$_GET = $get; wp_set_current_user( $old_user );
 }
+
 
