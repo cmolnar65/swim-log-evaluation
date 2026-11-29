@@ -27,6 +27,7 @@ final class Admin {
 		$this->submenu( 'swimlog-dashboard', __( 'Analytics', 'chriss-swim-training-progress-evaluation' ), 'swimlog_view_own_results', 'swimlog-analytics', 'analytics' );
 		$this->submenu( 'swimlog-dashboard', __( 'Health Summary', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', 'swimlog-health-summary', 'health_summary' );
 		$this->submenu( 'swimlog-dashboard', __( 'Garmin Connect', 'chriss-swim-training-progress-evaluation' ), 'swimlog_view_own_results', 'swimlog-garmin', 'garmin' );
+        $this->submenu( 'swimlog-dashboard', __( 'Sync Health', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', 'swimlog-sync-health', 'sync_health' );
 		$this->submenu( 'swimlog-dashboard', __( 'Events', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_events', 'swimlog-events', 'events' );
 		$this->submenu( 'swimlog-dashboard', __( 'Configuration', 'chriss-swim-training-progress-evaluation' ), 'swimlog_view_own_results', 'swimlog-privacy', 'privacy' );
 
@@ -89,6 +90,10 @@ final class Admin {
 
 
 
+    public function sync_health() {
+        require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-sync-health.php';
+        Admin_Sync_Health::render();
+    }
 	public function dashboard() {
 		require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-dashboard.php';
 		Admin_Dashboard::render();
