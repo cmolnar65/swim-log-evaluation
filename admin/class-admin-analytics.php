@@ -158,6 +158,8 @@ final class Admin_Analytics {
 		$months = max( 1, min( Pool_Analytics::MAX_LOOKBACK_MONTHS, $months ) );
 		$analytics = Pool_Analytics::for_user( $user_id, array( 'course' => $course, 'stroke' => $stroke, 'months' => $months ) );
 		$groups = $analytics['groups'];
+		$repeat_trends = $analytics['repeat_trends'];
+		$repeat_rows = $repeat_trends['rows'];
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only optional report columns.
         $additional = isset( $_GET['additional_metrics'] ) && '1' === $_GET['additional_metrics'];
 		$strokes = array(
@@ -268,6 +270,79 @@ final class Admin_Analytics {
 					<?php endforeach; endforeach; ?>
 					</tbody>
 				</table></div>
+
+                <h2><?php esc_html_e( 'Comparable Repeat-Length Trends', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+                <p><?php esc_html_e( 'Rows compare active repetitions with the same meter/yard course, measured pool length, measured repeat distance, and single stroke. Pace uses positive recorded times and includes only workouts with at least two comparable timed repetitions. Stroke averages use recorded counts only. Month changes compare adjacent complete calendar months in the same group; a negative pace change means a lower recorded time per 100 course units. The source does not identify interval-set boundaries, so this compares repeated active lengths within workouts and does not reconstruct prescribed sets. These are direct measurements and arithmetic comparisons, not training or coaching scores.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+                <?php if ( ! $repeat_rows ) : ?>
+                    <p><?php esc_html_e( 'No comparable repeat-length measurements are available for these filters and dates.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+                <?php else : ?>
+                    <div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped">
+                        <thead><tr>
+                            <th><?php esc_html_e( 'Month', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Pool length', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Repeat distance', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Stroke', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Workouts with 2+ timed repeats', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Timed repeats', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php echo esc_html( sprintf( /* translators: %s: course unit m or yd. */ __( 'Avg pace / 100 %s', 'chriss-swim-training-progress-evaluation' ), $course ) ); ?></th>
+                            <th><?php esc_html_e( 'Mean within-workout pace variation (CV)', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Stroke-count samples', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Avg strokes / repeat', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Pace change vs prior month', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                            <th><?php esc_html_e( 'Stroke-count change vs prior month', 'chriss-swim-training-progress-evaluation' ); ?></th>
+                        </tr></thead>
+                        <tbody>
+                        <?php foreach ( $repeat_rows as $repeat ) : ?>
+                            <tr>
+                                <td><?php echo esc_html( $repeat['month'] ); ?></td>
+                                <td><?php echo esc_html( Admin_UI::display_measurement( $repeat['pool_length'], $repeat['course_unit'] ) ); ?></td>
+                                <td><?php echo esc_html( Admin_UI::display_measurement( $repeat['repeat_distance'], $repeat['course_unit'] ) ); ?></td>
+                                <td><?php echo esc_html( $strokes[ $repeat['stroke'] ] ?? $repeat['stroke'] ); ?></td>
+                                <td><?php echo esc_html( (int) $repeat['repeat_workout_count'] ); ?></td>
+                                <td><?php echo esc_html( (int) $repeat['timed_repetition_count'] ); ?></td>
+                                <td><?php echo null !== $repeat['avg_pace_100_ms'] ? esc_html( Workout::format_duration( $repeat['avg_pace_100_ms'] ) ) : '—'; ?></td>
+                                <td><?php echo null !== $repeat['avg_workout_pace_cv'] ? esc_html( number_format_i18n( $repeat['avg_workout_pace_cv'], 1 ) . '%' ) : '—'; ?></td>
+                                <td><?php echo esc_html( (int) $repeat['stroke_count_samples'] ); ?></td>
+                                <td><?php echo null !== $repeat['avg_stroke_count'] ? esc_html( number_format_i18n( $repeat['avg_stroke_count'], 1 ) ) : '—'; ?></td>
+                                <td>
+                                    <?php if ( null !== $repeat['pace_change_ms'] ) : ?>
+                                        <?php $pace_change = (int) $repeat['pace_change_ms']; ?>
+                                        <?php echo esc_html( ( $pace_change >= 0 ? '+' : '−' ) . Workout::format_duration( abs( $pace_change ) ) . ( null !== $repeat['pace_change_percent'] ? ' (' . number_format_i18n( $repeat['pace_change_percent'], 1 ) . '%)' : '' ) ); ?>
+                                    <?php else : ?>—<?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ( null !== $repeat['stroke_count_change'] ) : ?>
+                                        <?php $stroke_change = (float) $repeat['stroke_count_change']; ?>
+                                        <?php echo esc_html( ( $stroke_change >= 0 ? '+' : '−' ) . number_format_i18n( abs( $stroke_change ), 1 ) ); ?>
+                                    <?php else : ?>—<?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table></div>
+                <?php endif; ?>
+                <?php
+                $exclusion_labels = array(
+                    'inactive_length' => __( 'non-active lengths', 'chriss-swim-training-progress-evaluation' ),
+                    'missing_workout' => __( 'missing workout IDs', 'chriss-swim-training-progress-evaluation' ),
+                    'invalid_course' => __( 'unknown courses', 'chriss-swim-training-progress-evaluation' ),
+                    'missing_pool_length' => __( 'missing measured pool lengths', 'chriss-swim-training-progress-evaluation' ),
+                    'missing_stroke' => __( 'missing strokes', 'chriss-swim-training-progress-evaluation' ),
+                    'unknown_stroke' => __( 'unknown strokes', 'chriss-swim-training-progress-evaluation' ),
+                    'mixed_stroke' => __( 'mixed-stroke lengths', 'chriss-swim-training-progress-evaluation' ),
+                    'invalid_repeat_distance' => __( 'missing or invalid repeat distances', 'chriss-swim-training-progress-evaluation' ),
+                    'missing_month' => __( 'unusable workout dates', 'chriss-swim-training-progress-evaluation' ),
+                    'untimed_repetition' => __( 'untimed lengths excluded from pace', 'chriss-swim-training-progress-evaluation' ),
+                    'single_timed_repeat_workout' => __( 'single timed lengths excluded from pace consistency', 'chriss-swim-training-progress-evaluation' ),
+                    'missing_stroke_count' => __( 'missing stroke counts excluded from stroke averages', 'chriss-swim-training-progress-evaluation' ),
+                );
+                $exclusion_notes = array();
+                foreach ( $exclusion_labels as $reason => $label ) {
+                    $count = (int) ( $repeat_trends['excluded'][ $reason ] ?? 0 );
+                    if ( $count > 0 ) $exclusion_notes[] = sprintf( '%1$s: %2$d', $label, $count );
+                }
+                ?>
+                <?php if ( $exclusion_notes ) : ?><details class="swimlog-metric-help"><summary><?php esc_html_e( 'Excluded or unmeasured readings', 'chriss-swim-training-progress-evaluation' ); ?></summary><p><?php echo esc_html( implode( ' · ', $exclusion_notes ) ); ?></p></details><?php endif; ?>
 			<?php endif; ?>
 		</div>
 		<?php

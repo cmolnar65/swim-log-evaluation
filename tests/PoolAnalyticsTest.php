@@ -97,6 +97,65 @@ final class PoolAnalyticsTest extends TestCase {
 		$this->assertEqualsWithDelta( 34.5, $groups[0]['months'][1]['avg_swolf'], 0.001 );
 	}
 
+	public function test_repeat_analysis_uses_only_comparable_timed_repetitions_and_measured_stroke_counts() {
+		$rows = array(
+			$this->row( array( 'workout_id' => 1, 'sequence_no' => 1, 'workout_start' => '2026-10-05 06:00:00', 'elapsed_time_ms' => 20000, 'stroke_count' => 10 ) ),
+			$this->row( array( 'workout_id' => 1, 'sequence_no' => 2, 'workout_start' => '2026-10-05 06:00:00', 'elapsed_time_ms' => 22000, 'stroke_count' => 11 ) ),
+			$this->row( array( 'workout_id' => 2, 'sequence_no' => 1, 'workout_start' => '2026-10-06 06:00:00', 'elapsed_time_ms' => 30000, 'stroke_count' => 13 ) ),
+			$this->row( array( 'workout_id' => 2, 'sequence_no' => 2, 'workout_start' => '2026-10-06 06:00:00', 'elapsed_time_ms' => null, 'stroke_count' => null ) ),
+			$this->row( array( 'workout_id' => 3, 'sequence_no' => 1, 'workout_start' => '2026-10-07 06:00:00', 'pool_length_unit' => 'yd', 'original_pool_length' => 25, 'pool_length_m' => 22.86, 'distance_m' => 22.86, 'elapsed_time_ms' => 19000, 'stroke' => 'FR' ) ),
+			$this->row( array( 'workout_id' => 3, 'sequence_no' => 2, 'workout_start' => '2026-10-07 06:00:00', 'pool_length_unit' => 'yd', 'original_pool_length' => 25, 'pool_length_m' => 22.86, 'distance_m' => 22.86, 'elapsed_time_ms' => 20000, 'stroke' => 'FR' ) ),
+			$this->row( array( 'workout_id' => 4, 'stroke' => 'MIXED' ) ),
+			$this->row( array( 'workout_id' => 5, 'stroke' => 'UNKNOWN' ) ),
+			$this->row( array( 'workout_id' => 6, 'original_pool_length' => 0, 'pool_length_m' => 0 ) ),
+		);
+		$analysis = Pool_Analytics::aggregate_repetition_rows( $rows, array( 'start' => '2026-10-01 00:00:00', 'end' => '2026-10-31 23:59:59' ) );
+		$this->assertCount( 2, $analysis['rows'], 'Meter and yard course groups remain separate.' );
+		$meters = $analysis['rows'][0];
+		$this->assertSame( 'm', $meters['course_unit'] );
+		$this->assertSame( 1, $meters['repeat_workout_count'], 'A workout with one timed length is excluded from pace repetition metrics.' );
+		$this->assertSame( 2, $meters['timed_repetition_count'] );
+		$this->assertSame( 84000, $meters['avg_pace_100_ms'] );
+		$this->assertEqualsWithDelta( 4.7619, $meters['avg_workout_pace_cv'], 0.001 );
+		$this->assertSame( 3, $meters['stroke_count_samples'], 'Only recorded stroke counts from otherwise comparable lengths contribute.' );
+		$this->assertEqualsWithDelta( 11.3333, $meters['avg_stroke_count'], 0.001 );
+		$this->assertSame( 1, $analysis['excluded']['single_timed_repeat_workout'] );
+		$this->assertSame( 1, $analysis['excluded']['untimed_repetition'] );
+		$this->assertSame( 1, $analysis['excluded']['mixed_stroke'] );
+		$this->assertSame( 1, $analysis['excluded']['unknown_stroke'] );
+		$this->assertSame( 1, $analysis['excluded']['missing_pool_length'] );
+	}
+
+	public function test_monthly_repeat_pace_and_stroke_changes_use_only_adjacent_complete_months() {
+		$rows = array();
+		foreach ( array( '2026-09' => array( 20000, 12 ), '2026-10' => array( 19000, 11 ) ) as $month => $values ) {
+			$rows[] = $this->row( array( 'workout_id' => 1, 'sequence_no' => 1, 'workout_start' => $month . '-05 06:00:00', 'stroke' => 'FR', 'elapsed_time_ms' => $values[0], 'stroke_count' => $values[1] ) );
+			$rows[] = $this->row( array( 'workout_id' => 1, 'sequence_no' => 2, 'workout_start' => $month . '-05 06:00:00', 'stroke' => 'FR', 'elapsed_time_ms' => $values[0], 'stroke_count' => $values[1] ) );
+		}
+		$window = array( 'start' => '2026-09-01 00:00:00', 'end' => '2026-10-31 23:59:59' );
+		$analysis = Pool_Analytics::aggregate_repetition_rows( $rows, $window );
+		$this->assertCount( 2, $analysis['rows'] );
+		$october = $analysis['rows'][1];
+		$this->assertSame( '2026-10', $october['month'] );
+		$this->assertSame( '2026-09', $october['previous_month'] );
+		$this->assertSame( -4000, $october['pace_change_ms'] );
+		$this->assertSame( -5.0, $october['pace_change_percent'] );
+		$this->assertSame( -1.0, $october['stroke_count_change'] );
+
+		$partial_window = Pool_Analytics::aggregate_repetition_rows( $rows, array( 'start' => '2026-09-15 00:00:00', 'end' => '2026-10-20 23:59:59' ) );
+		$this->assertNull( $partial_window['rows'][1]['previous_month'] );
+		$this->assertNull( $partial_window['rows'][1]['pace_change_ms'], 'Partial calendar months are not used for interval comparisons.' );
+	}
+
+	public function test_repeat_analysis_ui_explains_comparison_eligibility_and_exclusions() {
+		$analytics_admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-analytics.php' );
+		$this->assertStringContainsString( 'Comparable Repeat-Length Trends', $analytics_admin );
+		$this->assertStringContainsString( 'at least two comparable timed repetitions', $analytics_admin );
+		$this->assertStringContainsString( 'adjacent complete calendar months', $analytics_admin );
+		$this->assertStringContainsString( 'does not reconstruct prescribed sets', $analytics_admin );
+		$this->assertStringContainsString( 'Excluded or unmeasured readings', $analytics_admin );
+	}
+
 	public function test_database_query_is_user_scoped_pool_only_and_source_agnostic() {
 		$code = file_get_contents( dirname( __DIR__ ) . '/includes/class-pool-analytics.php' );
 		$this->assertStringContainsString( 'WHERE w.user_id=%d', $code );

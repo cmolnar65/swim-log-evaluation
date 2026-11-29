@@ -84,8 +84,189 @@ final class Pool_Analytics {
 				'end' => $end->format( 'Y-m-d H:i:s' ),
 			),
 			'groups' => self::aggregate_rows( $rows ),
+			'repeat_trends' => self::aggregate_repetition_rows( $rows, array( 'start' => $start->format( 'Y-m-d H:i:s' ), 'end' => $end->format( 'Y-m-d H:i:s' ) ) ),
 			'source_row_count' => count( $rows ),
 		);
+	}
+
+	/**
+	 * Summarize like-for-like repeat lengths and adjacent-month changes.
+	 *
+	 * A repetition is an active length with an owner workout, measured course,
+	 * measured pool length, positive measured length distance, and one known
+	 * stroke. Pace metrics additionally require positive recorded timing and at
+	 * least two comparable timed lengths in the same workout.
+	 */
+	public static function aggregate_repetition_rows( $rows, $window = array() ) {
+		$groups = array();
+		$excluded = array(
+			'inactive_length' => 0,
+			'missing_workout' => 0,
+			'invalid_course' => 0,
+			'missing_pool_length' => 0,
+			'missing_stroke' => 0,
+			'unknown_stroke' => 0,
+			'mixed_stroke' => 0,
+			'invalid_repeat_distance' => 0,
+			'missing_month' => 0,
+			'untimed_repetition' => 0,
+			'missing_stroke_count' => 0,
+			'single_timed_repeat_workout' => 0,
+		);
+		$start = trim( (string) ( $window['start'] ?? '' ) );
+		$end = trim( (string) ( $window['end'] ?? '' ) );
+		$utc = new \DateTimeZone( 'UTC' );
+
+		foreach ( (array) $rows as $row ) {
+			if ( 'active' !== (string) ( $row->length_type ?? 'active' ) ) { $excluded['inactive_length']++; continue; }
+			$workout_id = absint( $row->workout_id ?? 0 );
+			if ( ! $workout_id ) { $excluded['missing_workout']++; continue; }
+			$course = (string) ( $row->pool_length_unit ?? '' );
+			if ( ! in_array( $course, array( 'm', 'yd' ), true ) ) { $excluded['invalid_course']++; continue; }
+			$pool_native = (float) ( $row->original_pool_length ?? 0 );
+			if ( $pool_native <= 0 ) {
+				$pool_m = (float) ( $row->pool_length_m ?? 0 );
+				$pool_native = 'yd' === $course ? $pool_m / 0.9144 : $pool_m;
+			}
+			if ( $pool_native <= 0 ) { $excluded['missing_pool_length']++; continue; }
+			$stroke = strtoupper( trim( (string) ( $row->stroke ?? '' ) ) );
+			if ( '' === $stroke ) { $excluded['missing_stroke']++; continue; }
+			if ( 'UNKNOWN' === $stroke ) { $excluded['unknown_stroke']++; continue; }
+			if ( 'MIXED' === $stroke ) { $excluded['mixed_stroke']++; continue; }
+			if ( ! in_array( $stroke, array( 'FR', 'BR', 'BACK', 'FLY' ), true ) ) { $excluded['unknown_stroke']++; continue; }
+			$distance_m = (float) ( $row->distance_m ?? 0 );
+			if ( $distance_m <= 0 ) { $excluded['invalid_repeat_distance']++; continue; }
+			$repeat_distance = 'yd' === $course ? $distance_m / 0.9144 : $distance_m;
+			$pool_native = round( $pool_native, 3 );
+			$repeat_distance = round( $repeat_distance, 3 );
+			$month = substr( (string) ( $row->workout_start ?? '' ), 0, 7 );
+			if ( ! preg_match( '/^\\d{4}-(?:0[1-9]|1[0-2])$/D', $month ) ) { $excluded['missing_month']++; continue; }
+
+			$month_date = \DateTimeImmutable::createFromFormat( '!Y-m-d', $month . '-01', $utc );
+			$month_start = $month_date ? $month_date->format( 'Y-m-d 00:00:00' ) : '';
+			$next_month_start = $month_date ? $month_date->modify( '+1 month' )->format( 'Y-m-d 00:00:00' ) : '';
+			$month_end_date = $month_date ? new \DateTimeImmutable( $next_month_start, $utc ) : null;
+			$month_end = $month_end_date ? $month_end_date->modify( '-1 second' )->format( 'Y-m-d H:i:s' ) : '';
+			$full_month = '' === $start || '' === $end || ( $month_start >= $start && $month_end <= $end );
+
+			$key = $course . '|' . number_format( $pool_native, 3, '.', '' ) . '|' . number_format( $repeat_distance, 3, '.', '' ) . '|' . $stroke;
+			if ( ! isset( $groups[ $key ] ) ) {
+				$groups[ $key ] = array( 'course_unit' => $course, 'pool_length' => $pool_native, 'repeat_distance' => $repeat_distance, 'stroke' => $stroke, 'months' => array() );
+			}
+			if ( ! isset( $groups[ $key ]['months'][ $month ] ) ) {
+				$groups[ $key ]['months'][ $month ] = array( 'full_month' => $full_month, 'workouts' => array() );
+			}
+			if ( ! isset( $groups[ $key ]['months'][ $month ]['workouts'][ $workout_id ] ) ) {
+				$groups[ $key ]['months'][ $month ]['workouts'][ $workout_id ] = array(
+					'timed_repetitions' => 0, 'pace_sum' => 0.0, 'pace_sum_squares' => 0.0,
+					'elapsed_ms' => 0, 'timed_distance' => 0.0,
+					'stroke_count_sum' => 0.0, 'stroke_count_samples' => 0,
+				);
+			}
+			$bucket =& $groups[ $key ]['months'][ $month ]['workouts'][ $workout_id ];
+			$elapsed = null !== ( $row->elapsed_time_ms ?? null ) ? (int) $row->elapsed_time_ms : 0;
+			if ( $elapsed > 0 ) {
+				$pace = $elapsed / ( $repeat_distance / 100 );
+				$bucket['timed_repetitions']++;
+				$bucket['pace_sum'] += $pace;
+				$bucket['pace_sum_squares'] += $pace * $pace;
+				$bucket['elapsed_ms'] += $elapsed;
+				$bucket['timed_distance'] += $repeat_distance;
+			} else {
+				$excluded['untimed_repetition']++;
+			}
+			$count = $row->stroke_count ?? null;
+			if ( null !== $count && '' !== $count && is_numeric( $count ) && (float) $count >= 0 ) {
+				$bucket['stroke_count_sum'] += (float) $count;
+				$bucket['stroke_count_samples']++;
+			} else {
+				$excluded['missing_stroke_count']++;
+			}
+			unset( $bucket );
+		}
+
+		$out = array();
+		foreach ( $groups as $group ) {
+			ksort( $group['months'] );
+			$months = array();
+			foreach ( $group['months'] as $month => $month_data ) {
+				$repeat_workouts = 0;
+				$timed_repetitions = 0;
+				$elapsed_ms = 0;
+				$timed_distance = 0.0;
+				$workout_cv_sum = 0.0;
+				$workout_cv_count = 0;
+				$stroke_sum = 0.0;
+				$stroke_samples = 0;
+				$stroke_workouts = 0;
+				foreach ( $month_data['workouts'] as $workout ) {
+					if ( $workout['stroke_count_samples'] > 0 ) {
+						$stroke_sum += $workout['stroke_count_sum'];
+						$stroke_samples += $workout['stroke_count_samples'];
+						$stroke_workouts++;
+					}
+					if ( $workout['timed_repetitions'] < 2 ) {
+						if ( 1 === $workout['timed_repetitions'] ) $excluded['single_timed_repeat_workout']++;
+						continue;
+					}
+					$repeat_workouts++;
+					$timed_repetitions += $workout['timed_repetitions'];
+					$elapsed_ms += $workout['elapsed_ms'];
+					$timed_distance += $workout['timed_distance'];
+					$mean_pace = $workout['pace_sum'] / $workout['timed_repetitions'];
+					$variance = max( 0.0, ( $workout['pace_sum_squares'] / $workout['timed_repetitions'] ) - ( $mean_pace * $mean_pace ) );
+					if ( $mean_pace > 0 ) {
+						$workout_cv_sum += ( sqrt( $variance ) / $mean_pace ) * 100;
+						$workout_cv_count++;
+					}
+				}
+				$months[ $month ] = array(
+					'month' => $month,
+					'full_month' => $month_data['full_month'],
+					'repeat_workout_count' => $repeat_workouts,
+					'timed_repetition_count' => $timed_repetitions,
+					'avg_pace_100_ms' => $timed_distance > 0 ? (int) round( $elapsed_ms / ( $timed_distance / 100 ) ) : null,
+					'avg_workout_pace_cv' => $workout_cv_count ? $workout_cv_sum / $workout_cv_count : null,
+					'stroke_count_workout_count' => $stroke_workouts,
+					'stroke_count_samples' => $stroke_samples,
+					'avg_stroke_count' => $stroke_samples ? $stroke_sum / $stroke_samples : null,
+				);
+			}
+
+			foreach ( $months as $month => &$current ) {
+				$date = \DateTimeImmutable::createFromFormat( '!Y-m-d', $month . '-01', $utc );
+				$previous_month = $date ? $date->modify( '-1 month' )->format( 'Y-m' ) : '';
+				$previous = $months[ $previous_month ] ?? null;
+				$current['previous_month'] = null;
+				$current['pace_change_ms'] = null;
+				$current['pace_change_percent'] = null;
+				$current['pace_cv_change_percentage_points'] = null;
+				$current['stroke_count_change'] = null;
+				if ( $previous && $current['full_month'] && $previous['full_month'] ) {
+					$current['previous_month'] = $previous_month;
+					if ( null !== $current['avg_pace_100_ms'] && null !== $previous['avg_pace_100_ms'] && $previous['avg_pace_100_ms'] > 0 ) {
+						$current['pace_change_ms'] = $current['avg_pace_100_ms'] - $previous['avg_pace_100_ms'];
+						$current['pace_change_percent'] = ( $current['pace_change_ms'] / $previous['avg_pace_100_ms'] ) * 100;
+					}
+					if ( null !== $current['avg_workout_pace_cv'] && null !== $previous['avg_workout_pace_cv'] ) $current['pace_cv_change_percentage_points'] = $current['avg_workout_pace_cv'] - $previous['avg_workout_pace_cv'];
+					if ( null !== $current['avg_stroke_count'] && null !== $previous['avg_stroke_count'] ) $current['stroke_count_change'] = $current['avg_stroke_count'] - $previous['avg_stroke_count'];
+				}
+				$current['full_month'] = (bool) $current['full_month'];
+				$out[] = array_merge(
+					array( 'course_unit' => $group['course_unit'], 'pool_length' => $group['pool_length'], 'repeat_distance' => $group['repeat_distance'], 'stroke' => $group['stroke'] ),
+					$current
+				);
+			}
+			unset( $current );
+		}
+		usort( $out, static function ( $a, $b ) {
+			return strcmp( $a['month'], $b['month'] )
+				?: strcmp( $a['course_unit'], $b['course_unit'] )
+				?: ( $a['pool_length'] <=> $b['pool_length'] )
+				?: ( $a['repeat_distance'] <=> $b['repeat_distance'] )
+				?: strcmp( $a['stroke'], $b['stroke'] );
+		} );
+		return array( 'rows' => $out, 'excluded' => $excluded );
 	}
 
 	/**
