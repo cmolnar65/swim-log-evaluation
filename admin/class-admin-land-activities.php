@@ -64,6 +64,7 @@ final class Admin_Land_Activities {
         ?><div class="wrap swimlog-admin swimlog-land-activity"><h1><?php echo esc_html( $labels[$workout->workout_type] ); ?></h1>
         <p><a href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-workouts' ) ); ?>"><?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
         <div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><tbody><?php foreach ( $fields as $label => $value ) : ?><tr><th><?php echo esc_html( $label ); ?></th><td><?php echo esc_html( '' === $value ? '—' : $value ); ?></td></tr><?php endforeach; ?></tbody></table></div>
+        <?php require_once __DIR__ . '/class-admin-workout-import-diagnostics.php'; Admin_Workout_Import_Diagnostics::render( $owner, (int) $workout->id ); ?>
         <h2><?php esc_html_e( 'GPS Route', 'chriss-swim-training-progress-evaluation' ); ?></h2>
         <?php $svg = Admin_Workouts::activity_route_svg( $points ); ?>
         <?php if ( '' !== $svg ) : ?>
