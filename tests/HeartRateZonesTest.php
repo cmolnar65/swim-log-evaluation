@@ -47,12 +47,13 @@ final class HeartRateZonesTest extends TestCase {
 		$samples = array(
 			array( 'timestamp' => 1000, 'bpm' => 0 ),
 			array( 'timestamp' => 1001, 'bpm' => 80 ),
-			array( 'timestamp' => 1002, 'bpm' => 255 ),
-			array( 'timestamp' => 1003, 'bpm' => 100 ),
+			array( 'timestamp' => 1002, 'bpm' => 100 ),
+			array( 'timestamp' => 1003, 'bpm' => 255 ),
+			array( 'timestamp' => 1004, 'bpm' => 100 ),
 		);
 		$result = Heart_Rate_Zones::analyze( $samples, array( 79, 95, 111, 126, 142 ), 10000 );
-		$this->assertSame( 2000, $result['coverage_ms'] );
+		$this->assertSame( 3000, $result['coverage_ms'] );
 		$this->assertSame( 1000, $result['zones'][0]['duration_ms'] );
-		$this->assertSame( 1000, $result['zones'][1]['duration_ms'] );
+		$this->assertSame( 2000, $result['zones'][1]['duration_ms'] );
 	}
 }
