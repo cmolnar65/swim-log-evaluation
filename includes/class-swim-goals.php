@@ -182,13 +182,102 @@ final class Swim_Goals {
 		$goal['target_distance_m'] = null === ( $goal['target_distance_m'] ?? null ) ? null : (float) $goal['target_distance_m'];
 		$goal['target_distance_value'] = null === ( $goal['target_distance_value'] ?? null ) ? null : absint( $goal['target_distance_value'] );
 		$goal['target_pace_ms'] = null === ( $goal['target_pace_ms'] ?? null ) ? null : absint( $goal['target_pace_ms'] );
-		if ( self::SINGLE === $goal['goal_type'] ) {
-			$progress = self::performance_progress( $goal );
-		} else {
-			$progress = self::distance_progress( $goal );
+		$goal['frequency_per_week'] = null === ( $goal['frequency_per_week'] ?? null ) ? null : absint( $goal['frequency_per_week'] );
+		$goal['baseline_performance_id'] = null === ( $goal['baseline_performance_id'] ?? null ) ? null : absint( $goal['baseline_performance_id'] );
+		$goal['baseline_duration_ms'] = null === ( $goal['baseline_duration_ms'] ?? null ) ? null : absint( $goal['baseline_duration_ms'] );
+		$goal['target_improvement_ms'] = null === ( $goal['target_improvement_ms'] ?? null ) ? null : absint( $goal['target_improvement_ms'] );
+
+		if ( self::SINGLE === $goal['goal_type'] ) $progress = self::performance_progress( $goal );
+		elseif ( self::MONTHLY_DISTANCE === $goal['goal_type'] ) $progress = self::monthly_distance_progress( $goal );
+		elseif ( self::WEEKLY_FREQUENCY === $goal['goal_type'] ) $progress = self::weekly_frequency_progress( $goal );
+		elseif ( self::PB_IMPROVEMENT === $goal['goal_type'] ) $progress = self::personal_best_progress( $goal );
+		else $progress = self::distance_progress( $goal );
+
+		if ( in_array( $goal['goal_type'], array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT ), true ) ) {
+			if ( 'achieved' === $progress['status'] && ! self::achievement_for( $goal, 'legacy' ) ) self::record_legacy_achievement( $goal, $progress );
+			$achievement = self::achievement_for( $goal, 'legacy' );
+			if ( $achievement ) {
+				$progress['completion_date'] = $achievement->achievement_date;
+				$progress['status'] = 'achieved';
+				if ( self::SINGLE !== $goal['goal_type'] ) {
+					$progress['progress_meters'] = (float) $goal['target_distance_m'];
+					$progress['progress_percent'] = 100.0;
+				}
+			}
 		}
 		return array_merge( $goal, $progress );
 	}
+
+	/** Snapshot achieved legacy goals once during the 2.1 migration; existing goal rows are untouched. */
+	public static function migrate_legacy_achievements() {
+		global $wpdb;
+		$last_id = 0;
+		$types = array( self::SINGLE, self::PERIOD, self::SINGLE_WORKOUT );
+		do {
+			$rows = Database::read( 'get_results', $wpdb->prepare(
+				' SELECT * FROM %i WHERE id > %d AND goal_type IN (%s,%s,%s) ORDER BY id ASC LIMIT 100',
+				Database::table( 'goals' ), $last_id, $types[0], $types[1], $types[2]
+			) );
+			foreach ( (array) $rows as $row ) {
+				$goal = get_object_vars( $row );
+				$last_id = (int) $goal['id'];
+				if ( self::achievement_for( $goal, 'legacy' ) ) continue;
+				$progress = self::SINGLE === $goal['goal_type'] ? self::performance_progress( $goal ) : self::distance_progress( $goal );
+				if ( 'achieved' === $progress['status'] && ! self::record_legacy_achievement( $goal, $progress ) ) return false;
+			}
+		} while ( count( (array) $rows ) === 100 );
+		return true;
+	}
+
+	private static function record_legacy_achievement( $goal, $progress ) {
+		$result_duration = null;
+		$performance_id = null;
+		$workout_id = null;
+		if ( self::SINGLE === $goal['goal_type'] && ! empty( $progress['completion_date'] ) ) {
+			global $wpdb;
+			$row = Database::read( 'get_row', $wpdb->prepare(
+				' SELECT id,workout_id,duration_ms FROM %i WHERE user_id = %d AND distance_value = %d AND course_unit = %s AND achieved_at >= %s AND achieved_at < %s AND duration_ms * 100 <= %d * %d ORDER BY achieved_at ASC,id ASC LIMIT 1',
+				Database::table( 'performances' ), (int) $goal['user_id'], (int) $goal['target_distance_value'], $goal['course_unit'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (int) $goal['target_pace_ms'], (int) $goal['target_distance_value']
+			) );
+			if ( $row ) { $result_duration = (int) $row->duration_ms; $performance_id = (int) $row->id; $workout_id = (int) $row->workout_id; }
+		}
+		$value = self::SINGLE === $goal['goal_type'] ? null : (float) $goal['target_distance_m'];
+		return self::record_achievement( $goal, 'legacy', (string) $goal['start_date'], (string) $goal['end_date'], (string) $progress['completion_date'], $value, $result_duration, $performance_id, $workout_id );
+	}
+
+	private static function record_achievement( $goal, $period_key, $period_start, $period_end, $achievement_date, $value = null, $duration = null, $performance_id = null, $workout_id = null ) {
+		if ( empty( $goal['id'] ) || empty( $goal['user_id'] ) || ! self::valid_date( $achievement_date ) ) return false;
+		$data = array(
+			'goal_id' => (int) $goal['id'], 'user_id' => (int) $goal['user_id'], 'period_key' => (string) $period_key,
+			'period_start' => (string) $period_start, 'period_end' => (string) $period_end, 'achievement_date' => (string) $achievement_date,
+			'achieved_value' => null === $value ? null : (float) $value,
+			'result_duration_ms' => null === $duration ? null : (int) $duration,
+			'performance_id' => null === $performance_id ? null : (int) $performance_id,
+			'workout_id' => null === $workout_id ? null : (int) $workout_id,
+			'created_at_utc' => gmdate( 'Y-m-d H:i:s' ),
+		);
+		$inserted = Database::write( 'insert', Database::table( 'goal_achievements' ), $data );
+		if ( false !== $inserted ) return true;
+		return (bool) self::achievement_for( $goal, $period_key );
+	}
+
+	private static function achievement_for( $goal, $period_key ) {
+		global $wpdb;
+		if ( empty( $goal['id'] ) || empty( $goal['user_id'] ) ) return null;
+		return Database::read( 'get_row', $wpdb->prepare(
+			' SELECT * FROM %i WHERE user_id = %d AND goal_id = %d AND period_key = %s',
+			Database::table( 'goal_achievements' ), (int) $goal['user_id'], (int) $goal['id'], (string) $period_key
+		) );
+	}
+
+	private static function achievements_for_goal( $goal ) {
+		global $wpdb;
+		return Database::read( 'get_results', $wpdb->prepare(
+			' SELECT * FROM %i WHERE user_id = %d AND goal_id = %d ORDER BY period_start ASC,period_key ASC',
+			Database::table( 'goal_achievements' ), (int) $goal['user_id'], (int) $goal['id']
+		) );
+	}
+
 
 	private static function performance_progress( $goal ) {
 		global $wpdb;
