@@ -631,7 +631,7 @@ final class Swim_Goals {
 		$target = (int) ( $goal['target_improvement_ms'] ?? 0 );
 		if ( $baseline <= 0 || $target <= 0 ) return array( 'best_pace_ms' => null, 'baseline_duration_ms' => $baseline, 'target_improvement_ms' => $target, 'current_best_duration_ms' => null, 'current_improvement_ms' => 0, 'progress_meters' => null, 'progress_percent' => 0.0, 'completion_date' => null, 'status' => self::status( $goal, false ) );
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND p.achieved_at >= %s ORDER BY p.achieved_at ASC,p.id ASC',
+			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND p.achieved_at >= %s AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' ) . ' ORDER BY p.achieved_at ASC,p.id ASC',
 			Database::table( 'performances' ), Database::table( 'workouts' ), $goal['user_id'], $goal['target_distance_value'], $goal['course_unit'], $goal['stroke'],
 			$goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (string) $goal['created_at']
 		) );
@@ -650,23 +650,24 @@ final class Swim_Goals {
 		}
 		$current_duration = null === $best ? null : $best['duration_ms'];
 		$improvement = null === $current_duration ? 0 : max( 0, $baseline - $current_duration );
+		$completed = $achievement || $qualifier;
 		if ( $achievement ) $improvement = max( $target, (int) round( (float) $achievement->achieved_value ) );
 		return array(
 			'baseline_duration_ms' => $baseline, 'target_improvement_ms' => $target,
 			'current_best_duration_ms' => $current_duration, 'current_improvement_ms' => $improvement,
 			'best_pace_ms' => $current_duration, 'progress_meters' => null,
-			'progress_percent' => $achievement ? 100.0 : min( 100.0, round( 100 * $improvement / $target, 1 ) ),
-			'completion_date' => $achievement ? $achievement->achievement_date : null,
-			'result_duration_ms' => $achievement ? $achievement->result_duration_ms : null,
-			'status' => self::status( $goal, (bool) $achievement ),
+			'progress_percent' => $completed ? 100.0 : min( 100.0, round( 100 * $improvement / $target, 1 ) ),
+			'completion_date' => $achievement ? $achievement->achievement_date : ( $qualifier ? substr( $qualifier['achieved_at'], 0, 10 ) : null ),
+			'result_duration_ms' => $achievement ? $achievement->result_duration_ms : ( $qualifier ? $qualifier['duration_ms'] : null ),
+			'status' => self::status( $goal, (bool) $completed ),
 		);
 	}
 
 	private static function current_personal_best( $user_id, $distance, $course, $stroke ) {
 		global $wpdb;
 		return Database::read( 'get_row', $wpdb->prepare(
-			' SELECT id,workout_id,duration_ms,achieved_at FROM %i WHERE user_id = %d AND distance_value = %d AND course_unit = %s AND stroke = %s ORDER BY duration_ms ASC,achieved_at ASC,id ASC LIMIT 1',
-			Database::table( 'performances' ), absint( $user_id ), absint( $distance ), $course, $stroke
+			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id=p.workout_id AND w.user_id=p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' ) . ' ORDER BY p.duration_ms ASC,p.achieved_at ASC,p.id ASC LIMIT 1',
+			Database::table( 'performances' ), Database::table( 'workouts' ), absint( $user_id ), absint( $distance ), $course, $stroke
 		) );
 	}
 
