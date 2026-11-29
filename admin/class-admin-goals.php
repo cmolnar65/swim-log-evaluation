@@ -43,6 +43,8 @@ final class Admin_Goals {
 		$goals = Swim_Goals::list_for_user( $user_id );
 		$prefs = Unit_Preferences::get( $user_id );
 		$default_unit = in_array( $prefs['swim_course'] ?? 'm', array( 'm', 'yd' ), true ) ? $prefs['swim_course'] : 'm';
+		$week_start = new \\DateTimeImmutable( 'monday this week', wp_timezone() );
+		$week_end = $week_start->modify( '+6 days' );
 		Admin_UI::swimmer_selector( $user_id, 'swimlog-goals' );
 		?>
 		<div class="wrap swimlog-admin swimlog-goals">
@@ -74,6 +76,41 @@ final class Admin_Goals {
 							<tr><th><label for="swimlog-goal-distance-start"><?php esc_html_e( 'First day', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-distance-start" name="goal[start_date]" type="date" value="<?php echo esc_attr( wp_date( 'Y-m-d', null, wp_timezone() ) ); ?>"></td></tr>
 							<tr><th><label for="swimlog-goal-distance-end"><?php esc_html_e( 'Last day', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-distance-end" name="goal[end_date]" type="date" value="<?php echo esc_attr( wp_date( 'Y-m-d', null, wp_timezone() ) ); ?>"></td></tr>
 						</tbody></table><?php submit_button( __( 'Set Distance Goal', 'chriss-swim-training-progress-evaluation' ) ); ?>
+					</form>
+				</section>
+				<section class="swimlog-settings-section"><h3><?php esc_html_e( 'Recurring monthly distance', 'chriss-swim-training-progress-evaluation' ); ?></h3>
+					<p class="description"><?php esc_html_e( 'Each calendar month is evaluated separately. Pool and open-water swim distances count; each achieved month is retained in the goal history.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<form method="post"><?php wp_nonce_field( 'swimlog_goal_action' ); ?><?php Admin_UI::context_fields( $user_id ); ?><input type="hidden" name="swimlog_goal_action" value="create"><input type="hidden" name="goal[goal_type]" value="monthly_distance">
+						<table class="form-table" role="presentation"><tbody>
+							<tr><th><label for="swimlog-goal-monthly-title"><?php esc_html_e( 'Goal name (optional)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input class="regular-text" id="swimlog-goal-monthly-title" name="goal[title]" type="text" maxlength="191"></td></tr>
+							<tr><th><label for="swimlog-goal-monthly-target"><?php esc_html_e( 'Target distance per month', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-monthly-target" name="goal[target_distance]" type="number" min="0.001" max="100000000" step="0.001"> <?php self::course_select( 'goal[course_unit]', 'swimlog-goal-monthly-course', $default_unit ); ?></td></tr>
+							<tr><th><label for="swimlog-goal-monthly-start"><?php esc_html_e( 'First month', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-monthly-start" name="goal[start_month]" type="month" value="<?php echo esc_attr( wp_date( 'Y-m', null, wp_timezone() ) ); ?>"></td></tr>
+							<tr><th><label for="swimlog-goal-monthly-end"><?php esc_html_e( 'Last month', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-monthly-end" name="goal[end_month]" type="month" value="<?php echo esc_attr( wp_date( 'Y-m', null, wp_timezone() ) ); ?>"><p class="description"><?php esc_html_e( 'A recurring goal can cover up to 120 months.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
+						</tbody></table><?php submit_button( __( 'Set Monthly Goal', 'chriss-swim-training-progress-evaluation' ) ); ?>
+					</form>
+				</section>
+				<section class="swimlog-settings-section"><h3><?php esc_html_e( 'Weekly swim frequency', 'chriss-swim-training-progress-evaluation' ); ?></h3>
+					<p class="description"><?php esc_html_e( 'Count distinct pool and open-water workout records in each Monday-through-Sunday week. Reconciled duplicate copies do not count twice. Each week is evaluated separately.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<form method="post"><?php wp_nonce_field( 'swimlog_goal_action' ); ?><?php Admin_UI::context_fields( $user_id ); ?><input type="hidden" name="swimlog_goal_action" value="create"><input type="hidden" name="goal[goal_type]" value="weekly_frequency">
+						<table class="form-table" role="presentation"><tbody>
+							<tr><th><label for="swimlog-goal-frequency-title"><?php esc_html_e( 'Goal name (optional)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input class="regular-text" id="swimlog-goal-frequency-title" name="goal[title]" type="text" maxlength="191"></td></tr>
+							<tr><th><label for="swimlog-goal-frequency-target"><?php esc_html_e( 'Swims per week', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-frequency-target" name="goal[frequency_per_week]" type="number" min="1" max="14" step="1"></td></tr>
+							<tr><th><label for="swimlog-goal-frequency-start"><?php esc_html_e( 'First week (Monday)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-frequency-start" name="goal[start_date]" type="date" value="<?php echo esc_attr( $week_start->format( 'Y-m-d' ) ); ?>"></td></tr>
+							<tr><th><label for="swimlog-goal-frequency-end"><?php esc_html_e( 'Last week (Sunday)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-frequency-end" name="goal[end_date]" type="date" value="<?php echo esc_attr( $week_end->format( 'Y-m-d' ) ); ?>"><p class="description"><?php esc_html_e( 'Choose complete weeks; frequency goals are limited to ten years.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
+						</tbody></table><?php submit_button( __( 'Set Frequency Goal', 'chriss-swim-training-progress-evaluation' ) ); ?>
+					</form>
+				</section>
+				<section class="swimlog-settings-section"><h3><?php esc_html_e( 'Personal-best improvement', 'chriss-swim-training-progress-evaluation' ); ?></h3>
+					<p class="description"><?php esc_html_e( 'Choose a distance, course, and stroke that already has an evaluated performance. The improvement target is measured against the fastest recorded time when this goal is created. Later qualifying performances are retained as an immutable achievement.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<form method="post"><?php wp_nonce_field( 'swimlog_goal_action' ); ?><?php Admin_UI::context_fields( $user_id ); ?><input type="hidden" name="swimlog_goal_action" value="create"><input type="hidden" name="goal[goal_type]" value="pb_improvement">
+						<table class="form-table" role="presentation"><tbody>
+							<tr><th><label for="swimlog-goal-pb-title"><?php esc_html_e( 'Goal name (optional)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input class="regular-text" id="swimlog-goal-pb-title" name="goal[title]" type="text" maxlength="191"></td></tr>
+							<tr><th><label for="swimlog-goal-pb-course"><?php esc_html_e( 'Course', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><?php self::course_select( 'goal[course_unit]', 'swimlog-goal-pb-course', $default_unit ); ?></td></tr>
+							<tr><th><label for="swimlog-goal-pb-distance"><?php esc_html_e( 'Distance', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><select required id="swimlog-goal-pb-distance" name="goal[target_distance_value]"><?php foreach ( Evaluator::DISTANCES as $distance ) : ?><option value="<?php echo esc_attr( $distance ); ?>"><?php echo esc_html( $distance ); ?></option><?php endforeach; ?></select></td></tr>
+							<tr><th><label for="swimlog-goal-pb-stroke"><?php esc_html_e( 'Stroke', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><select required id="swimlog-goal-pb-stroke" name="goal[stroke]"><?php foreach ( array( 'FR' => __( 'Freestyle', 'chriss-swim-training-progress-evaluation' ), 'BR' => __( 'Breaststroke', 'chriss-swim-training-progress-evaluation' ), 'BACK' => __( 'Backstroke', 'chriss-swim-training-progress-evaluation' ), 'FLY' => __( 'Butterfly', 'chriss-swim-training-progress-evaluation' ), 'MIXED' => __( 'Mixed', 'chriss-swim-training-progress-evaluation' ) ) as $stroke => $label ) : ?><option value="<?php echo esc_attr( $stroke ); ?>"><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select></td></tr>
+							<tr><th><label for="swimlog-goal-pb-improvement"><?php esc_html_e( 'Improvement target (seconds)', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-pb-improvement" name="goal[target_improvement_seconds]" type="number" min="0.01" max="3600" step="0.01"></td></tr>
+							<tr><th><label for="swimlog-goal-pb-due"><?php esc_html_e( 'Do it by', 'chriss-swim-training-progress-evaluation' ); ?></label></th><td><input required id="swimlog-goal-pb-due" name="goal[end_date]" type="date" min="<?php echo esc_attr( wp_date( 'Y-m-d', null, wp_timezone() ) ); ?>" value="<?php echo esc_attr( wp_date( 'Y-m-d', null, wp_timezone() ) ); ?>"></td></tr>
+						</tbody></table><?php submit_button( __( 'Set PB Goal', 'chriss-swim-training-progress-evaluation' ) ); ?>
 					</form>
 				</section>
 			</div>
