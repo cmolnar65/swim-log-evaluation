@@ -8,6 +8,12 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Goals and milestone improvements (v1.6-dev, unreleased)
+
+The private Goals screen now supports recurring monthly swimming-distance goals, weekly swim-frequency goals (for example, three swim workouts per Monday-to-Sunday week), and personal-best improvement goals. Monthly distance totals include recorded pool and open-water swim distances in canonical meters and display in the selected course unit; each month is assessed separately. Frequency counts pool and open-water workout records once and excludes the non-preferred member of a reconciled duplicate pair. PB goals snapshot the fastest evaluated time for the exact distance, course and stroke when created, then assess only later performances against the requested improvement.
+
+Each achieved period or PB improvement is written to owner-scoped milestone history. Corrections or removal of an underlying workout or performance do not rewrite recorded achievement dates or values. The schema 2.1 migration adds the milestone table and nullable goal fields, then idempotently snapshots currently achieved legacy goals without changing goal rows. Existing goal types retain their existing target and progress calculations. No goals are exposed through public workout output. See [Goals and milestone history](docs/v1.6-goals-milestones.md).
+
 ### Selectable swimming workout detail views (v1.6-dev, unreleased)
 
 Private pool-workout details offer **Table** and **Graphical** views for recorded active lengths and rest. Table intervals can be expanded individually; the graphical view uses separate colors for freestyle (purple), mixed (green), breaststroke (red), butterfly (blue), and backstroke (orange). The views use stored length, stroke, distance, time, stroke-count and SWOLF readings, keep course units consistent, and leave unavailable measurements blank. Intervals are separated only by stored rest records; the display does not infer unrecorded set boundaries. No schema change is required.
