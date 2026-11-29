@@ -16,7 +16,7 @@ final class ReleaseDocumentationTest extends TestCase {
   $this->assertStringContainsString("Version: 1.6-dev",$plugin);
   $this->assertStringContainsString("SWIMLOG_EVALUATION_VERSION', '1.6-dev'",$plugin);
   $this->assertStringContainsString('## v1.2 release checkpoint',$github);
-  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '1.9'",$plugin);
+  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.0'",$plugin);
   $this->assertStringContainsString('## v1.4 release history',$github);
   $this->assertStringContainsString('opt-in automatic measurement synchronization',$github);
   $this->assertStringContainsString('opt-in hourly iHealth background sync',$readme);
