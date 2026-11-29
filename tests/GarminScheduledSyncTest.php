@@ -1,5 +1,9 @@
 <?php
 use PHPUnit\Framework\TestCase;
+// PHPUnit's lightweight WordPress bootstrap does not define current_time().
+if ( ! function_exists( 'current_time' ) ) {
+ function current_time( $format ) { return wp_date( 'Y-m-d H:i:s', null, wp_timezone() ); }
+}
 final class GarminScheduledSyncTest extends TestCase {
  public function test_sync_is_explicit_per_user_and_hourly(){
   $code=file_get_contents(dirname(__DIR__).'/includes/class-plugin.php');
