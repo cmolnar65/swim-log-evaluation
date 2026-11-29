@@ -94,7 +94,7 @@ final class Sync_Health {
         if ( ! self::allowed( $owner ) ) return self::denied();
         $now = time();
         $cards = array();
-        $garmin_active = Garmin_Personal_API::is_configured( $owner ) && '1' === (string) get_user_meta( $owner, 'swimlog_garmin_sync_enabled', true );
+        $garmin_active = '1' === (string) get_user_meta( $owner, 'swimlog_garmin_sync_enabled', true );
         $garmin_attempt = self::timestamp( (string) get_user_meta( $owner, 'swimlog_garmin_sync_last_attempt', true ), true );
         $garmin_success = self::timestamp( (string) get_user_meta( $owner, 'swimlog_garmin_sync_last_success', true ), true );
         $garmin_error = get_user_meta( $owner, 'swimlog_garmin_sync_last_error', true );
