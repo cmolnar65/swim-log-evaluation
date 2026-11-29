@@ -109,6 +109,13 @@ final class Admin_Workouts {
 		$detail=absint(wp_unslash($_GET['workout_id']??0));
 		$strokes=array('FR'=>__('Freestyle','chriss-swim-training-progress-evaluation'),'BR'=>__('Breaststroke','chriss-swim-training-progress-evaluation'),'BACK'=>__('Backstroke','chriss-swim-training-progress-evaluation'),'FLY'=>__('Butterfly','chriss-swim-training-progress-evaluation'),'MIXED'=>__('Mixed','chriss-swim-training-progress-evaluation'),'UNKNOWN'=>__('Unknown','chriss-swim-training-progress-evaluation'));
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only review selector.
+        if ( isset( $_GET['reconcile'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['reconcile'] ) ) ) {
+            require_once __DIR__ . '/class-admin-workout-reconciliation.php';
+            Admin_Workout_Reconciliation::render( $user_id, self::$workout_action_error );
+            return;
+        }
+
 		if($detail){
 			$w=Workout::get_for_user($detail,$user_id);
 			if(!$w) wp_die(esc_html__('Workout not found.','chriss-swim-training-progress-evaluation'));
@@ -251,7 +258,7 @@ final class Admin_Workouts {
 		$filters=array('date_from'=>sanitize_text_field(wp_unslash($_GET['date_from']??'')),'date_to'=>sanitize_text_field(wp_unslash($_GET['date_to']??'')),'location_id'=>absint(wp_unslash($_GET['location_id']??0)),'course_unit'=>sanitize_key(wp_unslash($_GET['course_unit']??'')),'stroke'=>strtoupper(sanitize_key(wp_unslash($_GET['stroke']??''))),'workout_type'=>sanitize_key(wp_unslash($_GET['workout_type']??'')));
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only workout pagination selector.
 		$paged=max(1,absint(wp_unslash($_GET['paged']??1))); $result=Workout::query_for_user($user_id,$filters,$paged,20); $locations=Location::all_for_user($user_id);
-		?><div class="wrap swimlog-admin"><h1><?php esc_html_e('Workouts','chriss-swim-training-progress-evaluation'); ?></h1><?php Admin_UI::workspace_tabs( 'workouts', 'swimlog-workouts' ); ?><p><?php esc_html_e('Recorded = what you did. Planned = when you intend to swim. Structured = reusable sets. Browse your recorded swimming and activity history below.','chriss-swim-training-progress-evaluation'); ?></p>
+		?><div class="wrap swimlog-admin"><h1><?php esc_html_e('Workouts','chriss-swim-training-progress-evaluation'); ?></h1><?php Admin_UI::workspace_tabs( 'workouts', 'swimlog-workouts' ); ?><p><a class="button button-secondary" href="<?php echo esc_url( Admin_UI::url( array( 'page' => 'swimlog-workouts', 'reconcile' => 1 ), $user_id ) ); ?>"><?php esc_html_e( 'Review possible duplicate workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p><p><?php esc_html_e('Recorded = what you did. Planned = when you intend to swim. Structured = reusable sets. Browse your recorded swimming and activity history below.','chriss-swim-training-progress-evaluation'); ?></p>
         <?php if ( self::$workout_action_error ) : ?><div class="notice notice-error"><p><?php echo esc_html( self::$workout_action_error ); ?></p></div><?php endif; ?>
         <?php if ( Land_Activity::authorized( $user_id ) ) : ?>
         <details class="swimlog-manual-land-activity"><summary><strong><?php esc_html_e( 'Add a manual activity', 'chriss-swim-training-progress-evaluation' ); ?></strong></summary>
@@ -331,13 +338,33 @@ final class Admin_Workouts {
 		if ( empty( $_GET['page'] ) || 'swimlog-workouts' !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) return;
 		if ( empty( $_POST['swimlog_workout_action'] ) ) return;
 		$action = sanitize_key( wp_unslash( $_POST['swimlog_workout_action'] ) );
-		if ( ! in_array( $action, array( 'save_metadata', 'rebuild', 'delete', 'create_post', 'visibility', 'unlink_planned_workout', 'unlink_structured_workout', 'create_manual_activity' ), true ) ) return;
+		if ( ! in_array( $action, array( 'save_metadata', 'rebuild', 'delete', 'create_post', 'visibility', 'unlink_planned_workout', 'unlink_structured_workout', 'create_manual_activity', 'duplicate_review' ), true ) ) return;
 
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
 
 		$user_id = Admin_UI::selected_user_id();
         if (Workout_Visibility::owner_error($user_id)) wp_die(esc_html__('Only the owner may manage this workout.','chriss-swim-training-progress-evaluation'));
+        if ( 'duplicate_review' === $action ) {
+            require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-reconciliation.php';
+            $a = absint( wp_unslash( $_POST['reconcile_a'] ?? 0 ) );
+            $b = absint( wp_unslash( $_POST['reconcile_b'] ?? 0 ) );
+            $revision = absint( wp_unslash( $_POST['reconcile_revision'] ?? 0 ) );
+            $nonce = sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ?? '' ) );
+            $choice = sanitize_key( wp_unslash( $_POST['reconcile_choice'] ?? '' ) );
+            $action_choice = $choice;
+            $preferred = 0;
+            if ( preg_match( '/^link_[ab]_([1-9][0-9]*)$/D', $choice, $matches ) ) {
+                $action_choice = 'link';
+                $preferred = absint( $matches[1] );
+            }
+            $review = Workout_Reconciliation::review( $user_id, $a, $b, $action_choice, $preferred, $revision, $nonce );
+            if ( is_wp_error( $review ) ) { self::$workout_action_error = $review->get_error_message(); return; }
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination selector; POST approval verified in review().
+            $page = max( 1, absint( wp_unslash( $_GET['review_page'] ?? 1 ) ) );
+            wp_safe_redirect( Admin_UI::url( array( 'page' => 'swimlog-workouts', 'reconcile' => 1, 'review_page' => $page, 'review_saved' => 1 ), $user_id ) );
+            exit;
+        }
         if ( 'create_manual_activity' === $action ) {
             check_admin_referer( 'swimlog_create_manual_activity' );
             require_once SWIMLOG_EVALUATION_DIR . 'includes/class-manual-land-activity.php';
