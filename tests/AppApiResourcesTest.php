@@ -1,5 +1,6 @@
 <?php
 use PHPUnit\Framework\TestCase;
+use SwimLogEvaluation\App_API_Resources;
 use SwimLogEvaluation\App_API_Tokens;
 
 require_once dirname( __DIR__ ) . '/includes/class-app-api-tokens.php';
