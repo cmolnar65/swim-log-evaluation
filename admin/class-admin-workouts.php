@@ -1,6 +1,7 @@
 <?php
 namespace SwimLogEvaluation;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
+require_once __DIR__ . '/class-admin-workout-detail-presentation.php';
 
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 /** Workout listing/detail, uploads, metadata actions, photos, and workout presentation. */
@@ -172,30 +173,33 @@ final class Admin_Workouts {
             <?php if ( ! $is_open_water && (int) $w->user_id === get_current_user_id() ) : ?>
             <p><a class="button" href="<?php echo esc_url( wp_nonce_url( Admin_UI::url(  array( 'page' => 'swimlog-structured-workouts', 'from_workout' => $detail ), $user_id ), 'swimlog_structure_preview_' . $detail ) ); ?>"><?php esc_html_e( 'Create structured prescription from this swim', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
             <?php endif; ?>
-			<div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><tbody>
-			<tr><th><?php esc_html_e('Date','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(Admin_UI::datetime_text($w->workout_start)); ?></td></tr>
-			<tr><th><?php esc_html_e('Workout type','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html($is_open_water?__('Open water','chriss-swim-training-progress-evaluation'):__('Pool','chriss-swim-training-progress-evaluation')); ?></td></tr>
-			<tr><th><?php esc_html_e('Location','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html($w->location_name?:'—'); ?></td></tr>
-			<tr><th><?php esc_html_e('Distance','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(null!==$w->original_distance?Admin_UI::display_measurement($w->original_distance,$w->original_distance_unit):($w->total_distance_m?Admin_UI::display_measurement($w->total_distance_m,'m'):'—')); ?></td></tr>
-			<?php if($is_open_water):?>
-			<tr><th><?php esc_html_e('Elapsed','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(Workout::format_duration($w->elapsed_time_ms)); ?></td></tr>
-			<tr><th><?php esc_html_e('Moving / active','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(Workout::format_duration($w->moving_time_ms)); ?></td></tr>
-			<tr><th><?php esc_html_e('Average pace','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(self::open_water_pace_per_100m($w)); ?></td></tr>
-			<tr><th><?php esc_html_e('Recording device','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(self::recording_device_label($w)); ?></td></tr>
-			<?php else:?>
-			<tr><th><?php esc_html_e('Pool','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(null!==$w->original_pool_length?Admin_UI::display_measurement($w->original_pool_length,$w->pool_length_unit):'—'); ?></td></tr>
-			<tr><th><?php esc_html_e('Elapsed','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(Workout::format_duration($w->elapsed_time_ms)); ?></td></tr>
-			<tr><th><?php esc_html_e('Average SWOLF','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(null!==($w->avg_swolf??null)?number_format_i18n((float)$w->avg_swolf,2):'-'); ?></td></tr>
-			<tr><th><?php esc_html_e('Primary stroke','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html($strokes[$w->primary_stroke]??($w->primary_stroke?:'—')); ?></td></tr>
-			<?php if(null!==$total_strokes):?><tr><th><?php esc_html_e('Total strokes','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html(number_format_i18n($total_strokes)); ?></td></tr><?php endif;?>
-			<?php endif;?>
-			<tr><th><?php esc_html_e('Equivalent Calculated Steps','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html( null !== ( $w->equivalent_steps ?? null ) ? number_format_i18n( (int) $w->equivalent_steps ) : '—' ); ?></td></tr>
-			<tr><th><?php esc_html_e('Calculated active swimming time','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html( null !== ( $w->steps_active_ms ?? null ) ? Workout::format_duration( (int) $w->steps_active_ms ) : '—' ); ?></td></tr>
-			<tr><th><?php esc_html_e('Equivalent steps rate','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html( null !== ( $w->steps_rate ?? null ) ? sprintf( /* translators: %s: steps per minute */ __( '%s steps/min', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( (int) $w->steps_rate ) ) : '—' ); ?></td></tr>
-			<tr><th><?php esc_html_e('Calculation source','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo esc_html( 'pool_active_lengths' === ( $w->steps_method ?? '' ) ? __( 'Active pool lengths', 'chriss-swim-training-progress-evaluation' ) : ( 'recorded_moving_time' === ( $w->steps_method ?? '' ) ? __( 'Recorded moving time', 'chriss-swim-training-progress-evaluation' ) : '—' ) ); ?></td></tr>
-			<tr><th><?php esc_html_e('Notes','chriss-swim-training-progress-evaluation'); ?></th><td><?php echo ''!==trim((string)($w->notes??''))?nl2br(esc_html($w->notes)):'—'; ?></td></tr>
-			<tr><th><?php esc_html_e('Photos','chriss-swim-training-progress-evaluation'); ?></th><td><?php if(!$photos):?>—<?php else:?><?php foreach($photos as$photo_id):?><a href="<?php echo esc_url(wp_get_attachment_url($photo_id)); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_get_attachment_image($photo_id,'thumbnail',false,array('style'=>'margin:0 8px 8px 0;max-width:150px;height:auto')); ?></a><?php endforeach;?><?php endif;?></td></tr>
-			</tbody></table></div><?php endif;?>
+			<h2><?php esc_html_e( 'Workout Overview', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+            <?php
+            $overview_fields = array(
+                __( 'Date', 'chriss-swim-training-progress-evaluation' ) => Admin_UI::datetime_text( $w->workout_start ),
+                __( 'Workout type', 'chriss-swim-training-progress-evaluation' ) => $is_open_water ? __( 'Open water', 'chriss-swim-training-progress-evaluation' ) : __( 'Pool', 'chriss-swim-training-progress-evaluation' ),
+                __( 'Location', 'chriss-swim-training-progress-evaluation' ) => $w->location_name ?: '—',
+                __( 'Distance', 'chriss-swim-training-progress-evaluation' ) => null !== $w->original_distance ? Admin_UI::display_measurement( $w->original_distance, $w->original_distance_unit ) : ( $w->total_distance_m ? Admin_UI::display_measurement( $w->total_distance_m, 'm' ) : '—' ),
+                __( 'Elapsed', 'chriss-swim-training-progress-evaluation' ) => Workout::format_duration( $w->elapsed_time_ms ),
+            );
+            if ( $is_open_water ) {
+                $overview_fields[ __( 'Moving / active', 'chriss-swim-training-progress-evaluation' ) ] = Workout::format_duration( $w->moving_time_ms );
+                $overview_fields[ __( 'Average pace', 'chriss-swim-training-progress-evaluation' ) ] = self::open_water_pace_per_100m( $w );
+                $overview_fields[ __( 'Recording device', 'chriss-swim-training-progress-evaluation' ) ] = self::recording_device_label( $w );
+            } else {
+                $overview_fields[ __( 'Pool', 'chriss-swim-training-progress-evaluation' ) ] = null !== $w->original_pool_length ? Admin_UI::display_measurement( $w->original_pool_length, $w->pool_length_unit ) : '—';
+                $overview_fields[ __( 'Average SWOLF', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->avg_swolf ?? null ) ? number_format_i18n( (float) $w->avg_swolf, 2 ) : '—';
+                $overview_fields[ __( 'Primary stroke', 'chriss-swim-training-progress-evaluation' ) ] = $strokes[$w->primary_stroke] ?? ( $w->primary_stroke ?: '—' );
+                if ( null !== $total_strokes ) $overview_fields[ __( 'Total strokes', 'chriss-swim-training-progress-evaluation' ) ] = number_format_i18n( $total_strokes );
+            }
+            $overview_fields[ __( 'Equivalent calculated steps', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->equivalent_steps ?? null ) ? number_format_i18n( (int) $w->equivalent_steps ) : '—';
+            $overview_fields[ __( 'Calculated active swimming time', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->steps_active_ms ?? null ) ? Workout::format_duration( (int) $w->steps_active_ms ) : '—';
+            $overview_fields[ __( 'Equivalent steps rate', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->steps_rate ?? null ) ? sprintf( __( '%s steps/min', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( (int) $w->steps_rate ) ) : '—';
+            $overview_fields[ __( 'Calculation source', 'chriss-swim-training-progress-evaluation' ) ] = 'pool_active_lengths' === ( $w->steps_method ?? '' ) ? __( 'Active pool lengths', 'chriss-swim-training-progress-evaluation' ) : ( 'recorded_moving_time' === ( $w->steps_method ?? '' ) ? __( 'Recorded moving time', 'chriss-swim-training-progress-evaluation' ) : '—' );
+            $overview_fields[ __( 'Notes', 'chriss-swim-training-progress-evaluation' ) ] = '' !== trim( (string) ( $w->notes ?? '' ) ) ? $w->notes : '—';
+            Admin_Workout_Detail_Presentation::render_fields( $overview_fields );
+            ?>
+            <?php if ( $photos ) : ?><section class="swimlog-workout-photos" aria-labelledby="swimlog-workout-photos-title"><h3 id="swimlog-workout-photos-title"><?php esc_html_e( 'Workout Photos', 'chriss-swim-training-progress-evaluation' ); ?></h3><?php foreach ( $photos as $photo_id ) : ?><a href="<?php echo esc_url( wp_get_attachment_url( $photo_id ) ); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_get_attachment_image( $photo_id, 'thumbnail', false, array( 'style' => 'margin:0 8px 8px 0;max-width:150px;height:auto' ) ); ?></a><?php endforeach; ?></section><?php endif; ?><?php endif;?>
 			<?php if(!$is_open_water):?>
 			<h2><?php esc_html_e('Workout Performances','chriss-swim-training-progress-evaluation'); ?></h2>
 			<?php if(!$perfs):?><p><?php esc_html_e('No evaluated performances are stored for this workout yet.','chriss-swim-training-progress-evaluation'); ?></p><?php else:?><div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><thead><tr><th><?php esc_html_e('Distance','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Stroke','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Time','chriss-swim-training-progress-evaluation'); ?></th><th><?php esc_html_e('Current PB','chriss-swim-training-progress-evaluation'); ?></th></tr></thead><tbody><?php foreach($perfs as $p):?><tr><td><?php echo esc_html($p->distance_value.' '.$p->course_unit); ?></td><td><?php echo esc_html($strokes[$p->stroke]??$p->stroke); ?></td><td><?php echo esc_html(Workout::format_duration($p->duration_ms)); ?></td><td><?php echo $p->is_personal_best?esc_html__('Yes','chriss-swim-training-progress-evaluation'):'—'; ?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>

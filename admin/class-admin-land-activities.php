@@ -3,6 +3,7 @@ namespace SwimLogEvaluation;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once dirname( __DIR__ ) . '/includes/class-land-activity.php';
 require_once __DIR__ . '/class-admin-ui.php';
+require_once __DIR__ . '/class-admin-workout-detail-presentation.php';
 
 /** Private read-only recorded activity detail; no swim evaluation or post creation. */
 final class Admin_Land_Activities {
@@ -48,6 +49,14 @@ final class Admin_Land_Activities {
             __( 'Recorded average heart rate', 'chriss-swim-training-progress-evaluation' ) => null !== $workout->average_heart_rate ? $workout->average_heart_rate . ' bpm' : '—',
             __( 'Notes', 'chriss-swim-training-progress-evaluation' ) => $workout->notes ?? '',
         );
+        if ( null !== ( $workout->average_cadence ?? null ) ) {
+            $cadence_unit = Admin_Workout_Detail_Presentation::cadence_unit( $workout->workout_type );
+            $fields[ Admin_Workout_Detail_Presentation::cadence_label( $workout->workout_type ) ] = Admin_UI::display_measurement( $workout->average_cadence, $cadence_unit );
+        }
+        if ( null !== ( $workout->max_cadence ?? null ) ) {
+            $cadence_unit = Admin_Workout_Detail_Presentation::cadence_unit( $workout->workout_type );
+            $fields[ sprintf( __( 'Maximum %s', 'chriss-swim-training-progress-evaluation' ), strtolower( Admin_Workout_Detail_Presentation::cadence_label( $workout->workout_type ) ) ) ] = Admin_UI::display_measurement( $workout->max_cadence, $cadence_unit );
+        }
         if ( is_array( $health_details ) ) {
             if ( null !== ( $health_details['total_calories_kcal'] ?? null ) ) $fields[ __( 'Recorded total energy', 'chriss-swim-training-progress-evaluation' ) ] = (string) $health_details['total_calories_kcal'] . ' kcal';
             if ( null !== ( $health_details['active_calories_kcal'] ?? null ) ) $fields[ __( 'Recorded active energy', 'chriss-swim-training-progress-evaluation' ) ] = (string) $health_details['active_calories_kcal'] . ' kcal';
@@ -61,9 +70,11 @@ final class Admin_Land_Activities {
             if ( ! empty( $health_details['cycling_cadence_samples'] ) ) $fields[ __( 'Health Connect cycling-cadence samples', 'chriss-swim-training-progress-evaluation' ) ] = (string) count( $health_details['cycling_cadence_samples'] );
             if ( ! empty( $health_details['power_samples'] ) ) $fields[ __( 'Health Connect power samples', 'chriss-swim-training-progress-evaluation' ) ] = (string) count( $health_details['power_samples'] );
         }
-        ?><div class="wrap swimlog-admin swimlog-land-activity"><h1><?php echo esc_html( $labels[$workout->workout_type] ); ?></h1>
-        <p><a href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-workouts' ) ); ?>"><?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
-        <div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><tbody><?php foreach ( $fields as $label => $value ) : ?><tr><th><?php echo esc_html( $label ); ?></th><td><?php echo esc_html( '' === $value ? '—' : $value ); ?></td></tr><?php endforeach; ?></tbody></table></div>
+        ?><div class="wrap swimlog-admin swimlog-land-activity"><h1><?php echo esc_html( sprintf( __( 'Workout Details — Workout #%d', 'chriss-swim-training-progress-evaluation' ), (int) $workout->id ) ); ?></h1>
+        <?php Admin_UI::workspace_tabs( 'workouts', 'swimlog-workouts' ); ?>
+        <p><a href="<?php echo esc_url( Admin_UI::url( array( 'page' => 'swimlog-workouts' ), $owner ) ); ?>">&larr; <?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
+        <h2><?php esc_html_e( 'Workout Overview', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+        <?php Admin_Workout_Detail_Presentation::render_fields( $fields ); ?>
         <?php require_once __DIR__ . '/class-admin-workout-import-diagnostics.php'; Admin_Workout_Import_Diagnostics::render( $owner, (int) $workout->id ); ?>
         <h2><?php esc_html_e( 'GPS Route', 'chriss-swim-training-progress-evaluation' ); ?></h2>
         <?php $svg = Admin_Workouts::activity_route_svg( $points ); ?>
