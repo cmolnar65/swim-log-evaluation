@@ -26,6 +26,8 @@ final class REST_API {
   register_rest_route(self::NS,'/calendar/measurements',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'calendar_measurements'),'permission_callback'=>array(__CLASS__,'calendar_measurements_permission'),'args'=>array('user'=>array('sanitize_callback'=>'absint'),'start'=>array('sanitize_callback'=>'sanitize_text_field','required'=>true),'end'=>array('sanitize_callback'=>'sanitize_text_field','required'=>true))));
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-resources.php';
   App_API_Resources::register(self::NS);
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-private-data.php';
+  App_API_Private_Data::register(self::NS);
  }
 
  /** Health Connect app tokens authorize writes only to their owner-bound receiver. */

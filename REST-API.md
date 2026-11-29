@@ -63,7 +63,7 @@ Content-Type: application/json
 
 The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. The token is separate from the Health Connect token, stored only as a keyed hash, and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. REST API Access being turned off also revokes it.
 
-The scopes are fixed; newly authorized tokens receive all six listed scopes. Reauthorize after this API expansion to replace an older token and receive the new resource scopes:
+The base scopes are fixed; newly authorized tokens receive the scopes below except the two marked optional. The consent page leaves optional permissions unchecked. Selecting a permission includes its scope in the token response; authorizing again replaces the previous token, and any optional permission not selected is removed:
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
 - `preferences:write`: `PATCH /me/preferences` only.
@@ -71,8 +71,14 @@ The scopes are fixed; newly authorized tokens receive all six listed scopes. Rea
 - `goals:write`: create goals and delete goals that have no achievement history.
 - `planning:write`: create, update, move, recur, associate, and delete planned workouts; create, edit, hide, unhide, and delete structured workouts.
 - `events:write`: create, edit, and delete the owner’s events and update their race results.
+- `sync:read`: `GET /sync/health`, a provider status projection without credentials or raw provider errors.
+- `imports:read`: `GET /workouts/{id}/import-diagnostics`, a source and completeness inventory for an owned workout.
+- `reconciliation:read`: `GET /workout-reconciliation/candidates`, a paged comparison of possible cross-source duplicates.
+- `reconciliation:write`: `POST /workout-reconciliation/review`, to link, dismiss, or clear the owner’s review decision without merging workouts.
+- `health:read` (optional): `GET /app/health-measurements`, private provider measurement records. Requires checking the health-measurement consent box.
+- `location:read` (optional): `GET /workouts/{id}/route`, precise GPS coordinates for an owned workout. Requires checking the precise-route consent box.
 
-Write scopes never allow choosing another owner. Application Password authentication remains read-only. The Android token cannot access private health-measurement calendar data, GPS routes, imported source files, or WordPress administration.
+Write scopes never allow choosing another owner. Application Password authentication remains read-only. Imported source files and WordPress administration remain unavailable to app tokens.
 
 ## GET /me
 
@@ -466,6 +472,34 @@ Plan actions are `POST /planned-workouts/{id}/move` with `date`, `POST /duplicat
 ### Events and race results
 
 `GET /event-records?view=upcoming|past|all` lists the owner’s event records. `POST /event-records` creates one; `PATCH /event-records/{id}` updates supplied event fields; `DELETE` removes that owner’s event. `PATCH /event-records/{id}/result` updates `time` (race time string or `null`), `placement` (positive integer or `null`), and/or `notes`. The existing `GET /events` readiness route remains unchanged.
+
+## Private app data routes
+
+These routes require the matching app bearer scope and use the token-bound swimmer as the only owner. They return `Cache-Control: private, no-store`. They do not accept an owner ID.
+
+### GET /app/health-measurements
+
+Requires the optional `health:read` scope. Required query parameters are exact `start` and `end` dates in `YYYY-MM-DD` format, at most 62 inclusive days. It returns the same private, normalized measurement calendar projection as the internal cookie-and-nonce route. More than 500 reports or 2,000 observations returns HTTP 413. No provider payloads, account IDs, or arbitrary provenance are exposed.
+
+### GET /sync/health
+
+Requires `sync:read`. Returns the current swimmer’s provider cards with enabled state, classified health, attempt/success/completed/partial timestamps, bounded counts, and safe status details. Credentials, provider error strings, and health samples are excluded.
+
+### GET /workouts/{id}/import-diagnostics
+
+Requires `imports:read`. Returns the existing owner-scoped provenance and completeness inventory: source labels and statuses, normalized field availability, lap/length/GPS/heart-rate counts, Health Connect detail inventory, and safe notices. It omits filenames, source identifiers, hashes, raw payloads, and route coordinates.
+
+### GET /workout-reconciliation/candidates
+
+Requires `reconciliation:read`. Accepts optional `page` (default 1) and `per_page` (default 20, maximum 30). Each pair contains two limited workout summaries, comparison metrics, source labels, completeness flags/counts, and the current decision with its revision. Private notes, coordinates, user IDs, and arbitrary import metadata are not returned.
+
+### POST /workout-reconciliation/review
+
+Requires `reconciliation:write`. JSON fields: `a`, `b` (distinct positive workout IDs), `action` (`link`, `dismiss`, or `clear`), `revision` (nonnegative integer), and for `link`, `preferred_workout_id` (one of the two IDs). The server binds the existing review service to the authenticated owner and applies its optimistic revision check. This records only the owner’s review choice; it never merges, edits, hides, or deletes either workout.
+
+### GET /workouts/{id}/route
+
+Requires the optional `location:read` scope and returns only valid latitude/longitude points, plus recorded route distance and sequence number where available. It excludes timestamps, heart rate, cadence, source payloads, and workout notes. The workout must belong to the authenticated swimmer. Precise coordinates may identify home or other sensitive locations, so this permission is presented separately and unchecked by default.
 
 ## GET /calendar/measurements
 

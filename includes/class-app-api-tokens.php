@@ -6,15 +6,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Owner-bound bearer credentials for the native app REST API. */
 final class App_API_Tokens {
 	const META_KEY = 'swimlog_app_api_token_v1';
-	const SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write' );
+	const DEFAULT_SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write', 'sync:read', 'imports:read', 'reconciliation:read', 'reconciliation:write' );
+	const OPTIONAL_SCOPES = array( 'health:read', 'location:read' );
+	const SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write', 'sync:read', 'imports:read', 'reconciliation:read', 'reconciliation:write', 'health:read', 'location:read' );
 
 	private static function digest( $token ) {
 		return hash_hmac( 'sha256', $token, wp_salt( 'auth' ) );
 	}
 
 	/** Issue one revocable app API token after the browser consent code is consumed. */
-	public static function issue_for_authorized_owner( $owner ) {
+	public static function issue_for_authorized_owner( $owner, $optional_scopes = array() ) {
 		$owner = absint( $owner );
+		if ( ! is_array( $optional_scopes ) || array_diff( $optional_scopes, self::OPTIONAL_SCOPES ) ) return new \WP_Error( 'swimlog_app_api_scope', __( 'The requested app API scope is invalid.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 400 ) );
+		$optional_scopes = array_values( array_unique( $optional_scopes ) );
 		if ( ! $owner || ! user_can( $owner, 'swimlog_view_own_results' ) || ! user_can( $owner, 'swimlog_manage_own_workouts' ) || '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) ) {
 			return new \WP_Error( 'swimlog_app_api_forbidden', __( 'This swimmer is not authorized for app API access.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 403 ) );
 		}
@@ -27,7 +31,7 @@ final class App_API_Tokens {
 
 		$stored = array(
 			'token_hash' => self::digest( $token ),
-			'scopes' => self::SCOPES,
+			'scopes' => array_merge( self::DEFAULT_SCOPES, $optional_scopes ),
 			'created_at_utc' => gmdate( 'Y-m-d H:i:s' ),
 		);
 		update_user_meta( $owner, self::META_KEY, $stored );

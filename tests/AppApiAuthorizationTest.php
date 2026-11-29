@@ -129,6 +129,10 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'goals:write' ) );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'planning:write' ) );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'events:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'sync:read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'reconciliation:write' ) );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health:read' ), 'Health readings require separate consent.' );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'location:read' ), 'Precise routes require separate consent.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( str_replace( 'slapi_42_', 'slapi_43_', $token ), 'read' ) );
 		$this->assertSame( 'slapi_', substr( $token, 0, 6 ) );
 		$this->assertArrayNotHasKey( 'swimlog_health_connect_tokens', $swimlog_test_user_meta[42] );
@@ -169,12 +173,34 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( array( 'access_token', 'token_type', 'scope' ), array_keys( $result ) );
 		$this->assertSame( 'Bearer', $result['token_type'] );
-		$this->assertSame( 'read preferences:write workouts:write goals:write planning:write events:write', $result['scope'] );
+		$this->assertSame( 'read preferences:write workouts:write goals:write planning:write events:write sync:read imports:read reconciliation:read reconciliation:write', $result['scope'] );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'read' ) );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $result['access_token'], 'health-connect:import' ) );
 		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload ), 'Authorization codes cannot be replayed.' );
 		$payload['owner_id'] = 99;
 		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload ), 'Client-supplied owner IDs are rejected.' );
+	}
+
+	public function test_optional_health_and_location_scopes_require_signed_explicit_consent() {
+		$verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+		$challenge = App_API_Authorization::challenge_for_verifier( $verifier );
+		$code = App_API_Authorization::create_code_for_current_user( $challenge, array( 'health:read', 'location:read' ) );
+		$this->assertIsString( $code );
+		$payload = array(
+			'grant_type' => 'authorization_code',
+			'client_id' => App_API_Authorization::CLIENT_ID,
+			'redirect_uri' => App_API_Authorization::REDIRECT_URI,
+			'code' => $code,
+			'code_verifier' => $verifier,
+		);
+		$tampered = $payload;
+		$tampered['code'] = str_replace( '_hl_', '_h_', $code );
+		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $tampered ), 'Scope claims cannot be altered after consent.' );
+		$result = App_API_Authorization::exchange( $payload );
+		$this->assertIsArray( $result );
+		$this->assertStringContainsString( 'health:read location:read', $result['scope'] );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'health:read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'location:read' ) );
 	}
 
 	public function test_authorization_requires_rest_api_opt_in_and_both_owner_capabilities() {
