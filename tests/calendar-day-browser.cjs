@@ -65,7 +65,16 @@ async function scenario(engine, name, options) {
   assert.equal(await preview.locator('[data-calendar-measurement]').count(),3,'One badge per category/day');
   assert(await preview.evaluate(el=>{const nodes=[...el.querySelectorAll('.swimlog-calendar-item')];return nodes.findIndex(n=>n.hasAttribute('data-calendar-measurement'))>nodes.map(n=>n.hasAttribute('data-calendar-workout')||n.hasAttribute('data-calendar-planned-workout')).lastIndexOf(true);}),'Measurements must follow workouts/plans');
   await preview.locator('[data-calendar-overflow]').click();
-  await page.getByRole('dialog').waitFor();
+  try {
+   await page.getByRole('dialog').waitFor({timeout:7000});
+  } catch(error) {
+   const diagnostic=await page.evaluate(()=>{
+    const root=document.querySelector('[data-swimlog-calendar="1"]');
+    const calendar=window.SwimLogCalendar||{};
+    return {loading:root.classList.contains('is-loading'),date:root.dataset.focusDate,dayViewOpen:!!root._calendarDayView,overflow:root.querySelector('[data-calendar-overflow]')?.outerHTML,dialogs:[...document.querySelectorAll('dialog')].map(dialog=>({open:dialog.open,className:dialog.className})),methods:['init','showDayView','closeWorkoutDetail','loadMonth'].map(name=>name+':'+typeof calendar[name])};
+   });
+   throw new Error('Expanded-day dialog did not open: '+JSON.stringify({diagnostic,pageErrors:errors})+'; '+error.message);
+  }
   let dialog=page.getByRole('dialog');
   const dialogGoal=dialog.locator('[data-calendar-goal]');
   assert.equal(await dialogGoal.count(),1,'The complete day details include the goal hidden by month overflow.');
