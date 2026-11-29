@@ -121,11 +121,29 @@ final class Admin_Workout_Detail_Presentation {
         return $segments;
     }
 
+    /** Keep each recorded rest tile at the end of the preceding graphical interval. */
+    private static function graphical_segments( array $segments ) {
+        $graphical_segments = array();
+        foreach ( $segments as $segment ) {
+            $last_index = count( $graphical_segments ) - 1;
+            if ( 'rest' === $segment['kind'] && $last_index >= 0 && 'interval' === $graphical_segments[ $last_index ]['kind'] ) {
+                if ( ! isset( $graphical_segments[ $last_index ]['rest_segments'] ) ) {
+                    $graphical_segments[ $last_index ]['rest_segments'] = array();
+                }
+                $graphical_segments[ $last_index ]['rest_segments'][] = $segment;
+                continue;
+            }
+            $graphical_segments[] = $segment;
+        }
+        return $graphical_segments;
+    }
+
     /** Render private table and graphical views from normalized pool-length records. */
     public static function render_swim_display( array $lengths, $workout_id, $course_unit = 'm' ) {
         if ( ! $lengths ) return;
         $course_unit = in_array( $course_unit, array( 'm', 'yd' ), true ) ? $course_unit : 'm';
         $segments = self::swim_intervals( $lengths, $course_unit );
+        $graphical_segments = self::graphical_segments( $segments );
         $strokes = array(
             'FR' => __( 'Freestyle', 'chriss-swim-training-progress-evaluation' ),
             'MIXED' => __( 'Mixed', 'chriss-swim-training-progress-evaluation' ),
@@ -172,9 +190,11 @@ final class Admin_Workout_Detail_Presentation {
             <section id="<?php echo esc_attr( $base_id . '-graph-panel' ); ?>" class="swimlog-swim-panel" role="tabpanel" aria-labelledby="<?php echo esc_attr( $base_id . '-graph-tab' ); ?>" tabindex="0" hidden>
                 <p class="description"><?php esc_html_e( 'Each tile represents one recorded active length. Stroke colors identify the recorded stroke; gray tiles are recorded rests. Missing values are shown as unavailable.', 'chriss-swim-training-progress-evaluation' ); ?></p>
                 <div class="swimlog-swim-graphics">
-                    <?php foreach ( $segments as $segment ) : ?>
-                        <?php if ( 'interval' !== $segment['kind'] ) : ?>
-                            <div class="swimlog-swim-tile is-rest"><span class="swimlog-swim-tile-stroke"><?php echo esc_html( 'rest' === $segment['kind'] ? __( 'Rest', 'chriss-swim-training-progress-evaluation' ) : __( 'Unclassified', 'chriss-swim-training-progress-evaluation' ) ); ?></span><span class="swimlog-swim-tile-detail"><?php echo null !== $segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $segment['elapsed_time_ms'] ) ) : '—'; ?></span></div>
+                    <?php foreach ( $graphical_segments as $segment ) : ?>
+                        <?php if ( 'rest' === $segment['kind'] ) : ?>
+                            <ol class="swimlog-swim-tiles"><li class="swimlog-swim-tile is-rest"><span class="swimlog-swim-tile-stroke"><?php esc_html_e( 'Rest', 'chriss-swim-training-progress-evaluation' ); ?></span><span class="swimlog-swim-tile-detail"><?php echo null !== $segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $segment['elapsed_time_ms'] ) ) : '—'; ?></span></li></ol>
+                        <?php elseif ( 'interval' !== $segment['kind'] ) : ?>
+                            <div class="swimlog-swim-tile is-unknown"><span class="swimlog-swim-tile-stroke"><?php esc_html_e( 'Unclassified', 'chriss-swim-training-progress-evaluation' ); ?></span><span class="swimlog-swim-tile-detail"><?php echo null !== $segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $segment['elapsed_time_ms'] ) ) : '—'; ?></span></div>
                         <?php else : ?>
                             <section class="swimlog-swim-graphic-interval" aria-labelledby="<?php echo esc_attr( $base_id . '-interval-' . $segment['number'] ); ?>">
                                 <h3 id="<?php echo esc_attr( $base_id . '-interval-' . $segment['number'] ); ?>">
@@ -187,6 +207,12 @@ final class Admin_Workout_Detail_Presentation {
                                         <li class="swimlog-swim-tile is-<?php echo esc_attr( strtolower( $row['stroke'] ) ); ?>">
                                             <span class="swimlog-swim-tile-stroke"><?php echo esc_html( $strokes[ $row['stroke'] ] ?? $strokes['UNKNOWN'] ); ?></span>
                                             <span class="swimlog-swim-tile-detail"><span class="swimlog-swim-length-number"><?php echo esc_html( $row['sequence_no'] ); ?></span><span><?php echo null !== $row['distance'] ? esc_html( number_format_i18n( $row['distance'], 1 ) . ' ' . $course_unit ) : '—'; ?></span><span><?php echo null !== $row['elapsed_time_ms'] ? esc_html( Workout::format_duration( $row['elapsed_time_ms'] ) ) : '—'; ?></span></span>
+                                        </li>
+                                    <?php endforeach; ?>
+                                    <?php foreach ( $segment['rest_segments'] ?? array() as $rest_segment ) : ?>
+                                        <li class="swimlog-swim-tile is-rest">
+                                            <span class="swimlog-swim-tile-stroke"><?php esc_html_e( 'Rest', 'chriss-swim-training-progress-evaluation' ); ?></span>
+                                            <span class="swimlog-swim-tile-detail"><?php echo null !== $rest_segment['elapsed_time_ms'] ? esc_html( Workout::format_duration( $rest_segment['elapsed_time_ms'] ) ) : '—'; ?></span>
                                         </li>
                                     <?php endforeach; ?>
                                 </ol>

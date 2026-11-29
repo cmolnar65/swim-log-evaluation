@@ -79,6 +79,26 @@ final class WorkoutSwimDisplayTest extends TestCase {
         $this->assertSame( 41000, $segments[2]['cumulative_time_ms'] );
     }
 
+    public function test_graphical_rest_tiles_follow_their_recorded_interval() {
+        $method = new \\ReflectionMethod( Presentation::class, 'graphical_segments' );
+        $method->setAccessible( true );
+        $segments = array(
+            array( 'kind' => 'rest', 'elapsed_time_ms' => 5000 ),
+            array( 'kind' => 'interval', 'number' => 1 ),
+            array( 'kind' => 'rest', 'elapsed_time_ms' => 10000 ),
+            array( 'kind' => 'rest', 'elapsed_time_ms' => 15000 ),
+            array( 'kind' => 'interval', 'number' => 2 ),
+            array( 'kind' => 'rest', 'elapsed_time_ms' => null ),
+        );
+
+        $graphical = $method->invoke( null, $segments );
+
+        $this->assertSame( array( 'rest', 'interval', 'interval' ), array_column( $graphical, 'kind' ) );
+        $this->assertSame( array( 10000, 15000 ), array_column( $graphical[1]['rest_segments'], 'elapsed_time_ms' ) );
+        $this->assertSame( 1, count( $graphical[2]['rest_segments'] ) );
+        $this->assertNull( $graphical[2]['rest_segments'][0]['elapsed_time_ms'] );
+    }
+
     public function test_display_wires_accessible_tabs_and_stroke_color_classes() {
         $admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-workouts.php' );
         $presentation = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-workout-detail-presentation.php' );
@@ -102,5 +122,9 @@ final class WorkoutSwimDisplayTest extends TestCase {
         $this->assertStringContainsString( '.swimlog-swim-tile.is-br', $style );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-fly', $style );
         $this->assertStringContainsString( '.swimlog-swim-tile.is-back', $style );
+        $this->assertStringContainsString( 'rest_segments', $presentation );
+        $this->assertStringContainsString( '<li class="swimlog-swim-tile is-rest">', $presentation );
+        $this->assertStringContainsString( '.swimlog-swim-tile.is-rest .swimlog-swim-tile-stroke { background: #a5a5a5; color: #1d2327; }', $style );
+        $this->assertStringNotContainsString( '.swimlog-swim-tile.is-rest { flex-basis: 170px; }', $style );
     }
 }
