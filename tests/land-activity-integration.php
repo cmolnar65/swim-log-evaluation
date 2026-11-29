@@ -181,6 +181,25 @@ try{
  wp_set_current_user($owner);
  $bike_revoked=\SwimLogEvaluation\Workout_Visibility::set_for_owner($bike->id,array('visibility'=>'private','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$bike->id),$bike_grant['revision']);
  $verify(!is_wp_error($bike_revoked)&&!$bike_revoked['effective_public'],'Cycling visibility revocation takes effect');
+ // A separate same-sport FIT ride with overlapping time/distance must not silently merge.
+ $indoor_cycle_path=Land_Fixture::path(2,13,false,7);$paths[]=$indoor_cycle_path;
+ $indoor_cycle=Importer::import_trusted_fit($owner,$indoor_cycle_path,'indoor-cycling.fit');
+ $verify(!is_wp_error($indoor_cycle)&&!empty($indoor_cycle['pending']),'Probable cycling duplicate requires review instead of overwrite');
+ // The owner must be able to explicitly manage Health Connect ride visibility.
+ $verify(false!==Database::write('update',Database::table('workouts'),array('source_type'=>'health_connect'),array('id'=>$manual_cycle,'user_id'=>$owner)),'Label synthetic cycling record as Health Connect');
+ $hc_bike=Workout::get_for_user($manual_cycle,$owner);
+ ob_start();Admin_Land_Activities::render($hc_bike,$owner);$hc_html=ob_get_clean();
+ $verify(false!==strpos($hc_html,'Make Workout Public')&&false!==strpos($hc_html,'Share route publicly'),'Health Connect cycling detail provides opt-in visibility controls');
+ $verify(false===strpos($hc_html,'synthetic.land.token'),'Health Connect detail does not display Garmin token');
+ $hc_state=\SwimLogEvaluation\Workout_Visibility::get_for_owner($manual_cycle);
+ $hc_grant=\SwimLogEvaluation\Workout_Visibility::set_for_owner($manual_cycle,array('visibility'=>'public','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$manual_cycle),$hc_state['revision']);
+ $verify(!is_wp_error($hc_grant)&&$hc_grant['effective_public'],'Explicitly approved Health Connect cycling summary becomes public');
+ wp_set_current_user($users['other']);
+ $foreign_request=new WP_REST_Request('GET');$foreign_request->set_param('id',$manual_cycle);
+ $verify(is_wp_error(\SwimLogEvaluation\REST_API::workout($foreign_request)),'Foreign owner cannot retrieve private land detail from REST');
+ wp_set_current_user($owner);
+ $hc_revoked=\SwimLogEvaluation\Workout_Visibility::set_for_owner($manual_cycle,array('visibility'=>'private','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$manual_cycle),$hc_grant['revision']);
+ $verify(!is_wp_error($hc_revoked)&&!$hc_revoked['effective_public'],'Health Connect cycling sharing can be revoked');
  WP_CLI::success('Running/walking foundation passed '.$checks.' assertions: gated import, owner persistence, sport-safe duplicates, rebuild, discovery/history, map gaps and privacy.');
 }finally{
  remove_filter('swimlog_land_activity_imports_enabled',$disable);remove_filter('swimlog_land_activity_imports_enabled',$enable);if($http)remove_filter('pre_http_request',$http,10);if($die)remove_filter('wp_die_handler',$die);
