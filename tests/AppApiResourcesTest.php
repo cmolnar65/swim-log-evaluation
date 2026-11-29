@@ -124,8 +124,11 @@ final class AppApiResourcesTest extends TestCase {
 		foreach ( array( 'period_duration', 'single_duration', 'period_count', 'single_workout_distance', 'single_workout_pb' ) as $type ) {
 			$this->assertStringContainsString( '`' . $type . '`', $doc );
 		}
-		$this->assertStringContainsString( 'target_distance`, `target_duration_ms`, and `target_count', $doc );
+		foreach ( array( 'target_distance', 'target_duration_ms', 'target_count' ) as $field ) {
+			$this->assertStringContainsString( '`' . $field . '`', $doc );
+		}
 		$this->assertStringContainsString( 'owner-scoped `goals:write` token', $doc );
 	}
 }
+
 
