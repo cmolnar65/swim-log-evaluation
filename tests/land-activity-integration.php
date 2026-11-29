@@ -65,7 +65,8 @@ try{
  $rebuilt=Importer::rebuild_workout($run['workout_id'],$owner);
  $verify(!is_wp_error($rebuilt)&&0===$rebuilt['performances'],'Source rebuild remains evaluation-free');
  $verify(!is_wp_error(API::save_key($owner,'synthetic-land-key')),'Store synthetic credential');
- $archives=array();foreach(array(771=>file_get_contents($path),772=>file_get_contents($walk_path)) as $id=>$bytes){$zpath=tempnam(sys_get_temp_dir(),'swimlog-land-zip-');$paths[]=$zpath;$zip=new ZipArchive();$zip->open($zpath,ZipArchive::CREATE|ZipArchive::OVERWRITE);$zip->addFromString('activity.fit',$bytes);$zip->close();$archives[$id]=file_get_contents($zpath);}
+ $cycle_path=Land_Fixture::path(2,6,true,2);$paths[]=$cycle_path;
+ $archives=array();foreach(array(771=>file_get_contents($path),772=>file_get_contents($walk_path),773=>file_get_contents($cycle_path)) as $id=>$bytes){$zpath=tempnam(sys_get_temp_dir(),'swimlog-land-zip-');$paths[]=$zpath;$zip=new ZipArchive();$zip->open($zpath,ZipArchive::CREATE|ZipArchive::OVERWRITE);$zip->addFromString('activity.fit',$bytes);$zip->close();$archives[$id]=file_get_contents($zpath);}
  $http=static function($pre,$args,$url)use($archives){
   if(false!==strpos($url,'download-service/')){$id=(int)basename(parse_url($url,PHP_URL_PATH));return array('response'=>array('code'=>200),'headers'=>array(),'body'=>$archives[$id]??'');}
   if(false!==strpos($url,'personal-api-key/token'))return array('response'=>array('code'=>200),'headers'=>array(),'body'=>'synthetic.land.token');
@@ -74,7 +75,9 @@ try{
  };
  add_filter('pre_http_request',$http,10,3);
  $list=API::recent_activities($owner,100,'2018-01-01','2018-01-01',array('running','walking','cycling'));
- $verify(is_array($list)&&2===count($list),'Manual discovery accepts exact run/walk type keys and excludes cycling');
+ $verify(is_array($list)&&3===count($list),'Garmin activity discovery accepts running, walking and cycling');
+ $cycling_page=Garmin_History::activity_step($owner,Garmin_History::cursor('2018-01-01','2018-01-01'),array('cycling'));
+ $verify(!is_wp_error($cycling_page)&&1===count($cycling_page['activities'])&&773===$cycling_page['activities'][0]['activity_id'],'Historical cycling discovery retains canonical ride identity');
  $page=Garmin_History::activity_step($owner,Garmin_History::cursor('2018-01-01','2018-01-01'),array('running','walking'));
  $verify(!is_wp_error($page)&&2===count($page['activities'])&&3===$page['cursor']['offset'],'Historical discovery advances raw count before sport filtering');
  update_user_meta($owner,'swimlog_garmin_land_sync_types',array('running','walking'));
@@ -129,7 +132,13 @@ try{
  Database::write('delete',Database::table('planned_workouts'),array('user_id'=>$owner));
  $request=new WP_REST_Request('GET');$request->set_param('start',$date);$request->set_param('end',$date);
  $external=\SwimLogEvaluation\REST_API::workouts($request)->get_data();$request->set_param('id',$w->id);
- $verify(1===count($external['workouts'])&&is_wp_error(\SwimLogEvaluation\REST_API::workout($request)),'Existing portability REST routes do not expose private land activities');
+ $land_response=\SwimLogEvaluation\REST_API::workout($request);
+ $verify(1===count($external['workouts'])&&!is_wp_error($land_response)&&'running'===$land_response->get_data()['workout_type'],'Default REST list stays swim-only but owner can read land details');
+ $land_detail=$land_response->get_data();
+ $verify(array()===($land_detail['performances']??null)&&!isset($land_detail['route'])&&!isset($land_detail['notes'])&&!isset($land_detail['trackpoints'])&&'private, no-store'===$land_response->get_headers()['Cache-Control'],'Owner land detail excludes GPS and private source details');
+ $request->set_param('include_land',true);$land_list=\SwimLogEvaluation\REST_API::workouts($request);
+ $verify(6===$land_list->get_data()['total']&&'private, no-store'===$land_list->get_headers()['Cache-Control'],'Explicit REST land option returns all owner activities without caching');
+ $request->set_param('include_land',null);
  $verify(1===count(\SwimLogEvaluation\REST_API::calendar($request)->get_data()['workouts']),'REST without owner login cookie excludes land calendar');
  $old_cookie=$_COOKIE[LOGGED_IN_COOKIE]??null;$_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($owner,time()+3600,'logged_in');$request->set_header('X-WP-Nonce',wp_create_nonce('wp_rest'));
  try{$private=\SwimLogEvaluation\REST_API::calendar($request);$verify(4===count($private->get_data()['workouts'])&&'private, no-store'===$private->get_headers()['Cache-Control'],'Owner cookie and nonce permit private no-store land calendar');}finally{if(null===$old_cookie)unset($_COOKIE[LOGGED_IN_COOKIE]);else $_COOKIE[LOGGED_IN_COOKIE]=$old_cookie;}
@@ -147,7 +156,31 @@ try{
  try{Admin_Land_Activities::render($w,$owner);}catch(RuntimeException $e){$denied='expected owner denial'===$e->getMessage();}
  $verify($denied,'Different owner cannot render land route');
  remove_filter('swimlog_land_activity_imports_enabled',$enable);
- $verify(Land_Activity::enabled()&&array('lap_swimming','open_water_swimming','running','walking','hiking','indoor_rowing')===Land_Activity::garmin_types(),'Production run/walk imports enabled; swim types preserved');
+ $verify(Land_Activity::enabled()&&array('lap_swimming','open_water_swimming','running','walking','cycling','hiking','indoor_rowing')===Land_Activity::garmin_types(),'Cycling is enabled among supported Garmin sports');
+ wp_set_current_user($owner);
+ $cycle_import=Garmin_History::import_activity($owner,773,'cycling');
+ $verify(!is_wp_error($cycle_import)&&!empty($cycle_import['workout_id']),'Import synthetic Garmin cycling FIT through historical path');
+ $bike=Workout::get_for_user($cycle_import['workout_id'],$owner);
+ $verify('cycling'===$bike->workout_type&&'outdoor'===$bike->activity_environment&&array()===Workout::performances($bike->id,$owner),'Cycling FIT retained without swimming evaluations');
+ update_user_meta($owner,'swimlog_garmin_sync_types',array('cycling'));
+ $bike_sync=API::scheduled_sync($owner);
+ $verify(!is_wp_error($bike_sync)&&1===$bike_sync['already']&&0===$bike_sync['failed'],'Hourly cycling sync skips already imported Garmin ride');
+ $manual_cycle=Manual_Land_Activity::save($owner,array('activity'=>'cycling','start'=>wp_date('Y-m-d\\TH:i'),'distance'=>'12.5','distance_unit'=>'mi','duration_minutes'=>'60'));
+ $verify(!is_wp_error($manual_cycle),'Manual cycling entry accepts miles');
+ $manual_bike=Workout::get_for_user($manual_cycle,$owner);
+ $verify('cycling'===$manual_bike->workout_type&&abs($manual_bike->total_distance_m-20116.8)<0.01,'Manual cycling distance normalized to meters');
+ $manual_state=\SwimLogEvaluation\Workout_Visibility::get_for_owner($manual_cycle);
+ $verify(!is_wp_error($manual_state)&&'private'===$manual_state['visibility']&&!$manual_state['effective_public'],'New manual ride gets private canonical visibility');
+ $bike_state=\SwimLogEvaluation\Workout_Visibility::get_for_owner($bike->id);
+ $verify(!is_wp_error($bike_state)&&!$bike_state['effective_public'],'Garmin cycling begins private');
+ $bike_grant=\SwimLogEvaluation\Workout_Visibility::set_for_owner($bike->id,array('visibility'=>'public','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$bike->id),$bike_state['revision']);
+ $verify(!is_wp_error($bike_grant)&&$bike_grant['effective_public']&&!$bike_grant['effective_route_public'],'Cycling visibility is explicit and separate from GPS consent');
+ wp_set_current_user(0);
+ $bike_public=\SwimLogEvaluation\Workout_Visibility::get_public($bike->id);
+ $verify(!is_wp_error($bike_public)&&null===$bike_public['route']&&!isset($bike_public['average_heart_rate']),'Cycling public projection contains no private health or GPS');
+ wp_set_current_user($owner);
+ $bike_revoked=\SwimLogEvaluation\Workout_Visibility::set_for_owner($bike->id,array('visibility'=>'private','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$bike->id),$bike_grant['revision']);
+ $verify(!is_wp_error($bike_revoked)&&!$bike_revoked['effective_public'],'Cycling visibility revocation takes effect');
  WP_CLI::success('Running/walking foundation passed '.$checks.' assertions: gated import, owner persistence, sport-safe duplicates, rebuild, discovery/history, map gaps and privacy.');
 }finally{
  remove_filter('swimlog_land_activity_imports_enabled',$disable);remove_filter('swimlog_land_activity_imports_enabled',$enable);if($http)remove_filter('pre_http_request',$http,10);if($die)remove_filter('wp_die_handler',$die);
