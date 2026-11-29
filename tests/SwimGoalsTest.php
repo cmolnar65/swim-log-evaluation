@@ -61,6 +61,53 @@ final class SwimGoalsTest extends TestCase {
 		$this->assertTrue( is_wp_error( $unsupported ) );
 	}
 
+	public function test_monthly_distance_goal_normalizes_calendar_months_and_selected_units() {
+		$goal = Swim_Goals::normalize_input( array(
+			'goal_type' => Swim_Goals::MONTHLY_DISTANCE,
+			'course_unit' => 'yd',
+			'target_distance' => '1000',
+			'start_month' => '2024-02',
+			'end_month' => '2024-03',
+		) );
+		$this->assertIsArray( $goal );
+		$this->assertSame( '2024-02-01', $goal['start_date'] );
+		$this->assertSame( '2024-03-31', $goal['end_date'] );
+		$this->assertSame( 914.4, $goal['target_distance_m'] );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '1000', 'start_month' => '2026-13', 'end_month' => '2027-01' ) ) ) );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '1000', 'start_month' => '2020-01', 'end_month' => '2030-02' ) ) ) );
+	}
+
+	public function test_weekly_frequency_requires_complete_monday_to_sunday_weeks() {
+		$goal = Swim_Goals::normalize_input( array(
+			'goal_type' => Swim_Goals::WEEKLY_FREQUENCY,
+			'frequency_per_week' => '3',
+			'start_date' => '2026-11-23',
+			'end_date' => '2026-11-29',
+		) );
+		$this->assertIsArray( $goal );
+		$this->assertSame( 3, $goal['frequency_per_week'] );
+		$this->assertSame( 'm', $goal['course_unit'] );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => '3', 'start_date' => '2026-11-24', 'end_date' => '2026-11-29' ) ) ) );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => '15', 'start_date' => '2026-11-23', 'end_date' => '2026-11-29' ) ) ) );
+	}
+
+	public function test_pb_improvement_input_is_stroke_specific_and_uses_milliseconds() {
+		$goal = Swim_Goals::normalize_input( array(
+			'goal_type' => Swim_Goals::PB_IMPROVEMENT,
+			'course_unit' => 'yd',
+			'target_distance_value' => '100',
+			'stroke' => 'br',
+			'target_improvement_seconds' => '1.25',
+			'start_date' => '2026-11-01',
+			'end_date' => '2026-12-31',
+		) );
+		$this->assertIsArray( $goal );
+		$this->assertSame( 'BR', $goal['stroke'] );
+		$this->assertSame( 1250, $goal['target_improvement_ms'] );
+		$this->assertNull( $goal['baseline_duration_ms'] );
+		$this->assertTrue( is_wp_error( Swim_Goals::normalize_input( array( 'goal_type' => Swim_Goals::PB_IMPROVEMENT, 'course_unit' => 'm', 'target_distance_value' => '125', 'stroke' => 'FR', 'target_improvement_seconds' => '1', 'start_date' => '2026-11-01', 'end_date' => '2026-12-31' ) ) ) );
+	}
+
 	public function test_goal_storage_and_progress_queries_are_owner_scoped_and_private() {
 		$source = file_get_contents( dirname( __DIR__ ) . '/includes/class-swim-goals.php' );
 		$this->assertStringContainsString( 'WHERE id = %d AND user_id = %d', $source );
@@ -69,6 +116,11 @@ final class SwimGoalsTest extends TestCase {
 		$this->assertStringContainsString( "p.course_unit = %s AND p.achieved_at >= %s AND p.achieved_at < %s", $source );
 		$this->assertStringNotContainsString( "AND p.stroke = %s", $source );
 		$this->assertStringContainsString( 'AND user_id = %d', $source );
+		$this->assertStringContainsString( 'self::MONTHLY_DISTANCE === $goal[\'goal_type\']', $source );
+		$this->assertStringContainsString( 'self::WEEKLY_FREQUENCY === $goal[\'goal_type\']', $source );
+		$this->assertStringContainsString( 'self::PB_IMPROVEMENT === $goal[\'goal_type\']', $source );
+		$this->assertStringContainsString( 'migrate_legacy_achievements', $source );
+		$this->assertStringContainsString( 'goal_achievements', $source );
 	}
 
 	public function test_goal_management_uses_owner_capability_and_nonce_and_is_not_public() {
