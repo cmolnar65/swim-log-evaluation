@@ -80,7 +80,7 @@ final class WorkoutSwimDisplayTest extends TestCase {
     }
 
     public function test_graphical_rest_tiles_follow_their_recorded_interval() {
-        $method = new \\ReflectionMethod( Presentation::class, 'graphical_segments' );
+        $method = new \ReflectionMethod( Presentation::class, 'graphical_segments' );
         $method->setAccessible( true );
         $segments = array(
             array( 'kind' => 'rest', 'elapsed_time_ms' => 5000 ),
