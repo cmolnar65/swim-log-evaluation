@@ -209,7 +209,9 @@ final class Admin_Goals {
 	private static function format_duration( $milliseconds ) {
 		$milliseconds = max( 0, (int) $milliseconds );
 		$seconds = (int) floor( $milliseconds / 1000 );
-		return sprintf( '%d:%02d.%02d', floor( $seconds / 60 ), $seconds % 60, (int) round( ( $milliseconds % 1000 ) / 10 ) );
+		$hundredths = (int) round( ( $milliseconds % 1000 ) / 10 );
+		if ( 100 === $hundredths ) { $seconds++; $hundredths = 0; }
+		return sprintf( '%d:%02d.%02d', floor( $seconds / 60 ), $seconds % 60, $hundredths );
 	}
 
 	private static function completion_date_label( $date ) {
