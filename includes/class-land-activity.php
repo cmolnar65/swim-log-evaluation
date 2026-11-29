@@ -7,13 +7,15 @@ final class Land_Activity {
     public static function is_land( $type ) { return in_array( $type, array( 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ), true ); }
     public static function enabled() { return ! function_exists( 'apply_filters' ) || true === apply_filters( 'swimlog_land_activity_imports_enabled', true ); }
     public static function garmin_types() {
-        return self::enabled() ? array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'hiking', 'indoor_rowing' ) : array( 'lap_swimming', 'open_water_swimming' );
+        return self::enabled() ? array( 'lap_swimming', 'open_water_swimming', 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' ) : array( 'lap_swimming', 'open_water_swimming' );
     }
     /** Map Garmin Connect subtype keys to the supported canonical activity type. */
     public static function normalize_garmin_type( $type ) {
         if ( ! is_string( $type ) ) return '';
         $type = sanitize_key( $type );
         if ( 'treadmill_running' === $type ) $type = 'running';
+        // Garmin ride variants share the canonical FIT cycling sport.
+        if ( in_array( $type, array( 'road_biking', 'mountain_biking', 'indoor_cycling', 'gravel_cycling', 'e_biking', 'virtual_ride', 'track_cycling', 'cyclocross' ), true ) ) $type = 'cycling';
         return in_array( $type, self::garmin_types(), true ) ? $type : '';
     }
     public static function authorized( $owner ) {
