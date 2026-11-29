@@ -185,7 +185,7 @@ final class Admin_Workouts {
             if ( $is_open_water ) {
                 $overview_fields[ __( 'Moving / active', 'chriss-swim-training-progress-evaluation' ) ] = Workout::format_duration( $w->moving_time_ms );
                 $overview_fields[ __( 'Average pace', 'chriss-swim-training-progress-evaluation' ) ] = self::open_water_pace_per_100m( $w );
-                $overview_fields[ __( 'Recording device', 'chriss-swim-training-progress-evaluation' ) ] = self::recording_device_label( $w );
+                $overview_fields[ __( 'Recording device', 'chriss-swim-training-progress-evaluation' ) ] = self::recording_device_label($w);
             } else {
                 $overview_fields[ __( 'Pool', 'chriss-swim-training-progress-evaluation' ) ] = null !== $w->original_pool_length ? Admin_UI::display_measurement( $w->original_pool_length, $w->pool_length_unit ) : '—';
                 $overview_fields[ __( 'Average SWOLF', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->avg_swolf ?? null ) ? number_format_i18n( (float) $w->avg_swolf, 2 ) : '—';
