@@ -70,10 +70,11 @@ final class FIT_Importer {
 	private function u32($s,$a){return unpack($a?'N':'V',substr($s,0,4))[1];}
 	private function collect(&$out,$m){if($m['global']===18){$out['session']=$m['fields'];$out['session_count']=($out['session_count']??0)+1;}elseif($m['global']===19)$out['laps'][]=$m['fields'];elseif($m['global']===20)$out['records'][]=$m['fields'];elseif($m['global']===101)$out['lengths'][]=$m['fields'];elseif($m['global']===23)$out['device'][]=$m['fields'];elseif($m['global']===34)$out['activity'][]=$m['fields'];}
 	private function workout_type($session,$lengths){
-		// FIT Profile: running=1, walking=11, fitness equipment=4, rowing=15, hiking=17, swimming=5.
+		// FIT Profile: running=1, cycling=2, walking=11, fitness equipment=4, rowing=15, hiking=17, swimming=5.
 		$sport=isset($session[5])&&is_numeric($session[5])?(int)$session[5]:null;
 		$sub_sport=isset($session[6])&&is_numeric($session[6])?(int)$session[6]:null;
 		if(1===$sport && in_array($sub_sport,array(null,0,1,2,3,4,45,67),true))return 'running';
+        if(2===$sport)return 'cycling'; // FIT sport is unambiguous, even for unknown cycling subtypes.
 		if(11===$sport && in_array($sub_sport,array(null,0,27,30,31),true))return 'walking';
         if(17===$sport && in_array($sub_sport,array(null,0),true))return 'hiking';
         if(in_array($sport,array(4,15),true) && 14===$sub_sport)return 'indoor_rowing';
@@ -147,7 +148,7 @@ final class FIT_Importer {
         $w = &$p['workout'];
         $w['workout_type'] = $type;
         $sub = $s[6] ?? null;
-        $w['activity_environment'] = 'indoor_rowing' === $type ? 'indoor' : ( 'hiking' === $type ? 'outdoor' : ( in_array( $sub, array( 1, 27, 45 ), true ) ? 'indoor' : ( in_array( $sub, array( 2, 3, 4 ), true ) ? 'outdoor' : null ) ) );
+        $w['activity_environment'] = 'indoor_rowing' === $type ? 'indoor' : ( 'hiking' === $type ? 'outdoor' : ( 'cycling' === $type ? ( 13 === $sub ? 'indoor' : ( in_array( $sub, array( 6, 7, 8, 9, 10, 11, 12 ), true ) ? 'outdoor' : null ) ) : ( in_array( $sub, array( 1, 27, 45 ), true ) ? 'indoor' : ( in_array( $sub, array( 2, 3, 4 ), true ) ? 'outdoor' : null ) ) ) );
         $w['moving_time_ms'] = isset( $s[59] ) && is_numeric( $s[59] ) && $s[59] >= 0 && $s[59] < 4294967295 ? (int) $s[59] : null;
         foreach ( array( 7 => 'elapsed_time_ms', 9 => 'total_distance_m' ) as $field => $key ) if ( isset( $s[$field] ) && $s[$field] >= 4294967295 ) $w[$key] = null;
         $w['original_distance'] = $w['total_distance_m'];
