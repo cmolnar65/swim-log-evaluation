@@ -36,6 +36,9 @@ PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changel
 
 == Changelog ==
 
+= 1.6-dev =
+* Development is in progress. This version is unreleased; the stable tag remains 1.5.
+
 = 1.5 =
 * Group related administration pages under Workouts, Training Plans, Analytics, Events, and Configuration workspaces while retaining existing page URLs and capability checks.
 * Add WordPress 7.2 compatibility after testing on WordPress 7.2 and extend the PHP compatibility matrix through PHP 8.6.

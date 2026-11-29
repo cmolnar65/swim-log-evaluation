@@ -13,16 +13,21 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Build clean plugin package
+        id: package
         run: |
           set -euo pipefail
           chmod +x ./build-release.sh
-          ./build-release.sh "$RUNNER_TEMP/chriss-swim-training-progress-evaluation-1.5.zip"
+          PLUGIN_SLUG="chriss-swim-training-progress-evaluation"
+          VERSION="$(awk -F': ' '/^[[:space:]]*\\* Version:/ { print $2; exit }' swim-log-evaluation.php)"
+          test -n "$VERSION"
+          ./build-release.sh "$RUNNER_TEMP/${PLUGIN_SLUG}-${VERSION}.zip"
+          printf 'version=%s\\n' "$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Upload release package
         uses: actions/upload-artifact@v6
         with:
-          name: chriss-swim-training-progress-evaluation-1.5
-          path: ${{ runner.temp }}/chriss-swim-training-progress-evaluation-1.5.zip
+          name: chriss-swim-training-progress-evaluation-${{ steps.package.outputs.version }}
+          path: ${{ runner.temp }}/chriss-swim-training-progress-evaluation-${{ steps.package.outputs.version }}.zip
           if-no-files-found: error
           retention-days: 14
 

@@ -6,6 +6,10 @@ The plugin supports FIT and supported CSV workout sources plus first-class manua
 
 Historical release feature descriptions and earlier v1.3 development notes are preserved in [the readme feature history](docs/readme-feature-history.md). The WordPress readme keeps its standard sections and concise release changelog.
 
+## Current development: v1.6-dev
+
+The `develop` branch is the unreleased v1.6-dev line. Version 1.5 remains the current stable WordPress.org release; its release history and tag are unchanged.
+
 ## v1.4 release history
 
 Version 1.4 was the previous WordPress.org stable release. Its release schema was 1.7; version 1.5 advances to schema 1.9. Additive upgrades preserve existing workout and measurement history.
@@ -22,7 +26,7 @@ Garmin history availability and subtype coverage vary by account. Physical-devic
 
 ## v1.5 release
 
-The stable v1.5 repository tree uses private database schema 1.9. It has been tested on WordPress 7.2, and the PHP compatibility matrix covers PHP 7.4 through 8.6. The WordPress.org stable tag remains 1.4 until a separately authorized SVN deployment.
+The stable v1.5 release uses private database schema 1.9. It has been tested on WordPress 7.2, and the PHP compatibility matrix covers PHP 7.4 through 8.6. The WordPress.org stable tag is 1.5 (SVN revision 3832298).
 
 The WordPress readme's `Tested up to` value is 7.2.
 
