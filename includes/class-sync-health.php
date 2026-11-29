@@ -99,7 +99,7 @@ final class Sync_Health {
         $garmin_success = self::timestamp( (string) get_user_meta( $owner, 'swimlog_garmin_sync_last_success', true ), true );
         $garmin_error = get_user_meta( $owner, 'swimlog_garmin_sync_last_error', true );
         $garmin_result = get_user_meta( $owner, 'swimlog_garmin_sync_last_result', true );
-        $garmin_state = $garmin_error ? 'partial' : 'complete';
+        $garmin_state = $garmin_error || ( is_array( $garmin_result ) && ( (int) ( $garmin_result['pending'] ?? 0 ) > 0 || (int) ( $garmin_result['open_water_review'] ?? 0 ) > 0 ) ) ? 'partial' : 'complete';
         $garmin_next = wp_next_scheduled( 'swimlog_garmin_scheduled_sync', array( $owner ) );
         if ( $garmin_active && ! $garmin_next ) $garmin_state = 'schedule_error';
         $cards[] = self::card( 'Garmin activities', $garmin_active,
