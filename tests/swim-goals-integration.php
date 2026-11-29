@@ -54,7 +54,7 @@ try {
 	$monthly = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '2000', 'start_month' => $month, 'end_month' => $month, 'title' => 'Synthetic monthly recurring' ) );
 	$verify( ! is_wp_error( $monthly ), 'Create recurring monthly distance goal.' ); $created_goals[] = $monthly['id'];
 	$verify( 1 === $monthly['period_count'] && 1 === $monthly['achievement_count'] && 'achieved' === $monthly['periods'][0]['status'] && $crossing_day === $monthly['periods'][0]['completion_date'], 'Monthly goal evaluates swims within its calendar month and records the first crossing date.' );
-	$week_start = new \\DateTimeImmutable( 'monday this week', wp_timezone() );
+	$week_start = new \DateTimeImmutable( 'monday this week', wp_timezone() );
 	$week_end = $week_start->modify( '+6 days' );
 	$frequency = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => 3, 'start_date' => $week_start->format( 'Y-m-d' ), 'end_date' => $week_end->format( 'Y-m-d' ), 'title' => 'Synthetic three swims each week' ) );
 	$verify( ! is_wp_error( $frequency ), 'Create weekly frequency goal.' ); $created_goals[] = $frequency['id'];
@@ -70,6 +70,13 @@ try {
 	$frequency_markers = Swim_Goals::calendar_markers( $owner, $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
 	$verify( ! empty( array_filter( $monthly_markers, static function ( $marker ) use ( $monthly ) { return $marker['id'] === $monthly['id']; } ) ) && ! empty( array_filter( $frequency_markers, static function ( $marker ) use ( $frequency ) { return $marker['id'] === $frequency['id']; } ) ) && ! empty( array_filter( $pb_markers, static function ( $marker ) use ( $pb ) { return $marker['id'] === $pb['id'] && 'goal_due' === $marker['marker']; } ) ), 'Calendar exposes private monthly, weekly and PB goal markers in their date ranges.' );
+	$legacy_snapshot = Swim_Goals::get_for_user( $period['id'], $owner );
+	global $wpdb;
+	Database::write( 'delete', Database::table( 'goal_achievements' ), array( 'user_id' => $owner, 'goal_id' => $period['id'], 'period_key' => 'legacy' ) );
+	$verify( Swim_Goals::migrate_legacy_achievements(), 'Idempotent legacy achievement migration succeeds.' );
+	$restored_snapshot = Database::read( 'get_row', $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND goal_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $owner, $period['id'], 'legacy' ) );
+	$legacy_goal_row = Database::read( 'get_row', $wpdb->prepare( 'SELECT title,updated_at FROM %i WHERE user_id = %d AND id = %d', Database::table( 'goals' ), $owner, $period['id'] ) );
+	$verify( $restored_snapshot && $legacy_snapshot['completion_date'] === $restored_snapshot->achievement_date && 'Synthetic all-swimming period' === $legacy_goal_row->title, 'Legacy migration snapshots completed history without rewriting its goal record.' );
 	Database::write( 'delete', Database::table( 'workouts' ), array( 'user_id' => $owner, 'id' => $crossing_workout_id ) );
 	$period_after_correction = Swim_Goals::get_for_user( $period['id'], $owner );
 	$monthly_after_correction = Swim_Goals::get_for_user( $monthly['id'], $owner );
