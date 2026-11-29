@@ -66,7 +66,9 @@ try {
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $pb_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1685000, 'evaluation_version' => 'synthetic', 'achieved_at' => $after_goal, 'created_at' => $after_goal ) );
 	$pb = Swim_Goals::get_for_user( $pb['id'], $owner );
 	$verify( 'achieved' === $pb['status'] && 100.0 === $pb['progress_percent'] && substr( $after_goal, 0, 10 ) === $pb['completion_date'] && 15000 === $pb['current_improvement_ms'], 'PB goal completes only when a post-creation performance improves the snapshotted baseline by its target.' );
-	$monthly_markers = Swim_Goals::calendar_markers( $owner, $today, $today );
+	$month_start = $month . '-01';
+	$month_end = ( new \DateTimeImmutable( $month_start, wp_timezone() ) )->modify( 'last day of this month' )->format( 'Y-m-d' );
+	$monthly_markers = Swim_Goals::calendar_markers( $owner, $month_start, $month_end );
 	$frequency_markers = Swim_Goals::calendar_markers( $owner, $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
 	$verify( ! empty( array_filter( $monthly_markers, static function ( $marker ) use ( $monthly ) { return $marker['id'] === $monthly['id']; } ) ) && ! empty( array_filter( $frequency_markers, static function ( $marker ) use ( $frequency ) { return $marker['id'] === $frequency['id']; } ) ) && ! empty( array_filter( $pb_markers, static function ( $marker ) use ( $pb ) { return $marker['id'] === $pb['id'] && 'goal_due' === $marker['marker']; } ) ), 'Calendar exposes private monthly, weekly and PB goal markers in their date ranges.' );
