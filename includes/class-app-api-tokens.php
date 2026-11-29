@@ -1,0 +1,67 @@
+<?php
+namespace SwimLogEvaluation;
+
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+/** Owner-bound bearer credentials for the native app REST API. */
+final class App_API_Tokens {
+	const META_KEY = 'swimlog_app_api_token_v1';
+	const SCOPES = array( 'read', 'preferences:write' );
+
+	private static function digest( $token ) {
+		return hash_hmac( 'sha256', $token, wp_salt( 'auth' ) );
+	}
+
+	/** Issue one revocable app API token after the browser consent code is consumed. */
+	public static function issue_for_authorized_owner( $owner ) {
+		$owner = absint( $owner );
+		if ( ! $owner || ! user_can( $owner, 'swimlog_view_own_results' ) || ! user_can( $owner, 'swimlog_manage_own_workouts' ) || '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) ) {
+			return new \WP_Error( 'swimlog_app_api_forbidden', __( 'This swimmer is not authorized for app API access.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 403 ) );
+		}
+
+		try {
+			$token = 'slapi_' . $owner . '_' . rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
+		} catch ( \Throwable $error ) {
+			return new \WP_Error( 'swimlog_app_api_token', __( 'An app API token could not be generated.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 500 ) );
+		}
+
+		$stored = array(
+			'token_hash' => self::digest( $token ),
+			'scopes' => self::SCOPES,
+			'created_at_utc' => gmdate( 'Y-m-d H:i:s' ),
+		);
+		update_user_meta( $owner, self::META_KEY, $stored );
+		$verified = get_user_meta( $owner, self::META_KEY, true );
+		if ( ! is_array( $verified ) || ! isset( $verified['token_hash'] ) || ! hash_equals( $stored['token_hash'], (string) $verified['token_hash'] ) ) {
+			return new \WP_Error( 'swimlog_app_api_token', __( 'An app API token could not be saved.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 500 ) );
+		}
+		return $token;
+	}
+
+	/** Resolve a token to its owner only when the requested scope is granted. */
+	public static function owner_for_token( $token, $required_scope = 'read' ) {
+		if ( ! is_string( $token ) || ! in_array( $required_scope, self::SCOPES, true ) || ! preg_match( '/^slapi_(\d{1,20})_([A-Za-z0-9_-]{43})$/D', $token, $matches ) ) return 0;
+		$owner = absint( $matches[1] );
+		if ( ! $owner ) return 0;
+		$stored = get_user_meta( $owner, self::META_KEY, true );
+		if ( ! is_array( $stored ) || empty( $stored['token_hash'] ) || ! hash_equals( (string) $stored['token_hash'], self::digest( $token ) ) ) return 0;
+		if ( empty( $stored['scopes'] ) || ! is_array( $stored['scopes'] ) || ! in_array( $required_scope, $stored['scopes'], true ) ) return 0;
+		if ( '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) || ! user_can( $owner, 'swimlog_view_own_results' ) ) return 0;
+		if ( 'preferences:write' === $required_scope && ! user_can( $owner, 'swimlog_manage_own_workouts' ) ) return 0;
+		return $owner;
+	}
+
+	/** Return whether this owner currently has an app API token. */
+	public static function is_active( $owner ) {
+		$owner = absint( $owner );
+		$stored = $owner ? get_user_meta( $owner, self::META_KEY, true ) : array();
+		return is_array( $stored ) && ! empty( $stored['token_hash'] ) && ! empty( $stored['scopes'] );
+	}
+
+	/** Revoke the current swimmer's app token; callers cannot revoke another owner. */
+	public static function revoke( $owner ) {
+		$owner = absint( $owner );
+		if ( ! $owner || ! is_user_logged_in() || (int) get_current_user_id() !== $owner ) return false;
+		return delete_user_meta( $owner, self::META_KEY );
+	}
+}

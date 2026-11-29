@@ -1,0 +1,155 @@
+<?php
+namespace SwimLogEvaluation;
+
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+/** Browser consent and one-time PKCE authorization-code exchange for general app API access. */
+final class App_API_Authorization {
+	const CLIENT_ID = 'swimlog_android_api';
+	const REDIRECT_URI = 'com.cmolnar65.swimlog:/oauth2redirect';
+	const CODE_TTL = 300;
+	const AUTHORIZE_PAGE = 'swimlog-app-api-authorize';
+
+	public static function valid_authorization_parameters( $parameters ) {
+		if ( ! is_array( $parameters ) ) return false;
+		return isset( $parameters['response_type'], $parameters['client_id'], $parameters['redirect_uri'], $parameters['code_challenge'], $parameters['code_challenge_method'], $parameters['state'] )
+			&& is_string( $parameters['response_type'] ) && 'code' === $parameters['response_type']
+			&& is_string( $parameters['client_id'] ) && self::CLIENT_ID === $parameters['client_id']
+			&& is_string( $parameters['redirect_uri'] ) && self::REDIRECT_URI === $parameters['redirect_uri']
+			&& is_string( $parameters['code_challenge'] ) && 1 === preg_match( '/^[A-Za-z0-9_-]{43}$/D', $parameters['code_challenge'] )
+			&& is_string( $parameters['code_challenge_method'] ) && 'S256' === $parameters['code_challenge_method']
+			&& is_string( $parameters['state'] ) && 1 === preg_match( '/^[A-Za-z0-9_-]{43,128}$/D', $parameters['state'] );
+	}
+
+	public static function challenge_for_verifier( $verifier ) {
+		if ( ! is_string( $verifier ) || 1 !== preg_match( '/^[A-Za-z0-9._~-]{43,128}$/D', $verifier ) ) return new \WP_Error( 'swimlog_app_api_authorization', __( 'The app API authorization could not be completed.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 401 ) );
+		return rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' );
+	}
+
+	/** Render private data/API preference scopes to the authenticated swimmer for explicit consent. */
+	public static function admin_page() {
+		if ( ! is_ssl() ) wp_die( esc_html__( 'App API authorization requires HTTPS.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		if ( ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) ) wp_die( esc_html__( 'You cannot authorize app API access for this account.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		nocache_headers();
+		if ( ! headers_sent() ) header( 'Referrer-Policy: no-referrer' );
+		$request_method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( 'GET' !== $request_method ) wp_die( esc_html__( 'Submit authorization through the secure Swim Log form.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 405 ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only OAuth initiation is bound to random state and PKCE; consent uses a nonce.
+		$input = wp_unslash( $_GET );
+		if ( ! self::valid_authorization_parameters( $input ) ) wp_die( esc_html__( 'This app API authorization request is invalid or expired. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
+		$api_enabled = '1' === (string) get_user_meta( get_current_user_id(), 'swimlog_rest_api_access', true );
+		?>
+		<div class="wrap">
+			<h1><?php esc_html_e( 'Authorize Swim Log Android API Access', 'chriss-swim-training-progress-evaluation' ); ?></h1>
+			<?php if ( ! $api_enabled ) : ?>
+				<div class="notice notice-error"><p><?php esc_html_e( 'Enable REST API Access in Swimmer Configuration before authorizing this connection.', 'chriss-swim-training-progress-evaluation' ); ?></p><p><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-privacy' ) ); ?>"><?php esc_html_e( 'Open Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ); ?></a></p></div>
+			<?php else : ?>
+				<p><?php esc_html_e( 'This connection can read your private workout history, workout details, calendar, personal bests, events, and training analytics. It can update only your display preferences: units, first day of week, and training-volume period.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<p><?php esc_html_e( 'It cannot access another swimmer’s records, private health measurement calendar, GPS routes, imported source files, or WordPress administration. Health Connect imports continue to use a separate permission and token.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<p><?php esc_html_e( 'There is one active app API token per account. Authorizing again replaces the previous app API token. You can revoke access in Swimmer Configuration.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php?action=swimlog_app_api_authorize' ) ); ?>">
+					<?php wp_nonce_field( 'swimlog_app_api_authorize' ); ?>
+					<input type="hidden" name="response_type" value="code">
+					<input type="hidden" name="client_id" value="<?php echo esc_attr( $input['client_id'] ); ?>">
+					<input type="hidden" name="redirect_uri" value="<?php echo esc_attr( $input['redirect_uri'] ); ?>">
+					<input type="hidden" name="code_challenge" value="<?php echo esc_attr( $input['code_challenge'] ); ?>">
+					<input type="hidden" name="code_challenge_method" value="S256">
+					<input type="hidden" name="state" value="<?php echo esc_attr( $input['state'] ); ?>">
+					<p><button class="button button-primary" type="submit" name="swimlog_app_api_authorization_action" value="authorize"><?php esc_html_e( 'Authorize app API access', 'chriss-swim-training-progress-evaluation' ); ?></button>
+					<button class="button" type="submit" name="swimlog_app_api_authorization_action" value="cancel"><?php esc_html_e( 'Cancel', 'chriss-swim-training-progress-evaluation' ); ?></button></p>
+				</form>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	public static function handle_admin_post() {
+		if ( ! is_ssl() ) wp_die( esc_html__( 'App API authorization requires HTTPS.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		if ( ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) ) wp_die( esc_html__( 'You cannot authorize app API access for this account.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		check_admin_referer( 'swimlog_app_api_authorize' );
+		$input = isset( $_POST ) && is_array( $_POST ) ? wp_unslash( $_POST ) : array();
+		if ( ! self::valid_authorization_parameters( $input ) ) wp_die( esc_html__( 'This app API authorization request is invalid or expired. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
+		if ( '1' !== (string) get_user_meta( get_current_user_id(), 'swimlog_rest_api_access', true ) ) wp_die( esc_html__( 'Enable REST API Access in Swimmer Configuration before authorizing this connection.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		$action = isset( $input['swimlog_app_api_authorization_action'] ) && is_string( $input['swimlog_app_api_authorization_action'] ) ? sanitize_key( $input['swimlog_app_api_authorization_action'] ) : '';
+		if ( 'cancel' === $action ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
+		if ( 'authorize' !== $action ) wp_die( esc_html__( 'This app API authorization request is invalid. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
+		$code = self::create_code_for_current_user( $input['code_challenge'] );
+		if ( is_wp_error( $code ) ) wp_die( esc_html( $code->get_error_message() ), esc_html__( 'App API authorization failed', 'chriss-swim-training-progress-evaluation' ), array( 'response' => 500 ) );
+		self::redirect_to_app( array( 'code' => $code, 'state' => $input['state'] ) );
+	}
+
+	public static function create_code_for_current_user( $challenge ) {
+		$owner = (int) get_current_user_id();
+		if ( $owner <= 0 || ! is_user_logged_in() || ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) || '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) || ! is_string( $challenge ) || 1 !== preg_match( '/^[A-Za-z0-9_-]{43}$/D', $challenge ) ) return new \WP_Error( 'swimlog_app_api_authorization', __( 'The app API authorization could not be completed.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 401 ) );
+		try {
+			$code = 'slapia_' . rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
+		} catch ( \Throwable $error ) {
+			return new \WP_Error( 'swimlog_app_api_authorization', __( 'An app API authorization code could not be created.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 500 ) );
+		}
+		global $wpdb;
+		$table = Database::table( 'health_connect_auth_codes' );
+		$now = gmdate( 'Y-m-d H:i:s' );
+		Database::write( 'query', $wpdb->prepare( 'DELETE FROM %i WHERE expires_at_utc <= %s OR consumed_at_utc IS NOT NULL', $table, $now ) );
+		Database::write( 'delete', $table, array( 'owner_id' => $owner, 'client_id' => self::CLIENT_ID ) );
+		$inserted = Database::write( 'insert', $table, array(
+			'code_hash' => hash( 'sha256', $code ),
+			'owner_id' => $owner,
+			'client_id' => self::CLIENT_ID,
+			'redirect_uri' => self::REDIRECT_URI,
+			'code_challenge' => $challenge,
+			'expires_at_utc' => gmdate( 'Y-m-d H:i:s', time() + self::CODE_TTL ),
+			'consumed_at_utc' => null,
+			'created_at_utc' => $now,
+		) );
+		return false === $inserted ? new \WP_Error( 'swimlog_app_api_authorization', __( 'An app API authorization code could not be saved. Try again.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 500 ) ) : $code;
+	}
+
+	public static function exchange( $payload ) {
+		$fields = array( 'grant_type', 'client_id', 'redirect_uri', 'code', 'code_verifier' );
+		if ( ! is_array( $payload ) || array_diff( array_keys( $payload ), $fields ) || array_diff( $fields, array_keys( $payload ) ) ) return self::invalid_code();
+		foreach ( $fields as $field ) if ( ! is_string( $payload[ $field ] ) ) return self::invalid_code();
+		if ( 'authorization_code' !== $payload['grant_type'] || self::CLIENT_ID !== $payload['client_id'] || self::REDIRECT_URI !== $payload['redirect_uri'] || 1 !== preg_match( '/^slapia_[A-Za-z0-9_-]{43}$/D', $payload['code'] ) ) return self::invalid_code();
+		$challenge = self::challenge_for_verifier( $payload['code_verifier'] );
+		if ( is_wp_error( $challenge ) ) return self::invalid_code();
+		global $wpdb;
+		$table = Database::table( 'health_connect_auth_codes' );
+		$code_hash = hash( 'sha256', $payload['code'] );
+		$now = gmdate( 'Y-m-d H:i:s' );
+		$row = Database::read( 'get_row', $wpdb->prepare( 'SELECT owner_id FROM %i WHERE code_hash = %s AND client_id = %s AND redirect_uri = %s AND code_challenge = %s AND expires_at_utc > %s AND consumed_at_utc IS NULL', $table, $code_hash, self::CLIENT_ID, self::REDIRECT_URI, $challenge, $now ) );
+		if ( ! $row ) return self::invalid_code();
+		$consumed = Database::write( 'query', $wpdb->prepare( 'UPDATE %i SET consumed_at_utc = %s WHERE code_hash = %s AND owner_id = %d AND client_id = %s AND redirect_uri = %s AND code_challenge = %s AND expires_at_utc > %s AND consumed_at_utc IS NULL', $table, $now, $code_hash, (int) $row->owner_id, self::CLIENT_ID, self::REDIRECT_URI, $challenge, $now ) );
+		if ( 1 !== (int) $consumed ) return self::invalid_code();
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-app-api-tokens.php';
+		$token = App_API_Tokens::issue_for_authorized_owner( (int) $row->owner_id );
+		if ( is_wp_error( $token ) ) return $token;
+		Database::write( 'delete', $table, array( 'code_hash' => $code_hash ) );
+		return array( 'access_token' => $token, 'token_type' => 'Bearer', 'scope' => implode( ' ', App_API_Tokens::SCOPES ) );
+	}
+
+	private static function invalid_code() {
+		return new \WP_Error( 'swimlog_app_api_authorization', __( 'The app API authorization code is invalid, expired, or already used.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 401 ) );
+	}
+
+	private static function redirect_to_app( $parameters ) {
+		$query = http_build_query( $parameters, '', '&', PHP_QUERY_RFC3986 );
+		$callback = self::REDIRECT_URI . '?' . $query;
+		$title = isset( $parameters['error'] ) ? __( 'Authorization cancelled', 'chriss-swim-training-progress-evaluation' ) : __( 'Authorization complete', 'chriss-swim-training-progress-evaluation' );
+		nocache_headers();
+		if ( ! headers_sent() ) {
+			header( 'Referrer-Policy: no-referrer' );
+			header( 'Content-Type: text/html; charset=utf-8' );
+		}
+		status_header( 200 );
+		?>
+		<!doctype html>
+		<html <?php language_attributes(); ?>>
+		<head><meta charset="<?php bloginfo( 'charset' ); ?>"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?php echo esc_html( $title ); ?></title></head>
+		<body><main>
+			<h1><?php echo esc_html( $title ); ?></h1>
+			<p><?php esc_html_e( 'Return to Swim Log Android to continue. If the app does not open automatically, use the button below.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+			<p><a href="<?php echo esc_attr( $callback ); ?>"><?php esc_html_e( 'Return to Swim Log Android', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
+		</main><script>window.location.replace(<?php echo wp_json_encode( $callback ); ?>);</script></body></html>
+		<?php
+		exit;
+	}
+}

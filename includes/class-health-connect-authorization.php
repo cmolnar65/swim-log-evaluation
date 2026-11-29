@@ -101,7 +101,7 @@ final class Health_Connect_Authorization {
 		$now = gmdate( 'Y-m-d H:i:s' );
 		$purge = $wpdb->prepare( 'DELETE FROM %i WHERE expires_at_utc <= %s OR consumed_at_utc IS NOT NULL', $table, $now );
 		Database::write( 'query', $purge );
-		Database::write( 'delete', $table, array( 'owner_id' => $owner ) );
+		Database::write( 'delete', $table, array( 'owner_id' => $owner, 'client_id' => self::CLIENT_ID ) );
 		$inserted = Database::write( 'insert', $table, array(
 			'code_hash' => hash( 'sha256', $code ),
 			'owner_id' => $owner,

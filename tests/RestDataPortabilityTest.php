@@ -2,7 +2,7 @@
 use PHPUnit\Framework\TestCase;
 
 final class RestDataPortabilityTest extends TestCase {
-	public function test_read_routes_keep_their_existing_gate_and_only_health_connect_can_write() {
+	public function test_read_routes_keep_their_existing_gate_and_new_writes_are_narrowly_scoped() {
 		$code = file_get_contents( dirname( __DIR__ ) . '/includes/class-rest-api.php' );
 		foreach ( array(
 			'/personal-bests',
@@ -16,7 +16,12 @@ final class RestDataPortabilityTest extends TestCase {
 		$this->assertGreaterThanOrEqual( 7, substr_count( $code, "'methods'=>\\WP_REST_Server::READABLE" ) );
 		$this->assertGreaterThanOrEqual( 7, substr_count( $code, "'permission_callback'=>array(__CLASS__,'permission')" ) );
 		$this->assertStringContainsString( "'/health-connect/import-batch'", $code );
+		$this->assertStringContainsString( "'/app-api/token'", $code );
+		$this->assertStringContainsString( "'/me/preferences'", $code );
 		$this->assertStringContainsString( "'methods'=>\\WP_REST_Server::CREATABLE", $code );
+		$this->assertStringContainsString( "'methods'=>'PATCH'", $code );
+		$this->assertStringContainsString( "'preferences:write'", $code );
+		$this->assertSame( 3, substr_count( $code, "'methods'=>\\WP_REST_Server::CREATABLE" ) );
 		$this->assertStringNotContainsString( 'EDITABLE', $code );
 		$this->assertStringNotContainsString( 'DELETABLE', $code );
 	}

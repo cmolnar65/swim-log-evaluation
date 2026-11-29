@@ -2,13 +2,16 @@
 namespace SwimLogEvaluation;
 if(!defined('ABSPATH')){exit;}
 
-/** Owner-scoped REST surface: authenticated reads plus one scoped Health Connect receiver. */
+/** Owner-scoped REST surface: authenticated reads, scoped app preferences, and restricted Health Connect imports. */
 final class REST_API {
  const NS='swimlog/v1';
 
  public static function register(){
   register_rest_route(self::NS,'/health-connect/import-batch',array('methods'=>\WP_REST_Server::CREATABLE,'callback'=>array(__CLASS__,'health_connect_import_batch'),'permission_callback'=>array(__CLASS__,'health_connect_permission')));
   register_rest_route(self::NS,'/health-connect/token',array('methods'=>\WP_REST_Server::CREATABLE,'callback'=>array(__CLASS__,'health_connect_token'),'permission_callback'=>'__return_true'));
+  register_rest_route(self::NS,'/app-api/token',array('methods'=>\WP_REST_Server::CREATABLE,'callback'=>array(__CLASS__,'app_api_token'),'permission_callback'=>'__return_true'));
+  register_rest_route(self::NS,'/me',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'me'),'permission_callback'=>array(__CLASS__,'permission')));
+  register_rest_route(self::NS,'/me/preferences',array('methods'=>'PATCH','callback'=>array(__CLASS__,'update_me_preferences'),'permission_callback'=>array(__CLASS__,'app_api_preferences_permission')));
   register_rest_route(self::NS,'/public/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workouts'),'permission_callback'=>'__return_true','args'=>array('user'=>array('sanitize_callback'=>'absint','required'=>true))));
   register_rest_route(self::NS,'/public/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workout'),'permission_callback'=>'__return_true'));
 
@@ -56,6 +59,33 @@ final class REST_API {
   $response=rest_ensure_response($result);$response->header('Cache-Control','private, no-store');$response->header('Pragma','no-cache');return $response;
  }
 
+ /** Exchange an app API PKCE code for a separate read/preferences bearer token. */
+ public static function app_api_token($request){
+  nocache_headers();
+  if(!is_ssl())return new \WP_Error('swimlog_app_api_https_required',__('App API authorization requires HTTPS.','chriss-swim-training-progress-evaluation'),array('status'=>403));
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-authorization.php';
+  $result=App_API_Authorization::exchange($request->get_json_params());
+  if(is_wp_error($result))return $result;
+  $response=rest_ensure_response($result);$response->header('Cache-Control','private, no-store');$response->header('Pragma','no-cache');return $response;
+ }
+
+ private static function app_api_bearer_token($request){
+  if(!$request||!method_exists($request,'get_header'))return null;
+  $header=trim((string)$request->get_header('authorization'));
+  if(!preg_match('/^Bearer\\s+(slapi_.*)$/iD',$header,$match))return null;
+  return $match[1];
+ }
+
+ private static function app_api_owner($request,$scope){
+  $token=self::app_api_bearer_token($request);
+  if(null===$token)return null;
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-tokens.php';
+  $owner=App_API_Tokens::owner_for_token($token,$scope);
+  if(!$owner)return 0;
+  wp_set_current_user($owner);
+  return $owner;
+ }
+
  private static function health_connect_owner($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-health-connect-tokens.php';
   $header=trim((string)$request->get_header('authorization'));
@@ -63,10 +93,83 @@ final class REST_API {
   return Health_Connect_Tokens::owner_for_token($match[1]);
  }
 
- public static function permission(){if(!is_user_logged_in()||!current_user_can('swimlog_view_own_results'))return false;return '1'===(string)get_user_meta(get_current_user_id(),'swimlog_rest_api_access',true);}
+ public static function permission($request=null){
+  $owner=self::app_api_owner($request,'read');
+  if(null!==$owner)return is_int($owner)&&$owner>0;
+  if(!is_user_logged_in()||!current_user_can('swimlog_view_own_results'))return false;
+  return '1'===(string)get_user_meta(get_current_user_id(),'swimlog_rest_api_access',true);
+ }
+
+ /** Preference writes require a scoped app token; WordPress/Application Password read access cannot write. */
+ public static function app_api_preferences_permission($request){
+  $owner=self::app_api_owner($request,'preferences:write');
+  return is_int($owner)&&$owner>0;
+ }
+
+ /** Return account identity and the swimmer's editable presentation preferences. */
+ public static function me($request){
+  $owner=(int)get_current_user_id();
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-calendar.php';
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-unit-preferences.php';
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-land-activity.php';
+  $user=get_userdata($owner);
+  $months=(int)get_user_meta($owner,'swimlog_training_volume_months',true);
+  if($months<1||$months>24)$months=3;
+  $data=array(
+   'user'=>array('id'=>$owner,'display_name'=>is_object($user)&&isset($user->display_name)?(string)$user->display_name:''),
+   'timezone'=>wp_timezone()->getName(),
+   'capabilities'=>array('land_activities'=>Land_Activity::authorized($owner)),
+   'preferences'=>array(
+    'units'=>Unit_Preferences::get($owner),
+    'calendar_first_day'=>Calendar::first_day_for_user($owner),
+    'training_volume_months'=>$months,
+   ),
+  );
+  $response=rest_ensure_response($data);$response->header('Cache-Control','private, no-store');return $response;
+ }
+
+ /** Update only presentation preferences for the owner authenticated by a scoped app token. */
+ public static function update_me_preferences($request){
+  $owner=(int)get_current_user_id();$payload=$request->get_json_params();
+  if(!is_array($payload))return new \WP_Error('swimlog_app_api_preferences',__('Preferences must be provided as a JSON object.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  $allowed=array('units','calendar_first_day','training_volume_months');
+  if(array_diff(array_keys($payload),$allowed))return new \WP_Error('swimlog_app_api_preferences',__('The preference update contains an unsupported field.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  if(!$payload)return new \WP_Error('swimlog_app_api_preferences',__('Provide at least one preference to update.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+
+  $units=null;$calendar_first_day=null;$training_volume_months=null;
+  if(array_key_exists('units',$payload)){
+   if(!is_array($payload['units']))return new \WP_Error('swimlog_app_api_units',__('Unit preferences must be a JSON object.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+   require_once SWIMLOG_EVALUATION_DIR.'includes/class-unit-preferences.php';
+   $current=Unit_Preferences::get($owner);$unit_keys=array_keys($current);
+   if(array_diff(array_keys($payload['units']),$unit_keys))return new \WP_Error('swimlog_app_api_units',__('The unit update contains an unsupported field.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+   $units=Unit_Preferences::sanitize(array_merge($current,$payload['units']));
+   if(is_wp_error($units))return new \WP_Error('swimlog_app_api_units',__('Choose valid unit preferences.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  }
+  if(array_key_exists('calendar_first_day',$payload)){
+   $calendar_first_day=$payload['calendar_first_day'];
+   if(!is_string($calendar_first_day)||!in_array($calendar_first_day,array('saturday','sunday','monday'),true))return new \WP_Error('swimlog_app_api_calendar_preference',__('First day of week must be saturday, sunday, or monday.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  }
+  if(array_key_exists('training_volume_months',$payload)){
+   $raw=$payload['training_volume_months'];
+   if(!(is_int($raw)||(is_string($raw)&&1===preg_match('/^[0-9]+$/D',$raw))))return new \WP_Error('swimlog_app_api_training_period',__('Training-volume period must be a whole number from 1 to 24.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+   $training_volume_months=(int)$raw;
+   if($training_volume_months<1||$training_volume_months>24)return new \WP_Error('swimlog_app_api_training_period',__('Training-volume period must be a whole number from 1 to 24.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  }
+
+  if(null!==$units)Unit_Preferences::save($owner,$units);
+  if(null!==$calendar_first_day)update_user_meta($owner,'swimlog_calendar_first_day',$calendar_first_day);
+  if(null!==$training_volume_months)update_user_meta($owner,'swimlog_training_volume_months',$training_volume_months);
+  return self::me($request);
+ }
 
  /** Internal calendar access is independent of the external REST opt-in. */
  public static function calendar_permission($request){
+  $owner=self::app_api_owner($request,'read');
+  if(null!==$owner){
+   if(!is_int($owner)||$owner<=0)return false;
+   $requested=absint($request->get_param('user'));
+   return !$requested||$requested===$owner;
+  }
   if(!is_user_logged_in())return false;
   $current=absint(get_current_user_id());$requested=absint($request->get_param('user'));$target=$requested?:$current;
   if($target===$current)return current_user_can('swimlog_view_own_results');
@@ -76,6 +179,7 @@ final class REST_API {
 
  /** Health records require the owner's real login cookie and a REST nonce, not portability opt-in. */
  public static function calendar_measurements_permission($request){
+  if(null!==self::app_api_bearer_token($request))return false;
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-calendar-measurements.php';
   $owner=(int)get_current_user_id();
   $requested=absint($request->get_param('user'));

@@ -1,6 +1,6 @@
 # REST API Reference
 
-This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability routes remain read-only; the single Health Connect batch receiver is a restricted write route that creates only private supported records.
+This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability `GET` routes remain read-only. Android can use a separate PKCE-authorized owner token for those reads and a narrowly scoped `PATCH` to update display preferences. The Health Connect receiver remains a separate restricted write route that creates only private supported records.
 
 ## Base URL and version
 
@@ -14,15 +14,15 @@ The existing **GET-only read routes** are unchanged. The Android Health Connect 
 
 ## Authorization
 
-External/data-portability routes require three checks:
+WordPress/Application Password requests to the external data-portability routes require three checks:
 
 1. WordPress authenticates the request as a user.
 2. That user has the `swimlog_view_own_results` capability.
 3. That swimmer has explicitly enabled **REST API Access** under **Swim Training → Swimmer Configuration**.
 
-REST API Access defaults to OFF and is independent of **Public Results** and **Public Open-Water Routes**. Those external routes derive ownership from `get_current_user_id()`.
+The Android app can instead use the dedicated PKCE-authorized bearer token described below. That token is also owner-bound, requires the same capability and REST API Access opt-in, and grants only its listed scopes. REST API Access defaults to OFF and is independent of **Public Results** and **Public Open-Water Routes**. In either mode, ownership is derived from the authenticated account/token; clients cannot select another swimmer.
 
-`GET /calendar` is an internal authenticated calendar-data route and deliberately uses a separate permission callback. A swimmer with `swimlog_view_own_results` can read their own calendar without enabling REST API Access. A different swimmer ID is accepted only for a user with `swimlog_manage_all_users`. Public Results, Public Open-Water Routes, and REST API Access do not make another swimmer's calendar accessible.
+`GET /calendar` is an internal authenticated calendar-data route and deliberately uses a separate permission callback. A swimmer with `swimlog_view_own_results` can read their own calendar without enabling REST API Access. A different swimmer ID is accepted only for a user with `swimlog_manage_all_users`. Public Results, Public Open-Water Routes, and REST API Access do not make another swimmer's calendar accessible. An Android app bearer token must also carry the `read` scope and the owner's REST API Access setting must remain enabled.
 
 ### Application Password example
 
@@ -44,9 +44,79 @@ Do not store Application Passwords in source control, client-side JavaScript, pu
 - Optional source measurements can be `null`; missing measurements are not manufactured.
 - The API deliberately excludes workout notes, preserved source files/paths, original uploaded filenames, import records, open-water coordinates, and GPS trackpoints.
 
+## Android app API authorization
+
+The Android app's general API access is separate from its Health Connect import permission and token. REST API Access must be enabled first. The app opens this consent page in the device browser after sign-in:
+
+```text
+https://example.com/wp-admin/admin.php?page=swimlog-app-api-authorize
+```
+
+It supplies `response_type=code`, `client_id=swimlog_android_api`, the fixed redirect URI `com.cmolnar65.swimlog:/oauth2redirect`, a PKCE S256 `code_challenge`, and random `state`. Consent is granted only by the authenticated swimmer. The authorization code is high-entropy, stored only as a hash, expires after five minutes, and is consumed once.
+
+Exchange the code over HTTPS:
+
+```text
+POST /wp-json/swimlog/v1/app-api/token
+Content-Type: application/json
+```
+
+The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. The token is separate from the Health Connect token, stored only as a keyed hash, and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. REST API Access being turned off also revokes it.
+
+The scopes are fixed:
+
+- `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
+- `preferences:write`: `PATCH /me/preferences` only. It does not permit workout edits, access to another account, or access to the private health-measurement calendar or GPS routes.
+
+## GET /me
+
+Returns the authenticated swimmer's account identity, site timezone, app-visible capabilities, and editable preferences:
+
+```json
+{
+  "user": {"id": 341, "display_name": "Swimmer"},
+  "timezone": "America/Denver",
+  "capabilities": {"land_activities": true},
+  "preferences": {
+    "units": {
+      "swim_course": "m",
+      "running": "mi",
+      "walking": "km",
+      "cycling": "km",
+      "hiking": "km",
+      "indoor_rowing": "m",
+      "weight": "kg",
+      "show_secondary": false
+    },
+    "calendar_first_day": "sunday",
+    "training_volume_months": 3
+  }
+}
+```
+
+The response omits email, birth date, other user records, and health measurements. A WordPress-authenticated request with REST API Access may also call this route.
+
+## PATCH /me/preferences
+
+Requires the Android app token's `preferences:write` scope. WordPress Application Passwords and ordinary read tokens cannot write preferences. The body accepts any non-empty subset of:
+
+- `units`: partial update of `swim_course` (`m` or `yd`), land distance units (`km` or `mi`; indoor rowing also supports `m`), `weight` (`kg` or `lb`), and `show_secondary` (boolean).
+- `calendar_first_day`: `saturday`, `sunday`, or `monday`.
+- `training_volume_months`: whole number from 1 to 24.
+
+Omitted fields remain unchanged. Unknown fields, invalid values, and an empty update return HTTP 400. The response is the updated `GET /me` representation. Stored workout and measurement values are not converted.
+
+```json
+{
+  "units": {"swim_course": "yd", "weight": "lb"},
+  "calendar_first_day": "monday",
+  "training_volume_months": 6
+}
+```
+
 ## Health Connect Android authorization
 
-The Android app uses WordPress sign-in in the device browser; it never collects or receives the WordPress password. The browser consent page is:
+The Health Connect integration uses its own import-only token; it does not use the general app API scopes. The Android app uses WordPress sign-in in the device browser; it never collects or receives the WordPress password. The browser consent page is:
 
 ```text
 https://example.com/wp-admin/admin.php?page=swimlog-health-connect-authorize
@@ -325,7 +395,7 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 
 ## Client guidance
 
-1. Use HTTPS and store Application Passwords as secrets.
+1. Use HTTPS. For Android, store the revocable app bearer token in secure storage; for other clients, store Application Passwords as secrets.
 2. Treat HTTP status as authoritative before parsing a success payload.
 3. Expect optional measurements to be `null`.
 4. Preserve units; do not mix meter and yard analytics.
@@ -338,6 +408,9 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 
 | Method | Route | Purpose |
 | --- | --- | --- |
+| POST | `/app-api/token` | Exchange a browser-authorized PKCE code for the scoped app API token. |
+| GET | `/me` | Account identity, capabilities, timezone, and preferences. |
+| PATCH | `/me/preferences` | Update only the scoped display preferences. |
 | GET | `/workouts` | Paginated workout summaries. |
 | GET | `/workouts/{id}` | Owned workout detail. |
 | GET | `/personal-bests` | Current personal bests. |

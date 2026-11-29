@@ -2,6 +2,7 @@
 namespace SwimLogEvaluation;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-unit-preferences.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-app-api-tokens.php';
 /** Swimmer configuration, REST API help, and plugin settings administration. */
 final class Admin_Settings {
 	public static function privacy() {
@@ -24,6 +25,11 @@ final class Admin_Settings {
 			} elseif ( 'revoke' === $action ) {
 				if ( ! Health_Connect_Tokens::revoke( $uid ) ) $error = __( 'The Health Connect token could not be revoked.', 'chriss-swim-training-progress-evaluation' );
 			}
+		}
+		if ( isset( $_POST['swimlog_app_api_action'] ) ) {
+			check_admin_referer( 'swimlog_app_api_token' );
+			$action = sanitize_key( wp_unslash( $_POST['swimlog_app_api_action'] ) );
+			if ( 'revoke' === $action && ! App_API_Tokens::revoke( $uid ) ) $error = __( 'The app API token could not be revoked.', 'chriss-swim-training-progress-evaluation' );
 		}
 		if ( isset( $_POST['swimlog_privacy_action'] ) && 'save' === sanitize_key( wp_unslash( $_POST['swimlog_privacy_action'] ) ) ) {
 			check_admin_referer( 'swimlog_save_privacy' );
@@ -62,6 +68,7 @@ final class Admin_Settings {
                 update_user_meta($uid,'swimlog_public_routes',$all_routes);
 				update_user_meta( $uid, 'swimlog_rest_api_access', $rest_api );
 				update_user_meta( $uid, 'swimlog_training_volume_months', $training_volume_months );
+				if ( '1' !== $rest_api && App_API_Tokens::is_active( $uid ) ) App_API_Tokens::revoke( $uid );
 				update_user_meta( $uid, 'swimlog_calendar_first_day', $calendar_first_day );
 				$saved = true;
 			}
@@ -125,7 +132,7 @@ final class Admin_Settings {
 					<tr><th scope="row"><?php esc_html_e( 'Public Results', 'chriss-swim-training-progress-evaluation' ); ?></th><td><label><input type="checkbox" name="public_results" value="1" <?php checked( $value, '1' ); ?>> <?php esc_html_e( 'Allow my individually approved workouts to be publicly viewed.', 'chriss-swim-training-progress-evaluation' ); ?></label><p class="description"><?php esc_html_e( 'Default is OFF. Turning this on does not publish private history. Public embeds never show private previews, even to their owner or an administrator; use your private workout pages instead.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
 					<tr><th scope="row"><?php esc_html_e( 'Public Swimming Routes', 'chriss-swim-training-progress-evaluation' ); ?></th><td><label><input type="checkbox" name="public_ows_routes" value="1" <?php checked( $public_routes, '1' ); ?>> <?php esc_html_e( 'Keep my existing swimming-only route permission. Each workout must also have route sharing approved.', 'chriss-swim-training-progress-evaluation' ); ?></label><p class="description"><strong><?php esc_html_e( 'Default is OFF.', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php esc_html_e( 'GPS routes can reveal where you swim, including start and finish locations. This setting is separate from Public Results and must be enabled explicitly.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
                     <tr><th scope="row"><?php esc_html_e('Public Routes — All Supported Sports','chriss-swim-training-progress-evaluation'); ?></th><td><label><input type="checkbox" name="public_routes" value="1" <?php checked($all_routes,'1'); ?>> <?php esc_html_e('Allow routes from individually approved public swimming, running and walking workouts.','chriss-swim-training-progress-evaluation'); ?></label><p class="description"><?php esc_html_e('Off by default. Existing swimming consent never enables land routes. GPS can reveal start and finish locations. A route also needs Public Results, a public workout and its separate Share route publicly flag.','chriss-swim-training-progress-evaluation'); ?></p></td></tr>
-					<tr><th scope="row"><?php esc_html_e( 'REST API Access', 'chriss-swim-training-progress-evaluation' ); ?></th><td><label><input type="checkbox" name="rest_api_access" value="1" <?php checked( $rest_api, '1' ); ?>> <?php esc_html_e( 'Allow authenticated read-only access to my swim workout data through the swimlog/v1 REST API.', 'chriss-swim-training-progress-evaluation' ); ?></label> <a href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-api-help' ) ); ?>"><?php esc_html_e( 'API Help / Documentation', 'chriss-swim-training-progress-evaluation' ); ?></a><p class="description"><strong><?php esc_html_e( 'Default is OFF.', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php esc_html_e( 'This permission is separate from Public Results and Public Swimming Routes. API requests are limited to the authenticated swimmer and never expose preserved source files or open-water GPS coordinates/trackpoints.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
+					<tr><th scope="row"><?php esc_html_e( 'REST API Access', 'chriss-swim-training-progress-evaluation' ); ?></th><td><label><input type="checkbox" name="rest_api_access" value="1" <?php checked( $rest_api, '1' ); ?>> <?php esc_html_e( 'Allow authenticated, owner-only access through the swimlog/v1 REST API. The Android app also requires separate browser authorization and can update only the display preferences granted there; it cannot edit workouts.', 'chriss-swim-training-progress-evaluation' ); ?></label> <a href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-api-help' ) ); ?>"><?php esc_html_e( 'API Help / Documentation', 'chriss-swim-training-progress-evaluation' ); ?></a><p class="description"><strong><?php esc_html_e( 'Default is OFF.', 'chriss-swim-training-progress-evaluation' ); ?></strong> <?php esc_html_e( 'This permission is separate from Public Results and Public Swimming Routes. API requests are limited to the authenticated swimmer and never expose preserved source files or open-water GPS coordinates/trackpoints.', 'chriss-swim-training-progress-evaluation' ); ?></p></td></tr>
 				</table>
 				<?php submit_button( __( 'Save Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ) ); ?>
 			</form>
@@ -140,6 +147,16 @@ final class Admin_Settings {
 				<form method="post"><?php wp_nonce_field( 'swimlog_health_connect_token' ); ?><input type="hidden" name="swimlog_health_connect_action" value="issue"><button class="button button-secondary" type="submit"><?php esc_html_e( 'Generate / replace app token', 'chriss-swim-training-progress-evaluation' ); ?></button></form>
 				<?php if ( Health_Connect_Tokens::is_active( $uid ) ) : ?><form method="post" style="margin-top:8px"><?php wp_nonce_field( 'swimlog_health_connect_token' ); ?><input type="hidden" name="swimlog_health_connect_action" value="revoke"><button class="button" type="submit"><?php esc_html_e( 'Revoke app token', 'chriss-swim-training-progress-evaluation' ); ?></button></form><?php endif; ?>
 				<?php endif; ?>
+				<?php if ( current_user_can( 'swimlog_manage_own_workouts' ) ) : ?>
+				<hr>
+				<h2><?php esc_html_e( 'Android App API Access', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+				<p><?php esc_html_e( 'The Android app can request a separate owner-bound API token through a browser consent flow. It can read your private workout and analytics data and update only your units, first day of week, and training-volume period. This token is separate from the Health Connect import token and cannot access private health-measurement calendar data or GPS routes.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<?php if ( '1' !== $rest_api ) : ?><p class="description"><?php esc_html_e( 'Enable REST API Access above before authorizing the Android app API.', 'chriss-swim-training-progress-evaluation' ); ?></p><?php endif; ?>
+				<?php if ( App_API_Tokens::is_active( $uid ) ) : ?>
+					<p><?php esc_html_e( 'An Android app API token is active. Reauthorizing the app replaces it. You can revoke it here at any time.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<form method="post" style="margin-top:8px"><?php wp_nonce_field( 'swimlog_app_api_token' ); ?><input type="hidden" name="swimlog_app_api_action" value="revoke"><button class="button" type="submit"><?php esc_html_e( 'Revoke Android app API access', 'chriss-swim-training-progress-evaluation' ); ?></button></form>
+				<?php else : ?><p><?php esc_html_e( 'No Android app API token is active.', 'chriss-swim-training-progress-evaluation' ); ?></p><?php endif; ?>
+				<?php endif; ?>
 		</div>
 		<?php
 	}
@@ -150,13 +167,16 @@ final class Admin_Settings {
 		?>
 		<div class="wrap swimlog-admin">
 			<h1><?php esc_html_e( 'SwimLog REST API Documentation', 'chriss-swim-training-progress-evaluation' ); ?></h1>
-			<p><?php esc_html_e( 'The swimlog/v1 API provides authenticated, read-only access to the currently authenticated swimmer’s normalized workout data. REST API Access must first be enabled on Swimmer Configuration.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+			<p><?php esc_html_e( 'The swimlog/v1 API provides owner-scoped reads and a narrowly scoped Android preference update. REST API Access must first be enabled on Swimmer Configuration; Android additionally requires a separate browser-based authorization.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<p><a href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-privacy' ) ); ?>">&larr; <?php esc_html_e( 'Return to Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
 			<h2><?php esc_html_e( 'Authentication and permission', 'chriss-swim-training-progress-evaluation' ); ?></h2>
-			<p><?php esc_html_e( 'Requests must authenticate as a WordPress user who has permission to view their own swim results and who has explicitly enabled REST API Access. The API always uses the authenticated WordPress user as the swimmer; a request cannot select another swimmer.', 'chriss-swim-training-progress-evaluation' ); ?></p>
-			<p><?php esc_html_e( 'For external clients, use a WordPress-supported authentication method appropriate to your site, such as an Application Password over HTTPS. Do not place credentials in a public URL.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+			<p><?php esc_html_e( 'Requests must authenticate as a WordPress user or a separately authorized app API token. REST API Access and the swimmer's own-results capability are required. The API derives the swimmer from that authenticated identity; a request cannot select another swimmer.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+			<p><?php esc_html_e( 'For external read clients, use a WordPress-supported authentication method such as an Application Password over HTTPS. The Android app uses a separate PKCE authorization-code flow and a revocable owner-bound token. The token can update only display preferences; it cannot edit workouts or access private measurement data. Do not place credentials in a public URL.', 'chriss-swim-training-progress-evaluation' ); ?></p>
 			<h2><?php esc_html_e( 'Routes', 'chriss-swim-training-progress-evaluation' ); ?></h2>
 			<div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><thead><tr><th><?php esc_html_e( 'Method', 'chriss-swim-training-progress-evaluation' ); ?></th><th><?php esc_html_e( 'Endpoint', 'chriss-swim-training-progress-evaluation' ); ?></th><th><?php esc_html_e( 'Purpose', 'chriss-swim-training-progress-evaluation' ); ?></th></tr></thead><tbody>
+			<tr><td><code>POST</code></td><td><code><?php echo esc_html( $base . '/app-api/token' ); ?></code></td><td><?php esc_html_e( 'Exchange an app API authorization code issued after browser consent and PKCE verification.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
+			<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/me' ); ?></code></td><td><?php esc_html_e( 'Return the authenticated swimmer’s account identity, capabilities, timezone, and editable preferences.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
+			<tr><td><code>PATCH</code></td><td><code><?php echo esc_html( $base . '/me/preferences' ); ?></code></td><td><?php esc_html_e( 'Update only units, calendar first day, and training-volume period with an app API token.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
 			<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/workouts' ); ?></code></td><td><?php esc_html_e( 'List the authenticated swimmer’s workouts.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
 			<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/workouts/{id}' ); ?></code></td><td><?php esc_html_e( 'Return one owned workout with normalized laps, lengths, stroke counts, and performances.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>
 			<tr><td><code>GET</code></td><td><code><?php echo esc_html( $base . '/personal-bests' ); ?></code></td><td><?php esc_html_e( 'Return current personal bests for meters or yards.', 'chriss-swim-training-progress-evaluation' ); ?></td></tr>

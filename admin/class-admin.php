@@ -45,6 +45,7 @@ final class Admin {
 		// Integration help and authorization routes remain intentionally hidden.
 		add_submenu_page( null, __( 'REST API Documentation', 'chriss-swim-training-progress-evaluation' ), __( 'REST API Documentation', 'chriss-swim-training-progress-evaluation' ), 'swimlog_view_own_results', 'swimlog-api-help', array( $this, 'api_help' ) );
 		add_submenu_page( null, __( 'Health Connect authorization', 'chriss-swim-training-progress-evaluation' ), __( 'Health Connect authorization', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', Health_Connect_Authorization::AUTHORIZE_PAGE, array( 'SwimLogEvaluation\\Health_Connect_Authorization', 'admin_page' ) );
+		add_submenu_page( null, __( 'App API authorization', 'chriss-swim-training-progress-evaluation' ), __( 'App API authorization', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_own_workouts', App_API_Authorization::AUTHORIZE_PAGE, array( 'SwimLogEvaluation\\App_API_Authorization', 'admin_page' ) );
 
 		if ( current_user_can( 'swimlog_manage_settings' ) ) {
 			add_submenu_page( null, __( 'Shortcodes', 'chriss-swim-training-progress-evaluation' ), __( 'Shortcodes', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_settings', 'swimlog-shortcodes', array( $this, 'shortcodes' ) );
