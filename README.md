@@ -8,6 +8,14 @@ Historical release feature descriptions and earlier v1.3 development notes are p
 
 ## Current development: v1.6-dev
 
+### Unified synchronization health dashboard (v1.6-dev, unreleased)
+
+A private **Sync Health** page is available from the Swim Training admin menu and the owner's training dashboard. It summarizes four independent pipelines: scheduled Garmin activities, scheduled Garmin health measurements, opt-in iHealth background measurements, and app-initiated Health Connect batch uploads.
+
+Each card distinguishes **disabled**, **not yet recorded**, **running**, **needs attention**, **stale**, and **last sync succeeded** without treating a partial failure or a pending manual review as a completed clean scan. It shows the most recent attempt, retained most recent fully successful completion, next WordPress scheduled event where applicable, and bounded aggregate result counts. The display does not contact providers, restart jobs, infer missing provider data, or reveal source identifiers, personal measurements, health samples, GPS, API keys, tokens, or raw provider errors. Health Connect pushes are never judged against the hourly cron schedule.
+
+Garmin measurement and iHealth background workers now retain a separate last fully successful completion across later failed/partial attempts; changes to their opt-in categories reset that retained checkpoint. Validated Health Connect upload batches store only aggregate processing counts and UTC timestamps in owner-scoped WordPress user metadata. No schema migration is required. See [Sync Health behavior and privacy](docs/v1.6-sync-health-dashboard.md).
+
 ### Import provenance and completeness diagnostics (v1.6-dev, unreleased)
 
 The private recorded-workout detail page now has a read-only **Import provenance and completeness** section for swimming and all supported land sports. It lists owner-scoped attached import records with safe source/format labels, saved processing status, import timestamps and the authoritative import marker where known. For Health Connect, it shows the presence of a source detail payload and the existing possible-duplicate flag. Source labels describe record origin; they do not assert which device measured or populated each normalized field.
