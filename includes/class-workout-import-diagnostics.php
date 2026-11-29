@@ -184,6 +184,7 @@ final class Workout_Import_Diagnostics {
             'metrics' => $metrics,
             'counts' => $counts,
             'health_connect' => $hc,
+            'has_health_connect' => (bool) $health,
             'notices' => array_values( array_unique( $notices ) ),
             'possible_duplicate' => (bool) ( $health && (int) $health->possible_duplicate ),
             'attribution' => 'source_record_only',
