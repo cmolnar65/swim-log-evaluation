@@ -40,6 +40,10 @@ try {
     $verify( false !== strpos( $html, 'Synchronization Health' ) && false !== strpos( $html, 'Health Connect' ), 'Private status page renders connected sources' );
     $verify( false === strpos( $html, $token ) && false === strpos( $html, 'SECRET_SOURCE' ) && false === strpos( $html, 'SECRET_PROVIDER' ), 'No token or provider source data leaks through status page' );
     $verify( false === strpos( wp_json_encode( $complete ), $token ), 'No token in model response' );
+    $replacement = Health_Connect_Tokens::issue( $owner );
+    $verify( is_string( $replacement ) && $replacement !== $token, 'New app authorization replaces the previous token' );
+    $reset = Health::for_owner( $owner );
+    $verify( 'never_run' === $reset[3]['status'] && null === $reset[3]['last_success'], 'Reauthorization does not inherit a previous app success' );
     wp_set_current_user( $previous );
     $verify( is_wp_error( Health::for_owner( $owner ) ), 'Different logged-in user cannot read owner dashboard' );
     wp_set_current_user( $owner );
