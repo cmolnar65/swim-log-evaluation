@@ -25,11 +25,11 @@ final class PublicWorkoutTypeTest extends TestCase {
   global $wpdb,$swimlog_test_user_meta;
   $row=PublicVisibilityFixture::row('cycling',12000,'m');$row->notes='PRIVATE_CYCLING_NOTE';$row->average_heart_rate=135;
   $wpdb=new PublicVisibilityFixture(array($row));
-  $dto=SwimLogEvaluation\\Workout_Visibility::get_public(501);
+  $dto=SwimLogEvaluation\Workout_Visibility::get_public(501);
   $this->assertSame('cycling',$dto['workout_type']);
   $this->assertNull($dto['route']);
   foreach(array('notes','average_heart_rate','workout_start','user_id')as$key)$this->assertArrayNotHasKey($key,$dto);
-  $this->assertSame(1,SwimLogEvaluation\\Workout_Visibility::query_public(42,array('workout_type'=>'cycling'))['total']);
+  $this->assertSame(1,SwimLogEvaluation\Workout_Visibility::query_public(42,array('workout_type'=>'cycling'))['total']);
  }
  public function test_public_land_distance_uses_owner_presentation_preferences(){
   global $wpdb,$swimlog_test_user_meta;$swimlog_test_user_meta[42]['swimlog_unit_preferences']=array('swim_course'=>'m','running'=>'mi','walking'=>'mi','cycling'=>'mi','weight'=>'lb','show_secondary'=>true);
