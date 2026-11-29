@@ -43,7 +43,7 @@ final class Sync_Health {
         if ( in_array( $state, array( 'running', 'queued', 'waiting' ), true ) ) return 'running';
         if ( null === $last_attempt && null === $last_success ) return 'never_run';
         if ( null !== $last_attempt && null === $last_success ) return 'attention';
-        if ( $scheduled && null !== $last_success && $now - $last_success > self::STALE_HOURS * HOUR_IN_SECONDS ) return 'stale';
+        if ( $scheduled && null !== $last_success && $now - $last_success > self::STALE_HOURS * 3600 ) return 'stale';
         return 'healthy';
     }
     private static function safe_counts( $result ) {
