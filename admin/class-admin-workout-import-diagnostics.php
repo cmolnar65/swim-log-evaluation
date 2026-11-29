@@ -39,7 +39,7 @@ final class Admin_Workout_Import_Diagnostics {
             <p><?php foreach ( array( 'laps' => 'Laps', 'lengths' => 'Lengths', 'gps_points' => 'GPS points', 'heart_rate_samples' => 'Health Connect heart-rate samples' ) as $key => $label ) : ?>
                 <span><?php echo esc_html( $label . ': ' . (int) $result['counts'][$key] ); ?> </span>
             <?php endforeach; ?></p>
-            <?php if ( 'health_connect' === ( $result['sources'][0]['kind'] === 'Health Connect' ? 'health_connect' : '' ) || $result['health_connect']['details_stored'] ) : ?>
+            <?php if ( $result['has_health_connect'] ) : ?>
             <h3><?php esc_html_e( 'Health Connect detail coverage', 'chriss-swim-training-progress-evaluation' ); ?></h3>
             <p><?php echo esc_html( $result['health_connect']['details_stored'] ? __( 'Detail payload stored', 'chriss-swim-training-progress-evaluation' ) : __( 'No stored detail payload', 'chriss-swim-training-progress-evaluation' ) ); ?></p>
             <div class="swimlog-table-wrap" tabindex="0" role="group"><table class="widefat striped"><tbody>
