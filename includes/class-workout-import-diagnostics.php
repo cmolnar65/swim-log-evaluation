@@ -100,6 +100,7 @@ final class Workout_Import_Diagnostics {
             Database::table( 'trackpoints' ), $workouts, $id, $owner,
             Database::table( 'health_connect_heart_rate_samples' ), $id, $owner
         ) );
+        if ( ! empty( $wpdb->last_error ) || ! $counts ) return null;
         return array(
             'laps' => (int) ( $counts->laps ?? 0 ),
             'lengths' => (int) ( $counts->lengths ?? 0 ),
@@ -124,13 +125,14 @@ final class Workout_Import_Diagnostics {
 
         $imports = Database::read( 'get_results', $wpdb->prepare(
             'SELECT id,source_type,source_provider,import_status,imported_at ' .
-            'FROM %i WHERE user_id=%d AND workout_id=%d ORDER BY id ASC LIMIT 100',
+            'FROM %i WHERE user_id=%d AND workout_id=%d ORDER BY id ASC LIMIT 101',
             Database::table( 'imports' ), $owner, $workout_id
         ) );
         if ( ! empty( $wpdb->last_error ) ) return new \WP_Error( 'swimlog_diagnostics_storage', __( 'Unable to read import diagnostics.', 'chriss-swim-training-progress-evaluation' ) );
 
         $sources = array();
-        foreach ( (array) $imports as $import ) {
+        $source_records_truncated = count( (array) $imports ) > 100;
+        foreach ( array_slice( (array) $imports, 0, 100 ) as $import ) {
             $sources[] = array(
                 'kind' => self::source_label( (string) $import->source_type, (string) ( $import->source_provider ?? '' ) ),
                 'format' => strtoupper( (string) $import->source_type ),
@@ -140,7 +142,7 @@ final class Workout_Import_Diagnostics {
             );
         }
         $health = Database::read( 'get_row', $wpdb->prepare(
-            'SELECT details_json,possible_duplicate,source_origin,created_at_utc FROM %i WHERE user_id=%d AND workout_id=%d',
+            'SELECT details_json,possible_duplicate,created_at_utc FROM %i WHERE user_id=%d AND workout_id=%d',
             Database::table( 'health_connect_activities' ), $owner, $workout_id
         ) );
         if ( ! empty( $wpdb->last_error ) ) return new \WP_Error( 'swimlog_diagnostics_storage', __( 'Unable to read import diagnostics.', 'chriss-swim-training-progress-evaluation' ) );
@@ -164,6 +166,7 @@ final class Workout_Import_Diagnostics {
         }
         $metrics = self::field_statuses( $workout, self::FIELDS );
         $counts = self::normalized_counts( $owner, $workout_id );
+        if ( null === $counts ) return new \WP_Error( 'swimlog_diagnostics_storage', __( 'Unable to read import diagnostics.', 'chriss-swim-training-progress-evaluation' ) );
         $hc = self::detail_inventory( $health ? $health->details_json : null );
         $notices = array();
         if ( 'missing' === $metrics['total_distance_m']['status'] ) $notices[] = 'distance_missing';
@@ -173,6 +176,7 @@ final class Workout_Import_Diagnostics {
         if ( $health && (int) $health->possible_duplicate ) $notices[] = 'possible_cross_source_duplicate';
         if ( $health && ! $hc['details_stored'] ) $notices[] = 'no_health_connect_detail_payload';
         if ( count( $sources ) > 1 ) $notices[] = 'multiple_attached_sources';
+        if ( $source_records_truncated ) $notices[] = 'additional_source_records_not_shown';
         foreach ( $sources as $source ) if ( in_array( $source['status'], array( 'failed', 'pending', 'processing' ), true ) ) {
             $notices[] = 'source_requires_attention';
             break;
@@ -181,6 +185,7 @@ final class Workout_Import_Diagnostics {
             'workout_id' => $workout_id,
             'workout_type' => $workout->workout_type,
             'sources' => $sources,
+            'source_records_truncated' => $source_records_truncated,
             'metrics' => $metrics,
             'counts' => $counts,
             'health_connect' => $hc,
