@@ -12,7 +12,7 @@ final class REST_API {
   register_rest_route(self::NS,'/public/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workouts'),'permission_callback'=>'__return_true','args'=>array('user'=>array('sanitize_callback'=>'absint','required'=>true))));
   register_rest_route(self::NS,'/public/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workout'),'permission_callback'=>'__return_true'));
 
-  register_rest_route(self::NS,'/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'workouts'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('page'=>array('sanitize_callback'=>'absint'),'per_page'=>array('sanitize_callback'=>'absint'),'workout_type'=>array('sanitize_callback'=>'sanitize_key'),'date_from'=>array('sanitize_callback'=>'sanitize_text_field'),'date_to'=>array('sanitize_callback'=>'sanitize_text_field'))));
+  register_rest_route(self::NS,'/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'workouts'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('page'=>array('sanitize_callback'=>'absint'),'per_page'=>array('sanitize_callback'=>'absint'),'workout_type'=>array('sanitize_callback'=>'sanitize_key'),'include_land'=>array('sanitize_callback'=>'rest_sanitize_boolean'),'date_from'=>array('sanitize_callback'=>'sanitize_text_field'),'date_to'=>array('sanitize_callback'=>'sanitize_text_field'))));
   register_rest_route(self::NS,'/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'workout'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('id'=>array('sanitize_callback'=>'absint'))));
   register_rest_route(self::NS,'/personal-bests',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'personal_bests'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('course'=>array('sanitize_callback'=>'sanitize_key'))));
   register_rest_route(self::NS,'/progression',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'progression'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('distance'=>array('sanitize_callback'=>'absint','required'=>true),'course'=>array('sanitize_callback'=>'sanitize_key','required'=>true),'stroke'=>array('sanitize_callback'=>'sanitize_key'))));
@@ -94,19 +94,26 @@ final class REST_API {
 
  public static function workouts($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-workout.php';
-  $uid=get_current_user_id();$page=max(1,(int)$request->get_param('page'));$per=max(1,min(100,(int)($request->get_param('per_page')?:20)));$filters=array('swim_only'=>true);
+  $uid=get_current_user_id();$page=max(1,(int)$request->get_param('page'));$per=max(1,min(100,(int)($request->get_param('per_page')?:20)));
+  $type=$request->get_param('workout_type');
+  $include_land=Land_Activity::authorized($uid) && (true === rest_sanitize_boolean($request->get_param('include_land')) || (is_string($type) && Land_Activity::is_land($type)));
+  $filters=array('swim_only'=>!$include_land);
   foreach(array('workout_type','date_from','date_to')as$key){$v=$request->get_param($key);if(null!==$v&&''!==$v)$filters[$key]=$v;}
   $result=Workout::query_for_user($uid,$filters,$page,$per);$rows=array();foreach($result['rows']as$w)$rows[]=self::summary($w);
-  return rest_ensure_response(array('workouts'=>$rows,'page'=>$page,'per_page'=>$per,'total'=>(int)$result['total'],'pages'=>(int)$result['pages']));
+  $response=rest_ensure_response(array('workouts'=>$rows,'page'=>$page,'per_page'=>$per,'total'=>(int)$result['total'],'pages'=>(int)$result['pages']));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function workout($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-workout.php';
-  $uid=get_current_user_id();$id=absint($request->get_param('id'));$w=Workout::get_for_user($id,$uid);if(!$w||Land_Activity::is_land($w->workout_type??''))return new \WP_Error('swimlog_rest_not_found',__('Workout not found.','chriss-swim-training-progress-evaluation'),array('status'=>404));
-  $data=self::summary($w);$data['laps']=array_map(array(__CLASS__,'lap'),Workout::laps($id,$uid));$data['performances']=array_map(array(__CLASS__,'performance'),Workout::performances($id,$uid));
-  if('open_water'===($w->workout_type??'pool'))$data['analytics']=self::safe_analytics(Workout::open_water_analytics($id,$uid));
-  else $data['lengths']=array_map(array(__CLASS__,'length'),Workout::lengths($id,$uid));
-  return rest_ensure_response($data);
+  $uid=get_current_user_id();$id=absint($request->get_param('id'));$w=Workout::get_for_user($id,$uid);if(!$w)return new \WP_Error('swimlog_rest_not_found',__('Workout not found.','chriss-swim-training-progress-evaluation'),array('status'=>404));
+  $data=self::summary($w);$data['laps']=array_map(array(__CLASS__,'lap'),Workout::laps($id,$uid));
+  if(Land_Activity::is_land($w->workout_type??'')){$data['performances']=array();}else{
+   $data['performances']=array_map(array(__CLASS__,'performance'),Workout::performances($id,$uid));
+   if('open_water'===($w->workout_type??'pool'))$data['analytics']=self::safe_analytics(Workout::open_water_analytics($id,$uid));
+   else $data['lengths']=array_map(array(__CLASS__,'length'),Workout::lengths($id,$uid));
+  }
+  // Never serialize routes, raw Health Connect details, notes or import identifiers.
+  $response=rest_ensure_response($data);$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function personal_bests($request){
