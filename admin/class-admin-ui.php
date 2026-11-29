@@ -65,7 +65,7 @@ final class Admin_UI {
 			) ),
 			'configuration' => array( 'label' => __( 'Configuration navigation', 'chriss-swim-training-progress-evaluation' ), 'tabs' => array(
 				array( 'page' => 'swimlog-privacy', 'label' => __( 'Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_view_own_results' ),
-				array( 'page' => 'swimlog-settings', 'label' => __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_settings' ),
+				array( 'page' => 'swimlog-settings', 'label' => __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'manage_options' ),
 				array( 'page' => 'swimlog-shortcodes', 'label' => __( 'Shortcodes', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'swimlog_manage_settings' ),
 			) ),
 		);

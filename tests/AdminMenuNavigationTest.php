@@ -37,4 +37,13 @@ final class AdminMenuNavigationTest extends TestCase {
 		$this->assertStringContainsString( 'swimlog-analytics', $body );
 		$this->assertStringContainsString( 'Admin_UI::url(', $body );
 	}
+	public function test_system_settings_tab_and_page_are_administrator_only() {
+		$ui = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-ui.php' );
+		$admin = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin.php' );
+		$settings = file_get_contents( dirname( __DIR__ ) . '/admin/class-admin-settings.php' );
+		$this->assertStringContainsString( "'page' => 'swimlog-settings', 'label' => __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'capability' => 'manage_options'", $ui );
+		$this->assertStringContainsString( "'manage_options', 'swimlog-settings', array( \$this, 'settings' )", $admin );
+		$this->assertStringContainsString( "current_user_can( 'manage_options' )", $settings );
+	}
+
 }

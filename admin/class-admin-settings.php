@@ -226,7 +226,10 @@ final class Admin_Settings {
 
 
 	public static function settings() {
-		if(!current_user_can('swimlog_manage_settings'))wp_die(esc_html__('You do not have permission to manage swim training settings.','chriss-swim-training-progress-evaluation'));$saved=false;$settings_error=null;$rebuild=null;$rebuild_error=null;
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage swim training settings.', 'chriss-swim-training-progress-evaluation' ) );
+		}
+		$saved=false;$settings_error=null;$rebuild=null;$rebuild_error=null;
 		if(isset($_POST['swimlog_rebuild_action'])&&'rebuild'===sanitize_key(wp_unslash($_POST['swimlog_rebuild_action']))){
 			check_admin_referer('swimlog_rebuild_performances');
 			require_once SWIMLOG_EVALUATION_DIR.'includes/class-database.php';require_once SWIMLOG_EVALUATION_DIR.'includes/class-evaluator.php';

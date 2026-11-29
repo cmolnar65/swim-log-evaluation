@@ -54,7 +54,7 @@ final class Admin {
 				$title = sprintf( /* translators: %s: shortcode feature name. */ __( '%s Shortcode', 'chriss-swim-training-progress-evaluation' ), $label );
 				add_submenu_page( null, $title, $title, 'swimlog_manage_settings', 'swimlog-shortcode-' . $slug, array( $this, 'shortcode_' . str_replace( '-', '_', $slug ) ) );
 			}
-			add_submenu_page( null, __( 'Settings', 'chriss-swim-training-progress-evaluation' ), __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'swimlog_manage_settings', 'swimlog-settings', array( $this, 'settings' ) );
+			add_submenu_page( null, __( 'Settings', 'chriss-swim-training-progress-evaluation' ), __( 'Settings', 'chriss-swim-training-progress-evaluation' ), 'manage_options', 'swimlog-settings', array( $this, 'settings' ) );
 		}
 	}
 	public function enqueue_assets( $hook_suffix ) {
