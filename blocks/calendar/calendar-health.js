@@ -86,10 +86,10 @@
                     var article=document.createElement('article');article.className='swimlog-calendar-measurement-record';
                     var label=document.createElement('p');label.textContent=role==='reports'?'Garmin-reported summary':(row.role==='calculated_mean'?'Calculated mean of imported readings':(row.role==='sample'?'Recorded measurement':row.role==='hourly_average'?'Hourly average':'Sleep average'));article.appendChild(label);
                     var list=document.createElement('dl');list.className='swimlog-calendar-detail-list';
-					Object.keys(row.values||{}).forEach(function(key){detailRow(list,healthLabels[key]||key,healthValue(row.values[key],root,category,key));});
-                    detailRow(list,'Source',row.source);detailRow(list,'Time (UTC)',row.time_utc);detailRow(list,'Source-local time',row.source_local_time);
-                    Object.keys(row.window||{}).forEach(function(key){detailRow(list,key.replace(/_/g,' '),row.window[key]);});
-                    if(row.has_conflict)detailRow(list,'Data status','Conflicting readings at this instant; excluded from any future calculated mean until resolved.');
+					Object.keys(row.values||{}).forEach(function(key){C.detailRow(list,healthLabels[key]||key,healthValue(row.values[key],root,category,key));});
+                    C.detailRow(list,'Source',row.source);C.detailRow(list,'Time (UTC)',row.time_utc);C.detailRow(list,'Source-local time',row.source_local_time);
+                    Object.keys(row.window||{}).forEach(function(key){C.detailRow(list,key.replace(/_/g,' '),row.window[key]);});
+                    if(row.has_conflict)C.detailRow(list,'Data status','Conflicting readings at this instant; excluded from any future calculated mean until resolved.');
                     article.appendChild(list);section.appendChild(article);
                 });
             });
@@ -102,9 +102,9 @@
                 var minutes=Math.floor(Number(period.duration_seconds)/60);
                 if(!Number.isFinite(minutes)||minutes<0)return;
                 var list=document.createElement('dl');list.className='swimlog-calendar-detail-list';list.dataset.calendarSleepPeriod='1';
-                detailRow(list,'Sleep period',Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m');
-                detailRow(list,'Bedtime (Garmin local)',period.start_local ? period.start_local.replace('T',' ') : 'Unavailable');
-                detailRow(list,'Wake time (Garmin local)',period.end_local.replace('T',' '));
+                C.detailRow(list,'Sleep period',Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m');
+                C.detailRow(list,'Bedtime (Garmin local)',period.start_local ? period.start_local.replace('T',' ') : 'Unavailable');
+                C.detailRow(list,'Wake time (Garmin local)',period.end_local.replace('T',' '));
                 section.appendChild(list);
             });
         } else if(groups.spo2&&groups.spo2.reports.length) {

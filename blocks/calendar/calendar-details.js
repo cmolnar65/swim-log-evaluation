@@ -188,7 +188,7 @@
 		report( 'Saving planned workout…' ); root.setAttribute( 'aria-busy', 'true' );
 		return fetch( settings.ajaxUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: body.toString() } )
 			.then( parsePlanResponse )
-			.then( function () { closeWorkoutDetail( root ); var focus = new Date( root.dataset.focusDate + 'T12:00:00' ); if ( ( root.dataset.view || 'month' ) === 'week' ) return loadWeek( root, focus ); return loadMonth( root, new Date( focus.getFullYear(), focus.getMonth(), 1 ) ); } )
+			.then( function () { closeWorkoutDetail( root ); var focus = new Date( root.dataset.focusDate + 'T12:00:00' ); if ( ( root.dataset.view || 'month' ) === 'week' ) return C.loadWeek( root, focus ); return C.loadMonth( root, new Date( focus.getFullYear(), focus.getMonth(), 1 ) ); } )
 			.then( function () { return true; } ).catch( function ( error ) { report( error.message || 'Unable to save planned workout.' ); return false; } ).finally( function () { root.setAttribute( 'aria-busy', 'false' ); } );
 	}
 	function clipboardStatus( root, message ) { var status = root.querySelector( '.swimlog-calendar-status' ); if ( status ) status.textContent = message; }

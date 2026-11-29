@@ -72,7 +72,7 @@
 		if ( state.request ) state.request.abort();
         if ( state.healthRequest ) state.healthRequest.abort();
 		if ( state.dialog.open ) state.dialog.close();
-		closeWorkoutDetail( root, false );
+		C.closeWorkoutDetail( root, false );
 		state.home.insertBefore( state.panel, state.next && state.next.parentNode === state.home ? state.next : null );
 		state.dialog.remove(); openDayDialogs = Math.max( 0, openDayDialogs - 1 );
 		if ( ! openDayDialogs ) document.body.classList.remove( 'swimlog-calendar-modal-open' );
@@ -126,7 +126,7 @@
 	}
 	function showDayView( root, date, trigger ) {
 		if ( ! /^\d{4}-\d{2}-\d{2}$/.test( date ) || root.classList.contains( 'is-loading' ) || Date.now() < ( root._dayIgnoreClickUntil || 0 ) ) return;
-		closeDayView( root, false ); closeWorkoutDetail( root, false );
+		closeDayView( root, false ); C.closeWorkoutDetail( root, false );
 		var panel = root.querySelector( '[data-calendar-detail]' ), dialog = document.createElement( 'dialog' );
 		dialog.className = 'swimlog-calendar-day-dialog'; dialog.id = 'swimlog-calendar-day-dialog-' + ( ++dayDialogSequence );
 		dialog.setAttribute( 'aria-modal', 'true' ); dialog.setAttribute( 'aria-labelledby', dialog.id + '-title' );
