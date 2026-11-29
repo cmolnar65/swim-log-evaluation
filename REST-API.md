@@ -114,7 +114,8 @@ Lists the authenticated swimmer's workouts, newest first.
 | --- | --- | --- | --- |
 | `page` | No | integer ≥1; default 1 | Results page. |
 | `per_page` | No | 1–100; default 20 | Workouts per page; clamped to range. |
-| `workout_type` | No | `pool`, `open_water` | Workout-type filter. |
+| `workout_type` | No | `pool`, `open_water`, `running`, `walking`, `cycling`, `hiking`, `indoor_rowing` | Workout-type filter; land filters additionally require the owner's land-management capability. |
+| `include_land` | No | `0` (default) or `1` | Include all land activity types only when the authenticated workout owner is also authorized to manage land workouts. A land `workout_type` filter also opts in to that type. Omitting this parameter preserves the existing swim-only default. |
 | `date_from` | No | normally `YYYY-MM-DD` | Local workout date on/after value. |
 | `date_to` | No | normally `YYYY-MM-DD` | Local workout date on/before value. |
 
@@ -143,14 +144,14 @@ Example shape:
 
 ## GET /workouts/{id}
 
-Returns one workout owned by the authenticated swimmer.
+Returns one workout owned by the authenticated swimmer. Land activities additionally require the current owner's land-management capability; an authorized cross-user administrator cannot use this endpoint to obtain someone else's land workouts. Unauthorized or missing records return 404.
 
 ```bash
 curl --user "wordpress_username:APPLICATION_PASSWORD" \
   "https://example.com/wp-json/swimlog/v1/workouts/341"
 ```
 
-The response includes all workout-summary fields plus `laps`, `performances`, and either pool `lengths` or open-water `analytics`.
+The response includes all workout-summary fields plus `laps`. Swimming includes `performances` and either pool `lengths` or open-water `analytics`; land workouts return recorded `laps` and `performances: []` without swimming evaluation. Existing REST API Access opt-in and authenticated owner scoping are unchanged. Both workout endpoints set `Cache-Control: private, no-store`. They do not expose GPS routes, timestamps from trackpoints, Health Connect detail JSON, raw health samples, notes, source IDs or uploaded files.
 
 ### laps[]
 
@@ -366,7 +367,7 @@ These separate **GET-only** routes allow anonymous reads of the canonical whitel
 - `/swimlog/v1/public/workouts?user={owner_id}&page=1&per_page=20` (`/public/workouts`): eligible workouts, `total`, `pages`, `page`, `per_page`. Optional `workout_type`, `date_from`, `date_to` filters. Counts and pagination exclude private history.
 - `/swimlog/v1/public/workouts/{id}` (`/public/workouts/{id}`): a single projected workout, or 404 for private/missing/unsupported records.
 
-Both require explicit owner Public Results and the per-workout public grant. Responses are `private, no-store`; public embeds also disable caching. Supported types are pool, open_water, running and walking. This does not open the authenticated portability or calendar/measurement routes above. No public route accepts writes.
+Both require explicit owner Public Results and the per-workout public grant. Responses are `private, no-store`; public embeds also disable caching. Supported types are pool, open_water, running, walking, cycling, hiking and indoor_rowing. This does not open the authenticated portability or calendar/measurement routes above. No public route accepts writes.
 
 Public fields: ID, date without start clock, type, distance/native units, elapsed/moving durations, pool course, stroke, SWOLF/equivalent swimming steps, recorded active lengths, safe splits and performance durations. Notes, photos, location labels, device/source details, files, raw metadata, health/sensor fields and stored personal-best flags are excluded. `route` is null unless the additional workout route flag and applicable explicit owner route consent permit geometry. When allowed, it contains `segments` of latitude/longitude pairs, without timestamps or sensor values. A public workout grants no management permission.
 
