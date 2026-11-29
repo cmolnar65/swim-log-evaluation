@@ -55,6 +55,7 @@ final class Admin_Land_Activities {
         }
         if ( null !== ( $workout->max_cadence ?? null ) ) {
             $cadence_unit = Admin_Workout_Detail_Presentation::cadence_unit( $workout->workout_type );
+            /* translators: %s: sport-specific cadence label, such as Step cadence. */
             $fields[ sprintf( __( 'Maximum %s', 'chriss-swim-training-progress-evaluation' ), strtolower( Admin_Workout_Detail_Presentation::cadence_label( $workout->workout_type ) ) ) ] = Admin_UI::display_measurement( $workout->max_cadence, $cadence_unit );
         }
         if ( is_array( $health_details ) ) {
@@ -70,7 +71,7 @@ final class Admin_Land_Activities {
             if ( ! empty( $health_details['cycling_cadence_samples'] ) ) $fields[ __( 'Health Connect cycling-cadence samples', 'chriss-swim-training-progress-evaluation' ) ] = (string) count( $health_details['cycling_cadence_samples'] );
             if ( ! empty( $health_details['power_samples'] ) ) $fields[ __( 'Health Connect power samples', 'chriss-swim-training-progress-evaluation' ) ] = (string) count( $health_details['power_samples'] );
         }
-        ?><div class="wrap swimlog-admin swimlog-land-activity"><h1><?php echo esc_html( sprintf( __( 'Workout Details — Workout #%d', 'chriss-swim-training-progress-evaluation' ), (int) $workout->id ) ); ?></h1>
+        ?><div class="wrap swimlog-admin swimlog-land-activity"><h1><?php /* translators: %d: workout ID. */ echo esc_html( sprintf( __( 'Workout Details — Workout #%d', 'chriss-swim-training-progress-evaluation' ), (int) $workout->id ) ); ?></h1>
         <?php Admin_UI::workspace_tabs( 'workouts', 'swimlog-workouts' ); ?>
         <p><a href="<?php echo esc_url( Admin_UI::url( array( 'page' => 'swimlog-workouts' ), $owner ) ); ?>">&larr; <?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
         <h2><?php esc_html_e( 'Workout Overview', 'chriss-swim-training-progress-evaluation' ); ?></h2>

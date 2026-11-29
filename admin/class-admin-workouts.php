@@ -194,6 +194,7 @@ final class Admin_Workouts {
             }
             $overview_fields[ __( 'Equivalent calculated steps', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->equivalent_steps ?? null ) ? number_format_i18n( (int) $w->equivalent_steps ) : '—';
             $overview_fields[ __( 'Calculated active swimming time', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->steps_active_ms ?? null ) ? Workout::format_duration( (int) $w->steps_active_ms ) : '—';
+            /* translators: %s: calculated steps per minute. */
             $overview_fields[ __( 'Equivalent steps rate', 'chriss-swim-training-progress-evaluation' ) ] = null !== ( $w->steps_rate ?? null ) ? sprintf( __( '%s steps/min', 'chriss-swim-training-progress-evaluation' ), number_format_i18n( (int) $w->steps_rate ) ) : '—';
             $overview_fields[ __( 'Calculation source', 'chriss-swim-training-progress-evaluation' ) ] = 'pool_active_lengths' === ( $w->steps_method ?? '' ) ? __( 'Active pool lengths', 'chriss-swim-training-progress-evaluation' ) : ( 'recorded_moving_time' === ( $w->steps_method ?? '' ) ? __( 'Recorded moving time', 'chriss-swim-training-progress-evaluation' ) : '—' );
             $overview_fields[ __( 'Notes', 'chriss-swim-training-progress-evaluation' ) ] = '' !== trim( (string) ( $w->notes ?? '' ) ) ? $w->notes : '—';
