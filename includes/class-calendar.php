@@ -221,15 +221,51 @@ final class Calendar {
 	private static function planned_actual_comparison( $plan, $workout ) {
 		if ( ! $workout || ! in_array( $workout->workout_type ?? 'pool', array( 'pool', 'open_water' ), true ) || ( $workout->workout_type ?? 'pool' ) !== ( $plan->workout_type ?? 'pool' ) ) return null;
 		$actual_distance = null !== ( $workout->total_distance_m ?? null ) ? (float) $workout->total_distance_m : null;
-		$actual_duration = null !== ( $workout->moving_time_ms ?? null ) && (int) $workout->moving_time_ms > 0 ? (int) $workout->moving_time_ms : ( null !== ( $workout->elapsed_time_ms ?? null ) ? (int) $workout->elapsed_time_ms : null );
 		$planned_distance = null !== ( $plan->planned_distance_m ?? null ) ? (float) $plan->planned_distance_m : null;
+		$actual_moving_duration = null !== ( $workout->moving_time_ms ?? null ) && (int) $workout->moving_time_ms > 0 ? (int) $workout->moving_time_ms : null;
+		$actual_elapsed_duration = null !== ( $workout->elapsed_time_ms ?? null ) ? (int) $workout->elapsed_time_ms : null;
+		$actual_duration_basis = null !== $actual_moving_duration ? 'moving_time' : ( null !== $actual_elapsed_duration ? 'elapsed_time' : null );
+		$actual_duration = 'moving_time' === $actual_duration_basis ? $actual_moving_duration : $actual_elapsed_duration;
 		$planned_duration = null !== ( $plan->planned_duration_ms ?? null ) ? (int) $plan->planned_duration_ms : null;
+		$distance_difference = null !== $planned_distance && null !== $actual_distance ? $actual_distance - $planned_distance : null;
+		$duration_difference = null !== $planned_duration && null !== $actual_duration ? $actual_duration - $planned_duration : null;
+		$scheduled_start_difference = null;
+		$planned_time = trim( (string) ( $plan->planned_start_time ?? '' ) );
+		if ( preg_match( '/^\\d{2}:\\d{2}$/D', $planned_time ) ) $planned_time .= ':00';
+		$planned_start = trim( (string) ( $plan->planned_date ?? '' ) . ' ' . $planned_time );
+		$actual_start = trim( (string) ( $workout->workout_start ?? '' ) );
+		if ( '' !== $planned_time && '' !== $actual_start ) {
+			$timezone = wp_timezone();
+			$planned_start_date = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $planned_start, $timezone );
+			$planned_errors = \DateTimeImmutable::getLastErrors();
+			$actual_start_date = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $actual_start, $timezone );
+			$actual_errors = \DateTimeImmutable::getLastErrors();
+			$planned_valid = false !== $planned_start_date && ( false === $planned_errors || ( 0 === $planned_errors['warning_count'] && 0 === $planned_errors['error_count'] ) ) && $planned_start_date->format( 'Y-m-d H:i:s' ) === $planned_start;
+			$actual_valid = false !== $actual_start_date && ( false === $actual_errors || ( 0 === $actual_errors['warning_count'] && 0 === $actual_errors['error_count'] ) ) && $actual_start_date->format( 'Y-m-d H:i:s' ) === $actual_start;
+			if ( $planned_valid && $actual_valid ) $scheduled_start_difference = $actual_start_date->getTimestamp() - $planned_start_date->getTimestamp();
+		}
+		$planned_pool_length = null !== ( $plan->pool_length_m ?? null ) ? (float) $plan->pool_length_m : null;
+		$actual_pool_length = null !== ( $workout->pool_length_m ?? null ) ? (float) $workout->pool_length_m : null;
+		$planned_course = '' !== (string) ( $plan->pool_course ?? '' ) ? (string) $plan->pool_course : null;
+		$actual_course = '' !== (string) ( $workout->pool_length_unit ?? '' ) ? (string) $workout->pool_length_unit : null;
+		$planned_stroke = '' !== (string) ( $plan->primary_stroke ?? '' ) ? strtoupper( (string) $plan->primary_stroke ) : null;
+		$actual_stroke = '' !== (string) ( $workout->primary_stroke ?? '' ) ? strtoupper( (string) $workout->primary_stroke ) : null;
 		return array(
 			'actual_workout_id' => absint( $workout->id ?? 0 ),
 			'planned_distance_m' => $planned_distance, 'actual_distance_m' => $actual_distance,
-			'distance_difference_m' => null !== $planned_distance && null !== $actual_distance ? $actual_distance - $planned_distance : null,
+			'distance_difference_m' => $distance_difference,
+			'distance_difference_percent' => null !== $distance_difference && $planned_distance > 0 ? ( $distance_difference / $planned_distance ) * 100 : null,
 			'planned_duration_ms' => $planned_duration, 'actual_duration_ms' => $actual_duration,
-			'duration_difference_ms' => null !== $planned_duration && null !== $actual_duration ? $actual_duration - $planned_duration : null,
+			'actual_duration_basis' => $actual_duration_basis,
+			'duration_difference_ms' => $duration_difference,
+			'duration_difference_percent' => null !== $duration_difference && $planned_duration > 0 ? ( $duration_difference / $planned_duration ) * 100 : null,
+			'scheduled_start_difference_seconds' => $scheduled_start_difference,
+			'planned_pool_length_m' => $planned_pool_length, 'actual_pool_length_m' => $actual_pool_length,
+			'pool_length_difference_m' => null !== $planned_pool_length && null !== $actual_pool_length ? $actual_pool_length - $planned_pool_length : null,
+			'planned_pool_course' => $planned_course, 'actual_pool_course' => $actual_course,
+			'pool_course_matches' => null !== $planned_course && null !== $actual_course ? strtolower( $planned_course ) === strtolower( $actual_course ) : null,
+			'planned_primary_stroke' => $planned_stroke, 'actual_primary_stroke' => $actual_stroke,
+			'primary_stroke_matches' => null !== $planned_stroke && null !== $actual_stroke ? $planned_stroke === $actual_stroke : null,
 		);
 	}
 
