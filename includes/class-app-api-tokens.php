@@ -58,6 +58,13 @@ final class App_API_Tokens {
 		return $owner;
 	}
 
+	/** Return whether this owner currently has an app API token. */
+	public static function is_active( $owner ) {
+		$owner = absint( $owner );
+		$stored = $owner ? get_user_meta( $owner, self::META_KEY, true ) : array();
+		return is_array( $stored ) && ! empty( $stored['token_hash'] ) && ! empty( $stored['scopes'] );
+	}
+
 	/** Return the scopes on an owner's active app token without exposing its hash. */
 	public static function scopes_for_owner( $owner ) {
 		$owner = absint( $owner );
