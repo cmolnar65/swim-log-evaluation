@@ -244,7 +244,7 @@ final class AppApiAuthorizationTest extends TestCase {
 	}
 
 	public function test_failed_or_cancelled_incremental_consent_keeps_existing_permissions() {
-		global $swimlog_test_user_meta;
+		global $wpdb, $swimlog_test_user_meta;
 		$token = App_API_Tokens::issue_for_authorized_owner( 42, array( 'location:read' ) );
 		$before = $swimlog_test_user_meta[42][App_API_Tokens::META_KEY];
 		$verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
