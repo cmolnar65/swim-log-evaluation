@@ -33,7 +33,8 @@ final class Workout_Reconciliation {
     public static function ready() {
         global $wpdb;
         $table = Database::table( 'workout_reconciliations' );
-        return $table === Database::read( 'get_var', $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+        $like = method_exists( $wpdb, 'esc_like' ) ? $wpdb->esc_like( $table ) : addcslashes( $table, '_%\\' );
+        return $table === Database::read( 'get_var', $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) );
     }
 
     /**
