@@ -1,6 +1,6 @@
 # REST API Reference
 
-This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability `GET` routes remain read-only. Android can use a separate PKCE-authorized owner token for those reads, a scoped `PATCH` for display preferences, and narrowly scoped operations on the authenticated swimmer’s own workouts, goals, plans, structured workouts, events, and race results. The Health Connect receiver remains a separate restricted import route.
+This is the developer reference for the owner-scoped REST API provided by **Chris's Swim Training Progress and Evaluation**. Existing data-portability `GET` routes remain read-only. Android can use a separate PKCE-authorized owner token for those reads, a scoped `PATCH` for display preferences, and narrowly scoped operations on the authenticated swimmer’s own workouts, goals, plans, structured workouts, events, and race results. The Health Connect receiver is a restricted import route that accepts either a legacy Health Connect token or the general app API token with its optional upload scope.
 
 ## Base URL and version
 
@@ -10,7 +10,7 @@ All routes use the WordPress REST namespace `swimlog/v1`:
 https://example.com/wp-json/swimlog/v1
 ```
 
-The existing data-portability **GET-only read routes** are unchanged. General app writes use separate owner-bound scopes and existing domain services. Health Connect uses its own browser authorization, token, and **POST** import receiver; it cannot call the general app write routes.
+The existing data-portability **GET-only read routes** are unchanged. General app writes use separate owner-bound scopes and existing domain services. The **POST** Health Connect import receiver accepts only legacy Health Connect upload tokens or app API tokens explicitly granted `health_connect:write`; the latter permission is optional and is added through incremental browser consent.
 
 ## Authorization
 
@@ -46,7 +46,7 @@ Do not store Application Passwords in source control, client-side JavaScript, pu
 
 ## Android app API authorization
 
-The Android app's general API access is separate from its Health Connect import permission and token. REST API Access must be enabled first. The app opens this consent page in the device browser after sign-in:
+The Android app uses one owner-bound app API token for its Swim Log account connection. REST API Access must be enabled first. The initial PKCE consent grants the general app scopes; Health Connect upload permission is absent unless the swimmer enables it later. The app opens this consent page in the device browser after sign-in:
 
 ```text
 https://example.com/wp-admin/admin.php?page=swimlog-app-api-authorize
@@ -63,7 +63,7 @@ Content-Type: application/json
 
 The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. The token is separate from the Health Connect token, stored only as a keyed hash, and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. REST API Access being turned off also revokes it.
 
-The base scopes are fixed; newly authorized tokens receive the scopes below except the two marked optional. The consent page leaves optional permissions unchecked. Selecting a permission includes its scope in the token response; authorizing again replaces the previous token, and any optional permission not selected is removed:
+New account connections receive the fixed base scopes below. The initial consent can optionally grant `health:read` and `location:read`; both are unchecked by default. Health Connect upload is not requested during initial account connection. Reauthorizing a new account connection replaces its token. To add Health Connect later without reconnecting, the signed-in app opens the same PKCE browser authorization URL with `scope=health_connect:write`. The authenticated WordPress browser session must belong to the owner of the existing app token. After consent, the app exchanges the code at `/app-api/token` with its current `Authorization: Bearer <app-token>` header; the server adds the scope to that same token and preserves every previously granted scope. The app does not replace its stored token. If the user cancels, denies the checkbox, the code exchange fails, or owner/PKCE validation fails, the existing app token and permissions remain usable. The app can remove only Health Connect permission with `DELETE /me/health-connect-access`; this retains the account token and every other scope. The swimmer may also revoke the entire app token under Swimmer Configuration, and disabling REST API Access revokes it.
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
 - `preferences:write`: `PATCH /me/preferences` only.
@@ -77,8 +77,18 @@ The base scopes are fixed; newly authorized tokens receive the scopes below exce
 - `reconciliation:write`: `POST /workout-reconciliation/review`, to link, dismiss, or clear the owner’s review decision without merging workouts.
 - `health:read` (optional): `GET /app/health-measurements`, private provider measurement records. Requires checking the health-measurement consent box.
 - `location:read` (optional): `GET /workouts/{id}/route`, precise GPS coordinates for an owned workout. Requires checking the precise-route consent box.
+- `health_connect:write` (optional, added by incremental consent): `POST /health-connect/import-batch` only. It is not included in a new account connection by default.
 
 Write scopes never allow choosing another owner. Application Password authentication remains read-only. Imported source files and WordPress administration remain unavailable to app tokens.
+
+## DELETE /me/health-connect-access
+
+Requires the authenticated app API token's `read` scope. Revokes only `health_connect:write` from that token, preserving the same token and every other granted scope. No owner or scope may be supplied in the request; the owner is derived from the bearer token. If the scope is removed, the server clears the Health Connect batch checkpoint so the next enabled sync can safely resume without relying on stale progress. The response is private and no-store and returns the removed scope plus remaining scopes.
+
+```http
+DELETE /wp-json/swimlog/v1/me/health-connect-access
+Authorization: Bearer <app-token>
+```
 
 ## GET /me
 
@@ -126,9 +136,9 @@ Omitted fields remain unchanged. Unknown fields, invalid values, and an empty up
 }
 ```
 
-## Health Connect Android authorization
+## Legacy Health Connect Android authorization
 
-The Health Connect integration uses its own import-only token; it does not use the general app API scopes. The Android app uses WordPress sign-in in the device browser; it never collects or receives the WordPress password. The browser consent page is:
+The legacy Health Connect authorization flow issues an import-only `slhc_` token. It remains supported for existing app versions and manually generated tokens. New Android app connections should use the general app API token and request `health_connect:write` only when the swimmer enables Health Connect sync. The Android app uses WordPress sign-in in the device browser; it never collects or receives the WordPress password. The browser consent page is:
 
 ```text
 https://example.com/wp-admin/admin.php?page=swimlog-health-connect-authorize
@@ -149,7 +159,7 @@ The token endpoint accepts only HTTPS requests. Invalid, expired, replayed, or m
 
 ## Health Connect app receiver
 
-`POST /health-connect/import-batch` accepts batches from the Swim Log Android app. It uses a dedicated owner-scoped bearer token, separate from WordPress Application Passwords and from read API access. Generate or revoke the token in **Swim Training → Swimmer Configuration → Health Connect App Sync**. The plaintext one-time token is shown once. The server stores only a keyed token hash. Send it only over HTTPS in the `Authorization: Bearer …` header; the route rejects non-HTTPS requests.
+`POST /health-connect/import-batch` accepts batches from the Swim Log Android app using either (1) a legacy `slhc_` Health Connect token, or (2) the general `slapi_` app API token when that token has `health_connect:write`. An app token without the scope is rejected. The general token receives this scope only after explicit incremental consent; it is absent on new account connections. A swimmer can revoke only this scope with `DELETE /me/health-connect-access`, keeping the account token and other app scopes active. Legacy manual token generation/revocation remains available under **Swim Training → Swimmer Configuration → Health Connect App Sync**. Both token types are owner-bound, and the server stores only keyed hashes. Send either only over HTTPS in the `Authorization: Bearer …` header; the route rejects non-HTTPS requests.
 
 The token can write only to the swimmer who generated it. The request has no owner ID, and an owner ID in the payload is rejected. Records are private by default; Health Connect measurements are accessible only through the owner's existing private calendar measurement view. The receiver never returns measurement values or heart-rate sample values in its response.
 

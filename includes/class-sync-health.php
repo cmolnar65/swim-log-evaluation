@@ -6,6 +6,7 @@ require_once __DIR__ . '/class-garmin-personal-api.php';
 require_once __DIR__ . '/class-garmin-measurement-sync.php';
 require_once __DIR__ . '/class-ihealth-background-sync.php';
 require_once __DIR__ . '/class-health-connect-tokens.php';
+require_once __DIR__ . '/class-app-api-tokens.php';
 
 /**
  * Read-only, current-user-only sync health summary.
@@ -157,7 +158,7 @@ final class Sync_Health {
         $ih_card['last_partial_scan'] = $ih_partial;
         $cards[] = $ih_card;
 
-        $hc_active = Health_Connect_Tokens::is_active( $owner );
+        $hc_active = Health_Connect_Tokens::is_active( $owner ) || App_API_Tokens::has_scope( $owner, 'health_connect:write' );
         $hc_state = get_user_meta( $owner, self::HC_STATE, true );
         $hc_state = is_array( $hc_state ) ? $hc_state : array();
         $hc_attempt = self::timestamp( (string) ( $hc_state['attempt_utc'] ?? '' ) );

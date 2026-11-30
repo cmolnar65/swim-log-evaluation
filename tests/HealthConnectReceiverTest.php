@@ -3,6 +3,9 @@ use PHPUnit\Framework\TestCase;
 use SwimLogEvaluation\Health_Connect_Import;
 use SwimLogEvaluation\Health_Connect_Tokens;
 use SwimLogEvaluation\Health_Measurement_Store;
+use SwimLogEvaluation\App_API_Tokens;
+use SwimLogEvaluation\REST_API;
+require_once dirname( __DIR__ ) . '/includes/class-app-api-tokens.php';
 
 require_once dirname( __DIR__ ) . '/includes/class-health-measurement-store.php';
 require_once dirname( __DIR__ ) . '/includes/class-health-connect-tokens.php';
@@ -53,6 +56,51 @@ final class HealthConnectReceiverTest extends TestCase {
 			else unset( $swimlog_test_current_user_id );
 			if ( $had_capabilities ) $swimlog_test_capabilities = $previous_capabilities;
 			else unset( $swimlog_test_capabilities );
+		}
+	}
+
+
+	public function test_receiver_owner_resolution_accepts_legacy_or_scoped_app_tokens_only() {
+		global $wpdb, $swimlog_test_current_user_id, $swimlog_test_capabilities, $swimlog_test_user_meta;
+		$previous = array(
+			'wpdb' => isset( $wpdb ) ? $wpdb : null,
+			'user' => isset( $swimlog_test_current_user_id ) ? $swimlog_test_current_user_id : null,
+			'caps' => isset( $swimlog_test_capabilities ) ? $swimlog_test_capabilities : null,
+			'meta' => isset( $swimlog_test_user_meta ) ? $swimlog_test_user_meta : null,
+		);
+		try {
+			$wpdb = new HealthConnectTestDB();
+			$swimlog_test_current_user_id = 42;
+			$swimlog_test_capabilities = array( 'swimlog_manage_own_workouts' => true, 'swimlog_view_own_results' => true );
+			$swimlog_test_user_meta = array( 42 => array( 'swimlog_rest_api_access' => '1' ), 43 => array( 'swimlog_rest_api_access' => '1' ) );
+			$resolve = new ReflectionMethod( REST_API::class, 'health_connect_owner' );
+			$resolve->setAccessible( true );
+			$owner_for = static function ( $token ) use ( $resolve ) {
+				$request = new class( 'Bearer ' . $token ) {
+					private $authorization;
+					public function __construct( $authorization ) { $this->authorization = $authorization; }
+					public function get_header( $name ) { return 'authorization' === strtolower( $name ) ? $this->authorization : ''; }
+				};
+				return $resolve->invoke( null, $request );
+			};
+
+			$legacy = Health_Connect_Tokens::issue( 42 );
+			$app = App_API_Tokens::issue_for_authorized_owner( 42 );
+			$this->assertSame( 42, $owner_for( $legacy ), 'Existing legacy Health Connect tokens remain accepted.' );
+			$this->assertSame( 0, $owner_for( $app ), 'A general app token without health_connect:write is rejected.' );
+			$this->assertTrue( App_API_Tokens::grant_scope( 42, $app, 'health_connect:write' ) );
+			$this->assertSame( 42, $owner_for( $app ), 'The same app token is accepted after explicit scope grant.' );
+			$this->assertSame( 0, $owner_for( str_replace( 'slapi_42_', 'slapi_43_', $app ) ), 'Changing the owner embedded in the app token cannot select another swimmer.' );
+
+			$other = App_API_Tokens::issue_for_authorized_owner( 43 );
+			$this->assertIsString( $other );
+			$this->assertTrue( App_API_Tokens::grant_scope( 43, $other, 'health_connect:write' ) );
+			$this->assertSame( 43, $owner_for( $other ), 'A valid token always resolves to its own owner.' );
+		} finally {
+			if ( null !== $previous['wpdb'] ) $wpdb = $previous['wpdb']; else unset( $wpdb );
+			if ( null !== $previous['user'] ) $swimlog_test_current_user_id = $previous['user']; else unset( $swimlog_test_current_user_id );
+			if ( null !== $previous['caps'] ) $swimlog_test_capabilities = $previous['caps']; else unset( $swimlog_test_capabilities );
+			if ( null !== $previous['meta'] ) $swimlog_test_user_meta = $previous['meta']; else unset( $swimlog_test_user_meta );
 		}
 	}
 

@@ -20,7 +20,8 @@ final class App_API_Authorization {
 			&& is_string( $parameters['redirect_uri'] ) && self::REDIRECT_URI === $parameters['redirect_uri']
 			&& is_string( $parameters['code_challenge'] ) && 1 === preg_match( '/^[A-Za-z0-9_-]{43}$/D', $parameters['code_challenge'] )
 			&& is_string( $parameters['code_challenge_method'] ) && 'S256' === $parameters['code_challenge_method']
-			&& is_string( $parameters['state'] ) && 1 === preg_match( '/^[A-Za-z0-9_-]{43,128}$/D', $parameters['state'] );
+			&& is_string( $parameters['state'] ) && 1 === preg_match( '/^[A-Za-z0-9_-]{43,128}$/D', $parameters['state'] )
+			&& ( ! isset( $parameters['scope'] ) || ( is_string( $parameters['scope'] ) && 'health_connect:write' === $parameters['scope'] ) );
 	}
 
 	public static function challenge_for_verifier( $verifier ) {
@@ -39,7 +40,10 @@ final class App_API_Authorization {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only OAuth initiation is bound to random state and PKCE; consent uses a nonce.
 		$input = wp_unslash( $_GET );
 		if ( ! self::valid_authorization_parameters( $input ) ) wp_die( esc_html__( 'This app API authorization request is invalid or expired. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
-		$api_enabled = '1' === (string) get_user_meta( get_current_user_id(), 'swimlog_rest_api_access', true );
+		$owner = (int) get_current_user_id();
+		$incremental = 'health_connect:write' === ( $input['scope'] ?? '' );
+		if ( $incremental && ! App_API_Tokens::is_active( $owner ) ) wp_die( esc_html__( 'Connect Swim Log in the app before enabling Health Connect sync.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		$api_enabled = '1' === (string) get_user_meta( $owner, 'swimlog_rest_api_access', true );
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Authorize Swim Log Android API Access', 'chriss-swim-training-progress-evaluation' ); ?></h1>
@@ -47,8 +51,12 @@ final class App_API_Authorization {
 				<div class="notice notice-error"><p><?php esc_html_e( 'Enable REST API Access in Swimmer Configuration before authorizing this connection.', 'chriss-swim-training-progress-evaluation' ); ?></p><p><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=swimlog-privacy' ) ); ?>"><?php esc_html_e( 'Open Swimmer Configuration', 'chriss-swim-training-progress-evaluation' ); ?></a></p></div>
 			<?php else : ?>
 				<p><?php esc_html_e( 'This connection can read your private workout history, calendar, personal bests, events, training analytics, synchronization health, import diagnostics, and duplicate review details. It can also review possible cross-source matches, create, edit, and delete your own workouts, goals, planned workouts, structured workouts, and event results. It can update your display preferences: units, first day of week, and training-volume period.', 'chriss-swim-training-progress-evaluation' ); ?></p>
-				<p><?php esc_html_e( 'Optional access is off unless you select it below. Health measurements include private readings from connected providers. Precise location access returns GPS route coordinates for your workouts. You can revoke app access in Swimmer Configuration. Health Connect imports continue to use a separate permission and token.', 'chriss-swim-training-progress-evaluation' ); ?></p>
-				<p><?php esc_html_e( 'There is one active app API token per account. Authorizing again replaces the previous app API token. You can revoke access in Swimmer Configuration.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<?php if ( $incremental ) : ?>
+					<p><?php esc_html_e( 'This adds Health Connect upload permission to your existing app connection. Your current token and every previously granted permission stay active.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<?php else : ?>
+					<p><?php esc_html_e( 'Optional health-measurement and precise-route access are off unless you select them below. Health Connect upload access is not included in the account connection; the app can request it later when you enable Health Connect sync.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+					<p><?php esc_html_e( 'There is one active app API token per account. A new account authorization replaces the previous token; incremental Health Connect consent keeps the same token. You can revoke app access in Swimmer Configuration.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+				<?php endif; ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php?action=swimlog_app_api_authorize' ) ); ?>">
 					<?php wp_nonce_field( 'swimlog_app_api_authorize' ); ?>
 					<input type="hidden" name="response_type" value="code">
@@ -57,9 +65,14 @@ final class App_API_Authorization {
 					<input type="hidden" name="code_challenge" value="<?php echo esc_attr( $input['code_challenge'] ); ?>">
 					<input type="hidden" name="code_challenge_method" value="S256">
 					<input type="hidden" name="state" value="<?php echo esc_attr( $input['state'] ); ?>">
-					<p><label><input type="checkbox" name="health_measurements" value="1"> <?php esc_html_e( 'Allow this app to read my health measurements', 'chriss-swim-training-progress-evaluation' ); ?></label></p>
-					<p><label><input type="checkbox" name="location_routes" value="1"> <?php esc_html_e( 'Allow this app to read precise GPS routes for my workouts', 'chriss-swim-training-progress-evaluation' ); ?></label></p>
-					<p><button class="button button-primary" type="submit" name="swimlog_app_api_authorization_action" value="authorize"><?php esc_html_e( 'Authorize app API access', 'chriss-swim-training-progress-evaluation' ); ?></button>
+					<?php if ( $incremental ) : ?>
+						<input type="hidden" name="scope" value="health_connect:write">
+						<p><label><input type="checkbox" name="health_connect_upload" value="1"> <?php esc_html_e( 'Allow this app to upload the private workouts and measurements I select in Health Connect', 'chriss-swim-training-progress-evaluation' ); ?></label></p>
+					<?php else : ?>
+						<p><label><input type="checkbox" name="health_measurements" value="1"> <?php esc_html_e( 'Allow this app to read my health measurements', 'chriss-swim-training-progress-evaluation' ); ?></label></p>
+						<p><label><input type="checkbox" name="location_routes" value="1"> <?php esc_html_e( 'Allow this app to read precise GPS routes for my workouts', 'chriss-swim-training-progress-evaluation' ); ?></label></p>
+					<?php endif; ?>
+					<p><button class="button button-primary" type="submit" name="swimlog_app_api_authorization_action" value="authorize"><?php if ( $incremental ) : ?><?php esc_html_e( 'Continue with selected Health Connect access', 'chriss-swim-training-progress-evaluation' ); ?><?php else : ?><?php esc_html_e( 'Authorize app API access', 'chriss-swim-training-progress-evaluation' ); ?><?php endif; ?></button>
 					<button class="button" type="submit" name="swimlog_app_api_authorization_action" value="cancel"><?php esc_html_e( 'Cancel', 'chriss-swim-training-progress-evaluation' ); ?></button></p>
 				</form>
 			<?php endif; ?>
@@ -77,9 +90,16 @@ final class App_API_Authorization {
 		$action = isset( $input['swimlog_app_api_authorization_action'] ) && is_string( $input['swimlog_app_api_authorization_action'] ) ? sanitize_key( $input['swimlog_app_api_authorization_action'] ) : '';
 		if ( 'cancel' === $action ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
 		if ( 'authorize' !== $action ) wp_die( esc_html__( 'This app API authorization request is invalid. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
+		$incremental = 'health_connect:write' === ( $input['scope'] ?? '' );
 		$optional_scopes = array();
-		if ( isset( $input['health_measurements'] ) && '1' === $input['health_measurements'] ) $optional_scopes[] = 'health:read';
-		if ( isset( $input['location_routes'] ) && '1' === $input['location_routes'] ) $optional_scopes[] = 'location:read';
+		if ( $incremental ) {
+			if ( ! App_API_Tokens::is_active( get_current_user_id() ) ) wp_die( esc_html__( 'Connect Swim Log in the app before enabling Health Connect sync.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+			if ( ! isset( $input['health_connect_upload'] ) || '1' !== $input['health_connect_upload'] ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
+			$optional_scopes[] = 'health_connect:write';
+		} else {
+			if ( isset( $input['health_measurements'] ) && '1' === $input['health_measurements'] ) $optional_scopes[] = 'health:read';
+			if ( isset( $input['location_routes'] ) && '1' === $input['location_routes'] ) $optional_scopes[] = 'location:read';
+		}
 		$code = self::create_code_for_current_user( $input['code_challenge'], $optional_scopes );
 		if ( is_wp_error( $code ) ) wp_die( esc_html( $code->get_error_message() ), esc_html__( 'App API authorization failed', 'chriss-swim-training-progress-evaluation' ), array( 'response' => 500 ) );
 		self::redirect_to_app( array( 'code' => $code, 'state' => $input['state'] ) );
@@ -89,10 +109,12 @@ final class App_API_Authorization {
 		$owner = (int) get_current_user_id();
 		if ( ! is_array( $optional_scopes ) || array_diff( $optional_scopes, App_API_Tokens::OPTIONAL_SCOPES ) ) return new \WP_Error( 'swimlog_app_api_authorization', __( 'The app API authorization could not be completed.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 400 ) );
 		$optional_scopes = array_values( array_unique( $optional_scopes ) );
+		$incremental = in_array( 'health_connect:write', $optional_scopes, true );
+		if ( $incremental && ( 1 !== count( $optional_scopes ) || ! App_API_Tokens::is_active( $owner ) ) ) return new \WP_Error( 'swimlog_app_api_authorization', __( 'Health Connect access requires an existing app connection and separate consent.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 403 ) );
 		if ( $owner <= 0 || ! is_user_logged_in() || ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) || '1' !== (string) get_user_meta( $owner, 'swimlog_rest_api_access', true ) || ! is_string( $challenge ) || 1 !== preg_match( '/^[A-Za-z0-9_-]{43}$/D', $challenge ) ) return new \WP_Error( 'swimlog_app_api_authorization', __( 'The app API authorization could not be completed.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 401 ) );
 		try {
 			$secret = rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
-			$flags = ( in_array( 'health:read', $optional_scopes, true ) ? 'h' : '' ) . ( in_array( 'location:read', $optional_scopes, true ) ? 'l' : '' );
+			$flags = $incremental ? 'w' : ( ( in_array( 'health:read', $optional_scopes, true ) ? 'h' : '' ) . ( in_array( 'location:read', $optional_scopes, true ) ? 'l' : '' ) );
 			if ( '' === $flags ) $flags = '-';
 			$code = 'slapia_' . $secret . '_' . $flags . '_' . self::code_signature( $secret, $flags );
 		} catch ( \Throwable $error ) {
@@ -116,13 +138,14 @@ final class App_API_Authorization {
 		return false === $inserted ? new \WP_Error( 'swimlog_app_api_authorization', __( 'An app API authorization code could not be saved. Try again.', 'chriss-swim-training-progress-evaluation' ), array( 'status' => 500 ) ) : $code;
 	}
 
-	public static function exchange( $payload ) {
+	public static function exchange( $payload, $existing_token = null ) {
 		$fields = array( 'grant_type', 'client_id', 'redirect_uri', 'code', 'code_verifier' );
 		if ( ! is_array( $payload ) || array_diff( array_keys( $payload ), $fields ) || array_diff( $fields, array_keys( $payload ) ) ) return self::invalid_code();
 		foreach ( $fields as $field ) if ( ! is_string( $payload[ $field ] ) ) return self::invalid_code();
 		if ( 'authorization_code' !== $payload['grant_type'] || self::CLIENT_ID !== $payload['client_id'] || self::REDIRECT_URI !== $payload['redirect_uri'] ) return self::invalid_code();
 		$optional_scopes = self::scopes_from_code( $payload['code'] );
 		if ( false === $optional_scopes ) return self::invalid_code();
+		$incremental = in_array( 'health_connect:write', $optional_scopes, true );
 		$challenge = self::challenge_for_verifier( $payload['code_verifier'] );
 		if ( is_wp_error( $challenge ) ) return self::invalid_code();
 		global $wpdb;
@@ -131,13 +154,22 @@ final class App_API_Authorization {
 		$now = gmdate( 'Y-m-d H:i:s' );
 		$row = Database::read( 'get_row', $wpdb->prepare( 'SELECT owner_id FROM %i WHERE code_hash = %s AND client_id = %s AND redirect_uri = %s AND code_challenge = %s AND expires_at_utc > %s AND consumed_at_utc IS NULL', $table, $code_hash, self::CLIENT_ID, self::REDIRECT_URI, $challenge, $now ) );
 		if ( ! $row ) return self::invalid_code();
+		if ( $incremental && ( ! is_string( $existing_token ) || App_API_Tokens::owner_for_token( $existing_token, 'read' ) !== (int) $row->owner_id ) ) return self::invalid_code();
 		$consumed = Database::write( 'query', $wpdb->prepare( 'UPDATE %i SET consumed_at_utc = %s WHERE code_hash = %s AND owner_id = %d AND client_id = %s AND redirect_uri = %s AND code_challenge = %s AND expires_at_utc > %s AND consumed_at_utc IS NULL', $table, $now, $code_hash, (int) $row->owner_id, self::CLIENT_ID, self::REDIRECT_URI, $challenge, $now ) );
 		if ( 1 !== (int) $consumed ) return self::invalid_code();
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-app-api-tokens.php';
-		$token = App_API_Tokens::issue_for_authorized_owner( (int) $row->owner_id, $optional_scopes );
-		if ( is_wp_error( $token ) ) return $token;
+		if ( $incremental ) {
+			$granted = App_API_Tokens::grant_scope( (int) $row->owner_id, $existing_token, 'health_connect:write' );
+			if ( is_wp_error( $granted ) ) return $granted;
+			$token = $existing_token;
+			$scopes = App_API_Tokens::scopes_for_owner( (int) $row->owner_id );
+		} else {
+			$token = App_API_Tokens::issue_for_authorized_owner( (int) $row->owner_id, $optional_scopes );
+			if ( is_wp_error( $token ) ) return $token;
+			$scopes = array_merge( App_API_Tokens::DEFAULT_SCOPES, $optional_scopes );
+		}
 		Database::write( 'delete', $table, array( 'code_hash' => $code_hash ) );
-		return array( 'access_token' => $token, 'token_type' => 'Bearer', 'scope' => implode( ' ', array_merge( App_API_Tokens::DEFAULT_SCOPES, $optional_scopes ) ) );
+		return array( 'access_token' => $token, 'token_type' => 'Bearer', 'scope' => implode( ' ', $scopes ) );
 	}
 
 	private static function code_signature( $secret, $flags ) {
@@ -146,11 +178,12 @@ final class App_API_Authorization {
 
 	/** Optional consent scopes are signed into the opaque code so the existing code table needs no schema change. */
 	private static function scopes_from_code( $code ) {
-		if ( ! is_string( $code ) || 1 !== preg_match( '/^slapia_([A-Za-z0-9_-]{43})_(-|h|l|hl)_([A-Za-z0-9_-]{43})$/D', $code, $matches ) ) return false;
+		if ( ! is_string( $code ) || 1 !== preg_match( '/^slapia_([A-Za-z0-9_-]{43})_(-|h|l|hl|w)_([A-Za-z0-9_-]{43})$/D', $code, $matches ) ) return false;
 		if ( ! hash_equals( self::code_signature( $matches[1], $matches[2] ), $matches[3] ) ) return false;
 		$scopes = array();
 		if ( false !== strpos( $matches[2], 'h' ) ) $scopes[] = 'health:read';
 		if ( false !== strpos( $matches[2], 'l' ) ) $scopes[] = 'location:read';
+		if ( 'w' === $matches[2] ) $scopes[] = 'health_connect:write';
 		return $scopes;
 	}
 

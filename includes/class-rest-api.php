@@ -12,6 +12,7 @@ final class REST_API {
   register_rest_route(self::NS,'/app-api/token',array('methods'=>\WP_REST_Server::CREATABLE,'callback'=>array(__CLASS__,'app_api_token'),'permission_callback'=>'__return_true'));
   register_rest_route(self::NS,'/me',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'me'),'permission_callback'=>array(__CLASS__,'permission')));
   register_rest_route(self::NS,'/me/preferences',array('methods'=>'PATCH','callback'=>array(__CLASS__,'update_me_preferences'),'permission_callback'=>array(__CLASS__,'app_api_preferences_permission')));
+  register_rest_route(self::NS,'/me/health-connect-access',array('methods'=>\WP_REST_Server::DELETABLE,'callback'=>array(__CLASS__,'revoke_me_health_connect_access'),'permission_callback'=>array(__CLASS__,'app_api_health_connect_revoke_permission')));
   register_rest_route(self::NS,'/public/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workouts'),'permission_callback'=>'__return_true','args'=>array('user'=>array('sanitize_callback'=>'absint','required'=>true))));
   register_rest_route(self::NS,'/public/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workout'),'permission_callback'=>'__return_true'));
 
@@ -30,13 +31,10 @@ final class REST_API {
   App_API_Private_Data::register(self::NS);
  }
 
- /** Health Connect app tokens authorize writes only to their owner-bound receiver. */
+ /** Health Connect accepts either the legacy token or the scoped account token. */
  public static function health_connect_permission($request){
   if(!is_ssl())return new \WP_Error('swimlog_hc_https_required',__('Health Connect sync requires HTTPS.','chriss-swim-training-progress-evaluation'),array('status'=>403));
-  require_once SWIMLOG_EVALUATION_DIR.'includes/class-health-connect-tokens.php';
-  $header=trim((string)$request->get_header('authorization'));
-  if(!preg_match('/^Bearer\s+(slhc_[A-Za-z0-9_-]{40,64})$/iD',$header,$match))return new \WP_Error('swimlog_hc_unauthorized',__('A valid Health Connect app token is required.','chriss-swim-training-progress-evaluation'),array('status'=>401));
-  if(!Health_Connect_Tokens::owner_for_token($match[1]))return new \WP_Error('swimlog_hc_unauthorized',__('A valid Health Connect app token is required.','chriss-swim-training-progress-evaluation'),array('status'=>401));
+  if(!self::health_connect_owner($request))return new \WP_Error('swimlog_hc_unauthorized',__('A valid Health Connect upload permission is required.','chriss-swim-training-progress-evaluation'),array('status'=>401));
   return true;
  }
 
@@ -68,7 +66,7 @@ final class REST_API {
   nocache_headers();
   if(!is_ssl())return new \WP_Error('swimlog_app_api_https_required',__('App API authorization requires HTTPS.','chriss-swim-training-progress-evaluation'),array('status'=>403));
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-authorization.php';
-  $result=App_API_Authorization::exchange($request->get_json_params());
+  $result=App_API_Authorization::exchange($request->get_json_params(),self::app_api_bearer_token($request));
   if(is_wp_error($result))return $result;
   $response=rest_ensure_response($result);$response->header('Cache-Control','private, no-store');$response->header('Pragma','no-cache');return $response;
  }
@@ -91,10 +89,16 @@ final class REST_API {
  }
 
  private static function health_connect_owner($request){
-  require_once SWIMLOG_EVALUATION_DIR.'includes/class-health-connect-tokens.php';
   $header=trim((string)$request->get_header('authorization'));
-  if(!preg_match('/^Bearer\s+(slhc_[A-Za-z0-9_-]{40,64})$/iD',$header,$match))return 0;
-  return Health_Connect_Tokens::owner_for_token($match[1]);
+  if(preg_match('/^Bearer\s+(slhc_[A-Za-z0-9_-]{40,64})$/iD',$header,$match)){
+   require_once SWIMLOG_EVALUATION_DIR.'includes/class-health-connect-tokens.php';
+   return Health_Connect_Tokens::owner_for_token($match[1]);
+  }
+  if(preg_match('/^Bearer\s+(slapi_\d{1,20}_[A-Za-z0-9_-]{43})$/iD',$header,$match)){
+   require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-tokens.php';
+   return App_API_Tokens::owner_for_token($match[1],'health_connect:write');
+  }
+  return 0;
  }
 
  public static function permission($request=null){
@@ -102,6 +106,25 @@ final class REST_API {
   if(null!==$owner)return is_int($owner)&&$owner>0;
   if(!is_user_logged_in()||!current_user_can('swimlog_view_own_results'))return false;
   return '1'===(string)get_user_meta(get_current_user_id(),'swimlog_rest_api_access',true);
+ }
+
+
+ /** Scope revocation is available only to the owner's existing general app token. */
+ public static function app_api_health_connect_revoke_permission($request){
+  $owner=self::app_api_owner($request,'read');
+  return is_int($owner)&&$owner>0;
+ }
+
+ /** Remove Health Connect upload access without replacing the account token. */
+ public static function revoke_me_health_connect_access($request){
+  $owner=(int)get_current_user_id();
+  if(!$owner)return new \WP_Error('swimlog_app_api_forbidden',__('A valid app API connection is required.','chriss-swim-training-progress-evaluation'),array('status'=>401));
+  $payload=$request->get_json_params();
+  if(is_array($payload)&&$payload)return new \WP_Error('swimlog_app_api_scope',__('This request does not accept owner or scope fields.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-tokens.php';
+  if(!App_API_Tokens::revoke_scope($owner,'health_connect:write'))return new \WP_Error('swimlog_app_api_scope',__('Health Connect upload access could not be revoked.','chriss-swim-training-progress-evaluation'),array('status'=>500));
+  $response=rest_ensure_response(array('revoked_scope'=>'health_connect:write','scopes'=>App_API_Tokens::scopes_for_owner($owner)));
+  $response->header('Cache-Control','private, no-store');return $response;
  }
 
  /** Preference writes require a scoped app token; WordPress/Application Password read access cannot write. */

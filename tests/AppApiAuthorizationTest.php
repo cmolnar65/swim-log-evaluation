@@ -133,6 +133,7 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'reconciliation:write' ) );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health:read' ), 'Health readings require separate consent.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'location:read' ), 'Precise routes require separate consent.' );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ), 'Health Connect upload is absent from a new account connection.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( str_replace( 'slapi_42_', 'slapi_43_', $token ), 'read' ) );
 		$this->assertSame( 'slapi_', substr( $token, 0, 6 ) );
 		$this->assertArrayNotHasKey( 'swimlog_health_connect_tokens', $swimlog_test_user_meta[42] );
@@ -202,6 +203,81 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'health:read' ) );
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $result['access_token'], 'location:read' ) );
 	}
+
+
+	public function test_health_connect_scope_is_incremental_preserves_the_token_and_all_previous_scopes() {
+		global $wpdb, $swimlog_test_user_meta;
+		$token = App_API_Tokens::issue_for_authorized_owner( 42, array( 'health:read', 'location:read' ) );
+		$this->assertIsString( $token );
+		$before = $swimlog_test_user_meta[42][App_API_Tokens::META_KEY];
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
+
+		$verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+		$challenge = App_API_Authorization::challenge_for_verifier( $verifier );
+		$code = App_API_Authorization::create_code_for_current_user( $challenge, array( 'health_connect:write' ) );
+		$this->assertIsString( $code );
+		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY], 'Pending consent does not grant upload permission.' );
+
+		$payload = array(
+			'grant_type' => 'authorization_code',
+			'client_id' => App_API_Authorization::CLIENT_ID,
+			'redirect_uri' => App_API_Authorization::REDIRECT_URI,
+			'code' => $code,
+			'code_verifier' => $verifier,
+		);
+		$swimlog_test_user_meta[43]['swimlog_rest_api_access'] = '1';
+		$other = App_API_Tokens::issue_for_authorized_owner( 43 );
+		$this->assertIsString( $other );
+		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload, $other ), 'A different account token cannot accept this browser-session grant.' );
+		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY], 'A mismatched connection leaves the original token untouched.' );
+
+		$result = App_API_Authorization::exchange( $payload, $token );
+		$this->assertIsArray( $result );
+		$this->assertSame( $token, $result['access_token'], 'Incremental consent keeps the existing bearer token.' );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'health:read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'location:read' ) );
+		$this->assertStringContainsString( 'health_connect:write', $result['scope'] );
+		$this->assertSame( $before['token_hash'], $swimlog_test_user_meta[42][App_API_Tokens::META_KEY]['token_hash'] );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $other, 'health_connect:write' ) );
+	}
+
+	public function test_failed_or_cancelled_incremental_consent_keeps_existing_permissions() {
+		global $swimlog_test_user_meta;
+		$token = App_API_Tokens::issue_for_authorized_owner( 42, array( 'location:read' ) );
+		$before = $swimlog_test_user_meta[42][App_API_Tokens::META_KEY];
+		$verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+		$code = App_API_Authorization::create_code_for_current_user( App_API_Authorization::challenge_for_verifier( $verifier ), array( 'health_connect:write' ) );
+		$this->assertIsString( $code );
+		$payload = array( 'grant_type' => 'authorization_code', 'client_id' => App_API_Authorization::CLIENT_ID, 'redirect_uri' => App_API_Authorization::REDIRECT_URI, 'code' => $code, 'code_verifier' => str_repeat( 'x', 43 ) );
+		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload, $token ), 'PKCE failure must not grant the requested scope.' );
+		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY] );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'location:read' ) );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
+
+		// The browser's Cancel path returns before code creation/exchange; leaving
+		// a pending code unexchanged likewise cannot mutate the active connection.
+		$cancelled = App_API_Authorization::create_code_for_current_user( App_API_Authorization::challenge_for_verifier( $verifier ), array() );
+		$this->assertIsString( $cancelled );
+		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY] );
+	}
+
+	public function test_revoking_health_connect_scope_only_clears_upload_and_checkpoint() {
+		global $swimlog_test_user_meta;
+		$token = App_API_Tokens::issue_for_authorized_owner( 42, array( 'health:read', 'location:read' ) );
+		$this->assertTrue( App_API_Tokens::grant_scope( 42, $token, 'health_connect:write' ) );
+		$swimlog_test_user_meta[42]['swimlog_health_connect_last_batch_v1'] = array( 'status' => 'complete' );
+		$this->assertTrue( App_API_Tokens::revoke_scope( 42, 'health_connect:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'location:read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'health:read' ) );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
+		$this->assertSame( '', get_user_meta( 42, 'swimlog_health_connect_last_batch_v1', true ) );
+		$this->assertNotEmpty( $swimlog_test_user_meta[42][App_API_Tokens::META_KEY]['token_hash'] );
+	}
+
 
 	public function test_authorization_requires_rest_api_opt_in_and_both_owner_capabilities() {
 		global $swimlog_test_user_meta, $swimlog_test_capabilities;
