@@ -65,7 +65,7 @@ try {
 	$monthly = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '2000', 'start_month' => $month, 'end_month' => $month, 'title' => 'Synthetic monthly recurring' ) );
 	$verify( ! is_wp_error( $monthly ), 'Create recurring monthly distance goal.' ); $created_goals[] = $monthly['id'];
 	$verify( 1 === $monthly['period_count'] && 1 === $monthly['achievement_count'] && 'achieved' === $monthly['periods'][0]['status'] && $crossing_day === $monthly['periods'][0]['completion_date'], 'Monthly goal evaluates swims within its calendar month and records the first crossing date.' );
-	$week_start = new \DateTimeImmutable( 'monday this week', wp_timezone() );
+	$week_start = ( new \DateTimeImmutable( $past_start, wp_timezone() ) )->modify( 'monday this week' );
 	$week_end = $week_start->modify( '+6 days' );
 	$frequency = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => 3, 'start_date' => $week_start->format( 'Y-m-d' ), 'end_date' => $week_end->format( 'Y-m-d' ), 'title' => 'Synthetic three swims each week' ) );
 	$verify( ! is_wp_error( $frequency ), 'Create weekly frequency goal.' ); $created_goals[] = $frequency['id'];
