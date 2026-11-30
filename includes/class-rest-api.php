@@ -12,7 +12,7 @@ final class REST_API {
   register_rest_route(self::NS,'/app-api/token',array('methods'=>\WP_REST_Server::CREATABLE,'callback'=>array(__CLASS__,'app_api_token'),'permission_callback'=>'__return_true'));
   register_rest_route(self::NS,'/me',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'me'),'permission_callback'=>array(__CLASS__,'permission')));
   register_rest_route(self::NS,'/me/preferences',array('methods'=>'PATCH','callback'=>array(__CLASS__,'update_me_preferences'),'permission_callback'=>array(__CLASS__,'app_api_preferences_permission')));
-  register_rest_route(self::NS,'/me/health-connect-access',array('methods'=>\WP_REST_Server::DELETABLE,'callback'=>array(__CLASS__,'revoke_me_health_connect_access'),'permission_callback'=>array(__CLASS__,'app_api_health_connect_revoke_permission')));
+  register_rest_route(self::NS,'/me/health-connect-access',array('methods'=>'DELETE','callback'=>array(__CLASS__,'revoke_me_health_connect_access'),'permission_callback'=>array(__CLASS__,'app_api_health_connect_revoke_permission')));
   register_rest_route(self::NS,'/public/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workouts'),'permission_callback'=>'__return_true','args'=>array('user'=>array('sanitize_callback'=>'absint','required'=>true))));
   register_rest_route(self::NS,'/public/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workout'),'permission_callback'=>'__return_true'));
 
