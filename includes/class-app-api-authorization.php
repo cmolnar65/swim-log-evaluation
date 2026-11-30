@@ -80,6 +80,14 @@ final class App_API_Authorization {
 		<?php
 	}
 
+	/** Return true for an explicit cancel or declined incremental upload checkbox. */
+	public static function user_cancelled_authorization( $input ) {
+		if ( ! is_array( $input ) ) return false;
+		$action = isset( $input['swimlog_app_api_authorization_action'] ) && is_string( $input['swimlog_app_api_authorization_action'] ) ? sanitize_key( $input['swimlog_app_api_authorization_action'] ) : '';
+		if ( 'cancel' === $action ) return true;
+		return 'authorize' === $action && 'health_connect:write' === ( $input['scope'] ?? '' ) && ( ! isset( $input['health_connect_upload'] ) || '1' !== $input['health_connect_upload'] );
+	}
+
 	public static function handle_admin_post() {
 		if ( ! is_ssl() ) wp_die( esc_html__( 'App API authorization requires HTTPS.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
 		if ( ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) ) wp_die( esc_html__( 'You cannot authorize app API access for this account.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
@@ -87,14 +95,13 @@ final class App_API_Authorization {
 		$input = isset( $_POST ) && is_array( $_POST ) ? wp_unslash( $_POST ) : array();
 		if ( ! self::valid_authorization_parameters( $input ) ) wp_die( esc_html__( 'This app API authorization request is invalid or expired. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
 		if ( '1' !== (string) get_user_meta( get_current_user_id(), 'swimlog_rest_api_access', true ) ) wp_die( esc_html__( 'Enable REST API Access in Swimmer Configuration before authorizing this connection.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
+		if ( self::user_cancelled_authorization( $input ) ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
 		$action = isset( $input['swimlog_app_api_authorization_action'] ) && is_string( $input['swimlog_app_api_authorization_action'] ) ? sanitize_key( $input['swimlog_app_api_authorization_action'] ) : '';
-		if ( 'cancel' === $action ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
 		if ( 'authorize' !== $action ) wp_die( esc_html__( 'This app API authorization request is invalid. Return to the app and try again.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 400 ) );
 		$incremental = 'health_connect:write' === ( $input['scope'] ?? '' );
 		$optional_scopes = array();
 		if ( $incremental ) {
 			if ( ! App_API_Tokens::is_active( get_current_user_id() ) ) wp_die( esc_html__( 'Connect Swim Log in the app before enabling Health Connect sync.', 'chriss-swim-training-progress-evaluation' ), '', array( 'response' => 403 ) );
-			if ( ! isset( $input['health_connect_upload'] ) || '1' !== $input['health_connect_upload'] ) self::redirect_to_app( array( 'error' => 'access_denied', 'state' => $input['state'] ) );
 			$optional_scopes[] = 'health_connect:write';
 		} else {
 			if ( isset( $input['health_measurements'] ) && '1' === $input['health_measurements'] ) $optional_scopes[] = 'health:read';

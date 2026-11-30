@@ -257,11 +257,29 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'location:read' ) );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
 
-		// The browser's Cancel path returns before code creation/exchange; leaving
-		// a pending code unexchanged likewise cannot mutate the active connection.
-		$cancelled = App_API_Authorization::create_code_for_current_user( App_API_Authorization::challenge_for_verifier( $verifier ), array() );
-		$this->assertIsString( $cancelled );
+		// The browser Cancel button and an unchecked incremental permission both
+		// return before the handler creates an authorization code.
+		$pending_codes = count( $wpdb->codes );
+		$cancel_submission = array(
+			'response_type' => 'code',
+			'client_id' => App_API_Authorization::CLIENT_ID,
+			'redirect_uri' => App_API_Authorization::REDIRECT_URI,
+			'code_challenge' => App_API_Authorization::challenge_for_verifier( $verifier ),
+			'code_challenge_method' => 'S256',
+			'state' => str_repeat( 'C', 43 ),
+			'scope' => 'health_connect:write',
+			'swimlog_app_api_authorization_action' => 'cancel',
+		);
+		$this->assertTrue( App_API_Authorization::user_cancelled_authorization( $cancel_submission ) );
+		$declined_submission = $cancel_submission;
+		$declined_submission['swimlog_app_api_authorization_action'] = 'authorize';
+		$this->assertTrue( App_API_Authorization::user_cancelled_authorization( $declined_submission ) );
+		$approved_submission = $declined_submission;
+		$approved_submission['health_connect_upload'] = '1';
+		$this->assertFalse( App_API_Authorization::user_cancelled_authorization( $approved_submission ) );
+		$this->assertSame( $pending_codes, count( $wpdb->codes ), 'Cancellation creates no authorization code.' );
 		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY] );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ) );
 	}
 
 	public function test_revoking_health_connect_scope_only_clears_upload_and_checkpoint() {
