@@ -175,7 +175,7 @@ try {
     $verify( true === Workout::delete( $b, $owner ), 'Delete one of two linked workouts' );
     $verify( null === R::decision( $owner, $a, $b ) && null !== Workout::get_for_user( $a, $owner ), 'Workout deletion removes only the link, preserves surviving recording' );
     $verify( ! R::delete_workout_decisions( $owner, $same_source_a ) || null === R::decision( $owner, $same_source_a, $same_source_b ), 'Unreviewed same-source pair remains unlinked' );
-    $extra = R::review( $owner, $ids['pool'][0], $ids['pool'][1], 'link', $ids['pool'][0], 0, wp_create_nonce( 'swimlog_reconcile_' . min( $ids['pool'][0], $ids['pool'][1] ) . '_' . max( $ids['pool'][0], $ids['pool'][1] ) ) );
+    $extra = R::review( $owner, $ids['open_water'][0], $ids['open_water'][1], 'link', $ids['open_water'][0], 0, wp_create_nonce( 'swimlog_reconcile_' . min( $ids['open_water'][0], $ids['open_water'][1] ) . '_' . max( $ids['open_water'][0], $ids['open_water'][1] ) ) );
     $verify( ! is_wp_error( $extra ), 'Create owner review for cleanup' );
     R::deleted_user( $owner );
     $verify( 0 === (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE owner_id=%d', $ledger, $owner ) ), 'Account deletion removes owner decisions only' );
