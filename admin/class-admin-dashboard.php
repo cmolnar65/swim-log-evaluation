@@ -18,13 +18,13 @@ final class Admin_Dashboard {
         // The plugin owns these custom tables; SQL identifiers and values are prepared.
 
         $totals = Database::read( 'get_row',  $wpdb->prepare(
-            "SELECT COUNT(*) AS sessions, COALESCE(SUM(w.total_distance_m),0) AS meters, COALESCE(SUM(w.elapsed_time_ms),0) AS elapsed_ms FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND (%s = '' OR w.workout_start >= %s) AND w.workout_start <= %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."",
-            $table, $user_id, $start_value, $start_value, $end
+            "SELECT COUNT(*) AS sessions, COALESCE(SUM(w.total_distance_m),0) AS meters, COALESCE(SUM(w.elapsed_time_ms),0) AS elapsed_ms FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND (%s = '' OR w.workout_start >= %s) AND w.workout_start <= %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))",
+            $table, $user_id, $start_value, $start_value, $end, Database::table( 'workout_reconciliations' ), 'linked'
         ) );
 
         $volume = Database::read( 'get_results',  $wpdb->prepare(
-            "SELECT DATE_FORMAT(w.workout_start,'%%Y-%%m') AS month, SUM(COALESCE(w.total_distance_m,0)) AS meters FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND (%s = '' OR w.workout_start >= %s) AND w.workout_start <= %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." GROUP BY DATE_FORMAT(w.workout_start,'%%Y-%%m') ORDER BY month ASC",
-            $table, $user_id, $start_value, $start_value, $end
+            "SELECT DATE_FORMAT(w.workout_start,'%%Y-%%m') AS month, SUM(COALESCE(w.total_distance_m,0)) AS meters FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND (%s = '' OR w.workout_start >= %s) AND w.workout_start <= %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) GROUP BY DATE_FORMAT(w.workout_start,'%%Y-%%m') ORDER BY month ASC",
+            $table, $user_id, $start_value, $start_value, $end, Database::table( 'workout_reconciliations' ), 'linked'
         ) );
         $result = array( 'totals' => $totals, 'volume' => $volume, 'start' => $start, 'end' => $end );
         wp_cache_set( $cache_key, $result, 'swimlog_dashboard_swim_only', 60 );
@@ -44,8 +44,8 @@ final class Admin_Dashboard {
         // SWOLF is grouped by native pool length; different lengths must not be mixed.
 
         $rows = Database::read( 'get_results',  $wpdb->prepare(
-            "SELECT DATE_FORMAT(w.workout_start,'%%Y-%%m') AS month, w.original_pool_length AS pool_length, AVG(n.swolf_score) AS score, COUNT(*) AS samples FROM %i w INNER JOIN %i n ON n.workout_id = w.id WHERE w.user_id = %d AND w.workout_type = 'pool' AND w.pool_length_unit = %s AND n.length_type = 'active' AND n.swolf_score IS NOT NULL AND n.swolf_score > 0 AND w.workout_start <= %s AND (%s = '' OR w.workout_start >= %s) AND (%s = '' OR n.stroke = %s) AND w.original_pool_length > 0 AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." GROUP BY DATE_FORMAT(w.workout_start,'%%Y-%%m'), w.original_pool_length ORDER BY month ASC, pool_length ASC",
-            $workouts, $lengths, $user_id, $course, $end, $start_value, $start_value, $stroke_value, $stroke_value
+            "SELECT DATE_FORMAT(w.workout_start,'%%Y-%%m') AS month, w.original_pool_length AS pool_length, AVG(n.swolf_score) AS score, COUNT(*) AS samples FROM %i w INNER JOIN %i n ON n.workout_id = w.id WHERE w.user_id = %d AND w.workout_type = 'pool' AND w.pool_length_unit = %s AND n.length_type = 'active' AND n.swolf_score IS NOT NULL AND n.swolf_score > 0 AND w.workout_start <= %s AND (%s = '' OR w.workout_start >= %s) AND (%s = '' OR n.stroke = %s) AND w.original_pool_length > 0 AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) GROUP BY DATE_FORMAT(w.workout_start,'%%Y-%%m'), w.original_pool_length ORDER BY month ASC, pool_length ASC",
+            $workouts, $lengths, $user_id, $course, $end, $start_value, $start_value, $stroke_value, $stroke_value, Database::table( 'workout_reconciliations' ), 'linked'
         ) );
         wp_cache_set( $cache_key, $rows, 'swimlog_dashboard_swim_only', 60 );
         return $rows;

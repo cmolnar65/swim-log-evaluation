@@ -90,7 +90,10 @@ final class Workout {
 		global $wpdb; $w=Database::table('workouts');
 		$start=sprintf('%04d-01-01 00:00:00',$year); $end=sprintf('%04d-01-01 00:00:00',$year+1);
 		$where=$wpdb->prepare('w.user_id=%d AND w.workout_start >= %s AND w.workout_start < %s',$user_id,$start,$end);
-		$where .= ' AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' );
+		$where .= ' AND ' . $wpdb->prepare(
+            'NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))',
+            Database::table( 'workout_reconciliations' ), 'linked'
+        );
 		if(in_array($workout_type,array('pool','open_water'),true))$where.=' AND '.$wpdb->prepare('workout_type=%s',$workout_type);
         elseif ( Land_Activity::authorized( $user_id ) && in_array( $workout_type, array_merge( array( 'all' ), array_keys( Land_Activity::labels() ) ), true ) ) { if ( 'all' !== $workout_type ) $where .= ' AND ' . $wpdb->prepare( 'workout_type=%s', $workout_type ); }
         else $where .= " AND workout_type IN ('pool','open_water')";
@@ -109,7 +112,10 @@ final class Workout {
 		$where=array(
 			$wpdb->prepare('w.user_id=%d',$user_id),
 			"w.workout_type='pool'",
-			Workout_Reconciliation::aggregate_filter_sql( 'w' ),
+			$wpdb->prepare(
+                'NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))',
+                Database::table( 'workout_reconciliations' ), 'linked'
+            ),
 			"n.length_type='active'",
 			"n.distance_m>0",
 			$wpdb->prepare('w.workout_start >= %s',$start),

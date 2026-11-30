@@ -44,13 +44,13 @@ final class Pool_Analytics {
 						AND n.length_type='active'
 						AND n.distance_m>0
 						AND n.stroke=%s
-						AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
+						AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))
 					ORDER BY w.workout_start ASC,w.id ASC,n.sequence_no ASC",$workouts, $lengths, 
 					$user_id,
 					$course,
 					$start->format( 'Y-m-d H:i:s' ),
 					$end->format( 'Y-m-d H:i:s' ),
-					$stroke
+					$stroke, Database::table( 'workout_reconciliations' ), 'linked'
 				)
 			);
 		} else {
@@ -67,12 +67,12 @@ final class Pool_Analytics {
 						AND w.workout_start <= %s
 						AND n.length_type='active'
 						AND n.distance_m>0
-						AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."
+						AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))
 					ORDER BY w.workout_start ASC,w.id ASC,n.sequence_no ASC",$workouts, $lengths, 
 					$user_id,
 					$course,
 					$start->format( 'Y-m-d H:i:s' ),
-					$end->format( 'Y-m-d H:i:s' )
+					$end->format( 'Y-m-d H:i:s' ), Database::table( 'workout_reconciliations' ), 'linked'
 				)
 			);
 		}

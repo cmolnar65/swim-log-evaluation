@@ -37,20 +37,6 @@ final class Workout_Reconciliation {
         return $table === Database::read( 'get_var', $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) );
     }
 
-    /**
-     * SQL predicate that excludes the nonpreferred workout in owner-linked pairs.
-     * The alias is an internal, validated SQL identifier supplied by plugin code.
-     */
-    public static function aggregate_filter_sql( $alias = 'w' ) {
-        global $wpdb;
-        if ( ! preg_match( '/^[A-Za-z][A-Za-z0-9_]*$/D', (string) $alias ) || ! self::ready() ) return '1=1';
-        return $wpdb->prepare(
-            'NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=' . $alias . '.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>' . $alias . '.id AND (' . $alias . '.id=r.workout_id_a OR ' . $alias . '.id=r.workout_id_b))',
-            Database::table( 'workout_reconciliations' ),
-            'linked'
-        );
-    }
-
     /** Filter summary rows while leaving the underlying workout records untouched. */
     public static function filter_non_preferred_rows( $owner, $rows ) {
         global $wpdb;

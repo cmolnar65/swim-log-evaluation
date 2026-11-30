@@ -349,8 +349,8 @@ final class Swim_Goals {
 	private static function performance_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			'SELECT p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' ) . ' ORDER BY p.duration_ms ASC,p.achieved_at ASC',
-			Database::table( 'performances' ), Database::table( 'workouts' ), $goal['user_id'], $goal['target_distance_value'], $goal['course_unit'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			'SELECT p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY p.duration_ms ASC,p.achieved_at ASC',
+			Database::table( 'performances' ), Database::table( 'workouts' ), $goal['user_id'], $goal['target_distance_value'], $goal['course_unit'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$best = null;
 		$completion_date = null;
@@ -378,8 +378,8 @@ final class Swim_Goals {
 	private static function distance_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT w.id,w.workout_start,w.total_distance_m,w.elapsed_time_ms FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m IS NOT NULL AND w.workout_start >= %s AND w.workout_start < %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY w.workout_start ASC,w.id ASC",
-			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			"SELECT w.id,w.workout_start,w.total_distance_m,w.elapsed_time_ms FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m IS NOT NULL AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$target = max( 0.001, (float) $goal['target_distance_m'] );
 		$single_workout = self::SINGLE_WORKOUT === $goal['goal_type'];
@@ -430,8 +430,8 @@ final class Swim_Goals {
 	private static function duration_or_count_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT w.id,w.workout_start,w.elapsed_time_ms FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY w.workout_start ASC,w.id ASC",
-			Database::table( 'workouts' ), (int) $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			"SELECT w.id,w.workout_start,w.elapsed_time_ms FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), (int) $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$is_count = self::PERIOD_COUNT === $goal['goal_type'];
 		$target = $is_count ? max( 1, (int) $goal['target_count'] ) : max( 1, (int) $goal['target_duration_ms'] );
@@ -470,8 +470,8 @@ final class Swim_Goals {
 		$target = (float) $goal['target_distance_m'];
 		$tolerance = max( 1.0, $target * 0.001 );
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT w.id,w.workout_start,w.elapsed_time_ms FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m BETWEEN %f AND %f AND w.elapsed_time_ms>0 AND w.workout_start >= %s AND w.workout_start < %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY w.workout_start ASC,w.id ASC",
-			Database::table( 'workouts' ), (int) $goal['user_id'], $target - $tolerance, $target + $tolerance, $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			"SELECT w.id,w.workout_start,w.elapsed_time_ms FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m BETWEEN %f AND %f AND w.elapsed_time_ms>0 AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), (int) $goal['user_id'], $target - $tolerance, $target + $tolerance, $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$baseline = (int) ( $goal['baseline_duration_ms'] ?? 0 );
 		$current = null;
@@ -500,16 +500,16 @@ final class Swim_Goals {
 		$distance_m = (float) $distance_m;
 		$tolerance = max( 1.0, $distance_m * 0.001 );
 		return Database::read( 'get_var', $wpdb->prepare(
-			"SELECT MIN(w.elapsed_time_ms) FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m BETWEEN %f AND %f AND w.elapsed_time_ms>0 AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )."",
-			Database::table( 'workouts' ), absint( $user_id ), $distance_m - $tolerance, $distance_m + $tolerance
+			"SELECT MIN(w.elapsed_time_ms) FROM %i w WHERE w.user_id=%d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m BETWEEN %f AND %f AND w.elapsed_time_ms>0 AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))",
+			Database::table( 'workouts' ), absint( $user_id ), $distance_m - $tolerance, $distance_m + $tolerance, Database::table( 'workout_reconciliations' ), 'linked'
 		) ) ?: null;
 	}
 
 	private static function monthly_distance_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT w.id,w.workout_start,w.total_distance_m FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m IS NOT NULL AND w.workout_start >= %s AND w.workout_start < %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY w.workout_start ASC,w.id ASC",
-			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			"SELECT w.id,w.workout_start,w.total_distance_m FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.total_distance_m IS NOT NULL AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$by_month = array();
 		foreach ( (array) $rows as $row ) {
@@ -570,8 +570,8 @@ final class Swim_Goals {
 	private static function weekly_frequency_progress( $goal ) {
 		global $wpdb;
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			"SELECT w.id,w.workout_start FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND ".Workout_Reconciliation::aggregate_filter_sql( 'w' )." ORDER BY w.workout_start ASC,w.id ASC",
-			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00'
+			"SELECT w.id,w.workout_start FROM %i w WHERE w.user_id = %d AND w.workout_type IN ('pool','open_water') AND w.workout_start >= %s AND w.workout_start < %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY w.workout_start ASC,w.id ASC",
+			Database::table( 'workouts' ), $goal['user_id'], $goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$by_date = array();
 		foreach ( (array) $rows as $row ) $by_date[ substr( (string) $row->workout_start, 0, 10 ) ][] = $row;
@@ -631,9 +631,9 @@ final class Swim_Goals {
 		$target = (int) ( $goal['target_improvement_ms'] ?? 0 );
 		if ( $baseline <= 0 || $target <= 0 ) return array( 'best_pace_ms' => null, 'baseline_duration_ms' => $baseline, 'target_improvement_ms' => $target, 'current_best_duration_ms' => null, 'current_improvement_ms' => 0, 'progress_meters' => null, 'progress_percent' => 0.0, 'completion_date' => null, 'status' => self::status( $goal, false ) );
 		$rows = Database::read( 'get_results', $wpdb->prepare(
-			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND p.achieved_at >= %s AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' ) . ' ORDER BY p.achieved_at ASC,p.id ASC',
+			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id = p.workout_id AND w.user_id = p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND p.achieved_at >= %s AND p.achieved_at < %s AND p.achieved_at >= %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY p.achieved_at ASC,p.id ASC',
 			Database::table( 'performances' ), Database::table( 'workouts' ), $goal['user_id'], $goal['target_distance_value'], $goal['course_unit'], $goal['stroke'],
-			$goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (string) $goal['created_at']
+			$goal['start_date'] . ' 00:00:00', self::next_day( $goal['end_date'] ) . ' 00:00:00', (string) $goal['created_at'], Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 		$best = null;
 		$qualifier = null;
@@ -666,8 +666,8 @@ final class Swim_Goals {
 	private static function current_personal_best( $user_id, $distance, $course, $stroke ) {
 		global $wpdb;
 		return Database::read( 'get_row', $wpdb->prepare(
-			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id=p.workout_id AND w.user_id=p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND ' . Workout_Reconciliation::aggregate_filter_sql( 'w' ) . ' ORDER BY p.duration_ms ASC,p.achieved_at ASC,p.id ASC LIMIT 1',
-			Database::table( 'performances' ), Database::table( 'workouts' ), absint( $user_id ), absint( $distance ), $course, $stroke
+			' SELECT p.id,p.workout_id,p.duration_ms,p.achieved_at FROM %i p INNER JOIN %i w ON w.id=p.workout_id AND w.user_id=p.user_id WHERE p.user_id = %d AND p.distance_value = %d AND p.course_unit = %s AND p.stroke = %s AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b)) ORDER BY p.duration_ms ASC,p.achieved_at ASC,p.id ASC LIMIT 1',
+			Database::table( 'performances' ), Database::table( 'workouts' ), absint( $user_id ), absint( $distance ), $course, $stroke, Database::table( 'workout_reconciliations' ), 'linked'
 		) );
 	}
 

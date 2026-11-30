@@ -137,8 +137,8 @@ try {
     }
     $verify( 2 === (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE id IN (%d,%d) AND user_id=%d', $workouts, $a, $b, $owner ) ), 'Both original workouts remain in history' );
     $included = (int) Database::read( 'get_var', $wpdb->prepare(
-        'SELECT COUNT(*) FROM %i w WHERE w.user_id=%d AND w.id IN (%d,%d) AND ' . R::aggregate_filter_sql( 'w' ),
-        $workouts, $owner, $a, $b
+        'SELECT COUNT(*) FROM %i w WHERE w.user_id=%d AND w.id IN (%d,%d) AND NOT EXISTS (SELECT 1 FROM %i r WHERE r.owner_id=w.user_id AND r.status=%s AND r.preferred_workout_id IS NOT NULL AND r.preferred_workout_id<>w.id AND (w.id=r.workout_id_a OR w.id=r.workout_id_b))',
+        $workouts, $owner, $a, $b, $ledger, 'linked'
     ) );
     $verify( 1 === $included, 'Linked pair contributes only its preferred workout to aggregate totals' );
     $public_rows = array();
