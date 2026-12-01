@@ -61,10 +61,17 @@ try {
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $performance_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1700000, 'evaluation_version' => 'synthetic', 'achieved_at' => $now, 'created_at' => $now ) );
 	$single = Swim_Goals::get_for_user( $single['id'], $owner );
 	$verify( 'achieved' === $single['status'] && '' === $single['stroke'] && substr( $now, 0, 10 ) === $single['completion_date'], 'Matching exact-course performance at any stroke achieves the one-time goal and reports its completion date.' );
-	$month = substr( $today, 0, 7 );
-	$monthly = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '2000', 'start_month' => $month, 'end_month' => $month, 'title' => 'Synthetic monthly recurring' ) );
+	$monthly_month = '2026-10';
+	$monthly_start = $monthly_month . '-01';
+	$monthly_end = ( new \DateTimeImmutable( $monthly_start, wp_timezone() ) )->modify( 'last day of this month' )->format( 'Y-m-d' );
+	$insert_workout( 'pool', '2026-10-10', 1000, 1800000 );
+	$insert_workout( 'pool', '2026-10-15', 914.4, 1800000 ); // 1,000 yd, normalized in canonical meters.
+	$monthly_crossing_day = '2026-10-20';
+	$insert_workout( 'open_water', $monthly_crossing_day, 500, 1800000 );
+	$insert_workout( 'running', '2026-10-21', 5000, 9999999 );
+	$monthly = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '2000', 'start_month' => $monthly_month, 'end_month' => $monthly_month, 'title' => 'Synthetic monthly recurring' ) );
 	$verify( ! is_wp_error( $monthly ), 'Create recurring monthly distance goal.' ); $created_goals[] = $monthly['id'];
-	$verify( 1 === $monthly['period_count'] && 1 === $monthly['achievement_count'] && 'achieved' === $monthly['periods'][0]['status'] && $crossing_day === $monthly['periods'][0]['completion_date'], 'Monthly goal evaluates swims within its calendar month and records the first crossing date.' );
+	$verify( 1 === $monthly['period_count'] && 1 === $monthly['achievement_count'] && 2000.0 === $monthly['periods'][0]['progress_meters'] && 'achieved' === $monthly['periods'][0]['status'] && $monthly_crossing_day === $monthly['periods'][0]['completion_date'], 'Monthly goal evaluates swims within its configured calendar month, excludes land workouts, and records the first crossing date.' );
 	$week_start = ( new \DateTimeImmutable( $past_start, wp_timezone() ) )->modify( 'monday this week' );
 	$week_end = $week_start->modify( '+6 days' );
 	$frequency = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => 3, 'start_date' => $week_start->format( 'Y-m-d' ), 'end_date' => $week_end->format( 'Y-m-d' ), 'title' => 'Synthetic three swims each week' ) );
@@ -82,8 +89,8 @@ try {
 	Database::write( 'insert', Database::table( 'performances' ), array( 'user_id' => $owner, 'workout_id' => $pb_workout, 'distance_value' => 1500, 'course_unit' => 'm', 'stroke' => 'BR', 'duration_ms' => 1685000, 'evaluation_version' => 'synthetic', 'achieved_at' => $after_goal, 'created_at' => $after_goal ) );
 	$pb = Swim_Goals::get_for_user( $pb['id'], $owner );
 	$verify( 'achieved' === $pb['status'] && 100.0 === $pb['progress_percent'] && substr( $after_goal, 0, 10 ) === $pb['completion_date'] && 15000 === $pb['current_improvement_ms'], 'PB goal completes only when a post-creation performance improves the snapshotted baseline by its target.' );
-	$month_start = $month . '-01';
-	$month_end = ( new \DateTimeImmutable( $month_start, wp_timezone() ) )->modify( 'last day of this month' )->format( 'Y-m-d' );
+	$month_start = $monthly_start;
+	$month_end = $monthly_end;
 	$monthly_markers = Swim_Goals::calendar_markers( $owner, $month_start, $month_end );
 	$frequency_markers = Swim_Goals::calendar_markers( $owner, $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
