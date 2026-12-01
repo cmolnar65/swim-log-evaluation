@@ -108,7 +108,7 @@ final class HealthMeasurementStoreTest extends TestCase {
             'systolic' => '120',
             'diastolic' => '80',
         ) );
-        $this->assertSame( array( 'diastolic', 'systolic' ), array_keys( $blood_pressure['observation']['values'] ) );
+        $this->assertSame( array( 'systolic', 'diastolic' ), array_keys( $blood_pressure['observation']['values'] ) );
         $this->assertSame( 'mmHg', $blood_pressure['observation']['values']['systolic']['unit'] );
 
         $heart_rate = Store::normalize_manual_input( array(
