@@ -9,9 +9,11 @@ require_once dirname( __DIR__ ) . '/includes/class-app-api-resources.php';
 final class AppApiResourcesTestRequest {
 	private $authorization;
 	private $files;
-	public function __construct( $authorization, $files = array() ) { $this->authorization = $authorization; $this->files = $files; }
+	private $json;
+	public function __construct( $authorization, $files = array(), $json = array() ) { $this->authorization = $authorization; $this->files = $files; $this->json = $json; }
 	public function get_header( $name ) { return 'authorization' === strtolower( $name ) ? $this->authorization : ''; }
 	public function get_file_params() { return $this->files; }
+	public function get_json_params() { return $this->json; }
 }
 
 final class AppApiResourcesTest extends TestCase {
@@ -73,6 +75,8 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringContainsString( 'planning:write', $source );
 		$this->assertStringContainsString( 'events:write', $source );
 		$this->assertStringContainsString( 'workouts:write', $source );
+		$this->assertStringContainsString( "'callback' => array( __CLASS__, 'create_location' )", $source );
+		$this->assertStringContainsString( "'permission_callback' => array( __CLASS__, 'workouts_write_permission' )", $source );
 		$this->assertStringContainsString( 'coordinates or private notes', $source );
 		$locations_start = strpos( $source, 'public static function locations' );
 		$locations_end = strpos( $source, 'public static function update_workout', $locations_start );
@@ -80,6 +84,22 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringNotContainsString( '$row->latitude', $locations_projection );
 		$this->assertStringNotContainsString( '$row->longitude', $locations_projection );
 		$this->assertStringNotContainsString( '$row->notes', $locations_projection );
+	}
+
+	public function test_location_creation_reuses_owner_scoped_location_service_and_rejects_private_fields() {
+		$source = file_get_contents( dirname( __DIR__ ) . '/includes/class-app-api-resources.php' );
+		$doc = file_get_contents( dirname( __DIR__ ) . '/REST-API.md' );
+		$this->assertStringContainsString( 'Location::save( self::owner(), $payload )', $source );
+		$this->assertStringContainsString( "array( 'name', 'pool_length', 'pool_unit' )", $source );
+		$this->assertStringContainsString( '`POST /locations` requires `workouts:write`', $doc );
+
+		$missing_name = App_API_Resources::create_location( new AppApiResourcesTestRequest( '', array(), array( 'pool_length' => 25, 'pool_unit' => 'm' ) ) );
+		$this->assertTrue( is_wp_error( $missing_name ) );
+		$this->assertSame( 'swimlog_api_payload_fields', $missing_name->get_error_code() );
+
+		$private_fields = App_API_Resources::create_location( new AppApiResourcesTestRequest( '', array(), array( 'name' => 'Synthetic pool', 'latitude' => 12.5, 'longitude' => 20.5 ) ) );
+		$this->assertTrue( is_wp_error( $private_fields ) );
+		$this->assertSame( 'swimlog_api_payload_fields', $private_fields->get_error_code() );
 	}
 
 	public function test_workout_file_import_requires_one_nonempty_file_and_caps_request_size() {

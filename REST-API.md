@@ -67,7 +67,7 @@ New account connections receive the fixed base scopes below. The initial consent
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
 - `preferences:write`: `PATCH /me/preferences` only.
-- `workouts:write`: create, update, and delete the authenticated owner’s workouts.
+- `workouts:write`: create, update, and delete the authenticated owner’s workouts; create owner-only locations for workout selection.
 - `goals:write`: create goals and delete goals that have no achievement history.
 - `planning:write`: create, update, move, recur, associate, and delete planned workouts; create, edit, hide, unhide, and delete structured workouts.
 - `events:write`: create, edit, and delete the owner’s events and update their race results.
@@ -462,6 +462,7 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | GET | `/calendar` | Private calendar data and weekly summaries. |
 | GET | `/analytics/pool` | Pool performance/efficiency analytics. |
 | GET | `/analytics/training-trends` | Training-volume trends. |
+| GET / POST | `/locations` | Owner's locations; create a location with `workouts:write`. |
 | POST / PATCH / DELETE | `/workouts`, `/workouts/{id}` | Owner-only manual workout creation, metadata/manual-pool edits, and deletion; requires `workouts:write`. |
 | POST | `/workouts/import` | Owner-only multipart workout file import through the existing importer; requires `workouts:write`. |
 | GET | `/workouts/{id}/manual-document` | Editable source document for an owned manual pool workout. |
@@ -488,6 +489,12 @@ All routes in this section require the matching app bearer write scope. They use
 ### Locations
 
 `GET /locations` lists only the authenticated swimmer’s locations with venue names and pool measurements for workout/event selection. It omits coordinates and private location notes.
+
+`POST /locations` requires `workouts:write` and creates a location for the token-bound owner using the same validation and persistence service as the private Swim Log location form. The JSON object requires `name` and optionally accepts `pool_length` plus `pool_unit` (`m` or `yd`). Coordinates and private notes are not accepted from the app. The response returns the new owner-only location's `id`, name, and pool measurement fields with HTTP 201; it omits coordinates and notes. This scope does not permit updating or deleting locations.
+
+```json
+{"name":"Travel pool","pool_length":25,"pool_unit":"m"}
+```
 
 ### Goals
 
