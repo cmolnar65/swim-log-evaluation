@@ -141,6 +141,11 @@ jobs:
           set -euo pipefail
           wp-env run cli wp eval "$(tail -n +2 tests/health-measurement-integration.php)"
 
+      - name: Verify owner-scoped manual health measurement entry
+        run: |
+          set -euo pipefail
+          wp-env run cli wp eval "$(tail -n +2 tests/manual-health-measurements-integration.php)"
+
       - name: Verify private iHealth blood-pressure import
         run: |
           set -euo pipefail

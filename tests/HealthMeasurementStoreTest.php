@@ -85,6 +85,58 @@ final class HealthMeasurementStoreTest extends TestCase {
         $this->assertTrue( is_wp_error( Store::normalize_values( 'heart_rate', array( 'resting' => array( 'value' => 52, 'unit' => 'bpm' ) ), false ) ) );
     }
 
+    public function test_manual_readings_keep_local_time_and_normalize_weight_units() {
+        $weight = Store::normalize_manual_input( array(
+            'category' => 'weight',
+            'observed_at' => '2026-11-30T17:15:00-07:00',
+            'value' => '150',
+            'unit' => 'lb',
+        ) );
+        $this->assertSame( '2026-11-30', $weight['observation']['calendar_date'] );
+        $this->assertSame( '2026-11-30T17:15:00', $weight['observation']['source_local_time'] );
+        $this->assertSame( '2026-12-01T00:15:00Z', $weight['observation']['observed_at_utc'] );
+        $this->assertSame( -25200, $weight['observation']['source_offset_seconds'] );
+        $this->assertSame( array( 'weight' => array( 'value' => '68.0388555', 'unit' => 'kg' ) ), $weight['observation']['values'] );
+        $this->assertSame( 'manual', $weight['report']['provider'] );
+        $this->assertSame( 'sample', $weight['observation']['role'] );
+    }
+
+    public function test_manual_blood_pressure_and_heart_rate_have_private_sample_shapes() {
+        $blood_pressure = Store::normalize_manual_input( array(
+            'category' => 'blood_pressure',
+            'observed_at' => '2026-11-30T17:15:00-07:00',
+            'systolic' => '120',
+            'diastolic' => '80',
+        ) );
+        $this->assertSame( array( 'diastolic', 'systolic' ), array_keys( $blood_pressure['observation']['values'] ) );
+        $this->assertSame( 'mmHg', $blood_pressure['observation']['values']['systolic']['unit'] );
+
+        $heart_rate = Store::normalize_manual_input( array(
+            'category' => 'heart_rate',
+            'observed_at' => '2026-11-30T17:15:00-07:00',
+            'value' => '72',
+            'unit' => 'bpm',
+        ) );
+        $this->assertSame( array( 'bpm' => array( 'value' => '72', 'unit' => 'bpm' ) ), $heart_rate['observation']['values'] );
+        $this->assertFalse( is_wp_error( Store::normalize_observation( 'heart_rate', $heart_rate['observation'], true ) ) );
+        $this->assertTrue( is_wp_error( Store::normalize_observation( 'heart_rate', $heart_rate['observation'] ) ) );
+    }
+
+    public function test_manual_measurement_payload_rejects_invalid_time_values_and_foreign_fields() {
+        $valid = array( 'category' => 'heart_rate', 'observed_at' => '2026-11-30T17:15:00-07:00', 'value' => '72', 'unit' => 'bpm' );
+        foreach ( array(
+            array_merge( $valid, array( 'owner_id' => 99 ) ),
+            array_merge( $valid, array( 'observed_at' => '2026-02-30T17:15:00-07:00' ) ),
+            array_merge( $valid, array( 'observed_at' => '2026-11-30T17:15:00' ) ),
+            array_merge( $valid, array( 'value' => '256' ) ),
+            array_merge( $valid, array( 'unit' => 'kg' ) ),
+            array( 'category' => 'blood_pressure', 'observed_at' => '2026-11-30T17:15:00-07:00', 'systolic' => '80', 'diastolic' => '120' ),
+            array( 'category' => 'spo2', 'observed_at' => '2026-11-30T17:15:00-07:00', 'value' => '98', 'unit' => '%' ),
+        ) as $input ) {
+            $this->assertTrue( is_wp_error( Store::normalize_manual_input( $input ) ) );
+        }
+    }
+
     public function test_correction_requires_stable_identity_and_expected_content_hash() {
         $this->assertTrue( is_wp_error( Store::normalize_observation( 'spo2', $this->sample( array( 'confirmed_correction' => true ) ) ) ) );
         $this->assertTrue( is_wp_error( Store::normalize_observation( 'spo2', $this->sample( array( 'external_id' => 'id', 'confirmed_correction' => true ) ) ) ) );

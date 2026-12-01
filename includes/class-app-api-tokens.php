@@ -8,8 +8,8 @@ final class App_API_Tokens {
 	const META_KEY = 'swimlog_app_api_token_v1';
 	const DEFAULT_SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write', 'sync:read', 'imports:read', 'reconciliation:read', 'reconciliation:write' );
 	const INITIAL_OPTIONAL_SCOPES = array( 'health:read', 'location:read' );
-	const OPTIONAL_SCOPES = array( 'health:read', 'location:read', 'health_connect:write' );
-	const SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write', 'sync:read', 'imports:read', 'reconciliation:read', 'reconciliation:write', 'health:read', 'location:read', 'health_connect:write' );
+	const OPTIONAL_SCOPES = array( 'health:read', 'location:read', 'health_connect:write', 'health:write' );
+	const SCOPES = array( 'read', 'preferences:write', 'workouts:write', 'goals:write', 'planning:write', 'events:write', 'sync:read', 'imports:read', 'reconciliation:read', 'reconciliation:write', 'health:read', 'location:read', 'health_connect:write', 'health:write' );
 
 	private static function digest( $token ) {
 		return hash_hmac( 'sha256', $token, wp_salt( 'auth' ) );

@@ -37,6 +37,30 @@ final class AppApiPrivateDataTest extends TestCase {
         }
     }
 
+    public function test_manual_measurement_routes_require_manual_health_scope_not_provider_read_scope() {
+        global $swimlog_test_current_user_id, $swimlog_test_capabilities, $swimlog_test_logged_in, $swimlog_test_user_meta;
+        $previous = array( $swimlog_test_current_user_id, $swimlog_test_capabilities, $swimlog_test_logged_in, $swimlog_test_user_meta );
+        $swimlog_test_current_user_id = 42;
+        $swimlog_test_capabilities = array( 'swimlog_view_own_results' => true, 'swimlog_manage_own_workouts' => true );
+        $swimlog_test_logged_in = true;
+        $swimlog_test_user_meta = array( 42 => array( 'swimlog_rest_api_access' => '1' ) );
+        try {
+            $this->assertInstanceOf( WP_Error::class, App_API_Tokens::issue_for_authorized_owner( 42, array( 'health:write' ) ), 'Manual health access cannot be silently granted on initial account consent.' );
+            $token = App_API_Tokens::issue_for_authorized_owner( 42 );
+            $request = new class( $token ) {
+                private $token;
+                public function __construct( $token ) { $this->token = $token; }
+                public function get_header( $name ) { return 'authorization' === strtolower( $name ) ? 'Bearer ' . $this->token : ''; }
+            };
+            $this->assertFalse( App_API_Private_Data::manual_health_permission( $request ) );
+            $this->assertTrue( App_API_Tokens::grant_scope( 42, $token, 'health:write' ) );
+            $this->assertTrue( App_API_Private_Data::manual_health_permission( $request ) );
+            $this->assertFalse( App_API_Private_Data::health_permission( $request ), 'Manual health access does not grant access to Garmin/iHealth readings.' );
+        } finally {
+            list( $swimlog_test_current_user_id, $swimlog_test_capabilities, $swimlog_test_logged_in, $swimlog_test_user_meta ) = $previous;
+        }
+    }
+
     public function test_route_projection_exposes_coordinates_and_distance_only() {
         $rows = array(
             (object) array(

@@ -63,7 +63,7 @@ Content-Type: application/json
 
 The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. It is stored only as a keyed hash and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. When `health_connect:write` is granted, this same token can also upload Health Connect records; older app versions can continue using a separate legacy Health Connect token. REST API Access being turned off also revokes it.
 
-New account connections receive the fixed base scopes below. The initial consent can optionally grant `health:read` and `location:read`; both are unchecked by default. Health Connect upload is not requested during initial account connection. Reauthorizing a new account connection replaces its token. To add Health Connect later without reconnecting, the signed-in app opens the same PKCE browser authorization URL with `scope=health_connect:write`. The authenticated WordPress browser session must belong to the owner of the existing app token. After consent, the app exchanges the code at `/app-api/token` with its current `Authorization: Bearer <app-token>` header; the server adds the scope to that same token and preserves every previously granted scope. The app does not replace its stored token. If the user cancels, denies the checkbox, the code exchange fails, or owner/PKCE validation fails, the existing app token and permissions remain usable. The app can remove only Health Connect permission with `DELETE /me/health-connect-access`; this retains the account token and every other scope. The swimmer may also revoke the entire app token under Swimmer Configuration, and disabling REST API Access revokes it.
+New account connections receive the fixed base scopes below. The initial consent can optionally grant `health:read` and `location:read`; both are unchecked by default. Health Connect upload and manual health entry are not requested during initial account connection. Reauthorizing a new account connection replaces its token. To add Health Connect later without reconnecting, the signed-in app opens the same PKCE browser authorization URL with `scope=health_connect:write`; manual health entry uses `scope=health:write`. The authenticated WordPress browser session must belong to the owner of the existing app token. After consent, the app exchanges the code at `/app-api/token` with its current `Authorization: Bearer <app-token>` header; the server adds only the selected scope to that same token and preserves every previously granted scope. The app does not replace its stored token. If the user cancels, denies the checkbox, the code exchange fails, or owner/PKCE validation fails, the existing app token and permissions remain usable. The app can remove only Health Connect permission with `DELETE /me/health-connect-access` or manual-health permission with `DELETE /me/manual-health-access`; each retains the account token and every other scope. The swimmer may also revoke the entire app token under Swimmer Configuration, and disabling REST API Access revokes it.
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
 - `preferences:write`: `PATCH /me/preferences` only.
@@ -76,6 +76,7 @@ New account connections receive the fixed base scopes below. The initial consent
 - `reconciliation:read`: `GET /workout-reconciliation/candidates`, a paged comparison of possible cross-source duplicates.
 - `reconciliation:write`: `POST /workout-reconciliation/review`, to link, dismiss, or clear the owner’s review decision without merging workouts.
 - `health:read` (optional): `GET /app/health-measurements`, private provider measurement records. Requires checking the health-measurement consent box.
+- `health:write` (optional, added by incremental consent): `GET /app/manual-health-measurements` reads only manually entered records; `POST` adds one owner-entered reading. It does not grant provider measurement access.
 - `location:read` (optional): `GET /workouts/{id}/route`, precise GPS coordinates for an owned workout. Requires checking the precise-route consent box.
 - `health_connect:write` (optional, added by incremental consent): `POST /health-connect/import-batch` only. It is not included in a new account connection by default.
 
@@ -466,6 +467,7 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | POST / PATCH / DELETE | `/workouts`, `/workouts/{id}` | Owner-only manual workout creation, metadata/manual-pool edits, and deletion; requires `workouts:write`. |
 | POST | `/workouts/import` | Owner-only multipart workout file import through the existing importer; requires `workouts:write`. |
 | GET | `/workouts/{id}/manual-document` | Editable source document for an owned manual pool workout. |
+| GET / POST | `/app/manual-health-measurements` | Read only manual readings, or add a manually entered private blood pressure, heart rate, or weight record with `health:write`. |
 | GET / POST / DELETE | `/goals`, `/goals/{id}` | Goal definitions and calculated progress; achievement history cannot be deleted. |
 | GET / POST / PATCH / DELETE | `/planned-workouts`, `/planned-workouts/{id}` | Owner’s planned workouts and completion links. |
 | POST / PATCH | `/planned-workouts/{id}/move`, `/planned-workouts/{id}/duplicate`, `/planned-workouts/{id}/recurrence`, `/planned-workouts/{id}/status`, `/planned-workouts/{id}/completion-candidates`, `/planned-workouts/{id}/completed-workout`, `/planned-workouts/{id}/structure`, `/planned-workouts/duplicate-week` | Existing plan move, copy, recurrence, lifecycle, matching, and structured-workout association operations. |
@@ -521,6 +523,14 @@ These routes require the matching app bearer scope and use the token-bound swimm
 ### GET /app/health-measurements
 
 Requires the optional `health:read` scope. Required query parameters are exact `start` and `end` dates in `YYYY-MM-DD` format, at most 62 inclusive days. It returns the same private, normalized measurement calendar projection as the internal cookie-and-nonce route. More than 500 reports or 2,000 observations returns HTTP 413. No provider payloads, account IDs, or arbitrary provenance are exposed.
+
+### GET /app/manual-health-measurements
+
+Requires the separately consented `health:write` scope. Required query parameters are exact `start` and `end` dates in `YYYY-MM-DD` format, at most 62 inclusive days. The response uses the private calendar measurement projection but includes only readings whose source is `Manual`; it does not reveal Garmin, iHealth, or Health Connect records.
+
+### POST /app/manual-health-measurements
+
+Requires the same `health:write` scope and saves one measurement entered by the authenticated swimmer. No owner ID, provider source ID, provenance, or arbitrary fields are accepted. `observed_at` must be an RFC 3339 timestamp with an explicit UTC offset; its local date, local time, offset, and UTC instant are retained. A weight accepts a positive `value` and `unit` (`kg` or `lb`) and is stored in kilograms. A blood-pressure entry accepts positive integer `systolic` and `diastolic` values in mmHg with systolic greater than diastolic. A heart-rate entry accepts an integer `value` and `unit=bpm`. Exact retries at the same time and value are idempotent. The response contains only a saved/already-saved status and bounded counts, never measurement values. Entries are private and labeled `Manual`.
 
 ### GET /sync/health
 

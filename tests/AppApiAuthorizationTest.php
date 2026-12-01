@@ -117,6 +117,8 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertFalse( App_API_Authorization::valid_authorization_parameters( array_merge( $valid, array( 'redirect_uri' => 'https://attacker.example/callback' ) ) ) );
 		$this->assertFalse( App_API_Authorization::valid_authorization_parameters( array_merge( $valid, array( 'client_id' => 'another_client' ) ) ) );
 		$this->assertFalse( App_API_Authorization::valid_authorization_parameters( array_merge( $valid, array( 'code_challenge_method' => 'plain' ) ) ) );
+		$this->assertTrue( App_API_Authorization::valid_authorization_parameters( array_merge( $valid, array( 'scope' => 'health:write' ) ) ) );
+		$this->assertFalse( App_API_Authorization::valid_authorization_parameters( array_merge( $valid, array( 'scope' => 'health:admin' ) ) ) );
 	}
 
 	public function test_app_token_is_owner_bound_scoped_separate_and_revocable() {
@@ -134,6 +136,7 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health:read' ), 'Health readings require separate consent.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'location:read' ), 'Precise routes require separate consent.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health_connect:write' ), 'Health Connect upload is absent from a new account connection.' );
+		$this->assertSame( 0, App_API_Tokens::owner_for_token( $token, 'health:write' ), 'Manual health access requires separate consent.' );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( str_replace( 'slapi_42_', 'slapi_43_', $token ), 'read' ) );
 		$this->assertSame( 'slapi_', substr( $token, 0, 6 ) );
 		$this->assertArrayNotHasKey( 'swimlog_health_connect_tokens', $swimlog_test_user_meta[42] );
@@ -241,6 +244,27 @@ final class AppApiAuthorizationTest extends TestCase {
 		$this->assertStringContainsString( 'health_connect:write', $result['scope'] );
 		$this->assertSame( $before['token_hash'], $swimlog_test_user_meta[42][App_API_Tokens::META_KEY]['token_hash'] );
 		$this->assertSame( 0, App_API_Tokens::owner_for_token( $other, 'health_connect:write' ) );
+	}
+
+	public function test_manual_health_scope_is_incremental_owner_bound_and_separate_from_provider_reading_access() {
+		global $wpdb, $swimlog_test_user_meta;
+		$token = App_API_Tokens::issue_for_authorized_owner( 42, array( 'health:read', 'location:read' ) );
+		$this->assertIsString( $token );
+		$before = $swimlog_test_user_meta[42][App_API_Tokens::META_KEY];
+		$verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+		$code = App_API_Authorization::create_code_for_current_user( App_API_Authorization::challenge_for_verifier( $verifier ), array( 'health:write' ) );
+		$this->assertIsString( $code );
+		$this->assertStringContainsString( '_m_', $code, 'Manual-health consent is encoded in the signed one-time code.' );
+		$this->assertSame( $before, $swimlog_test_user_meta[42][App_API_Tokens::META_KEY], 'Pending consent does not grant the scope.' );
+		$payload = array( 'grant_type' => 'authorization_code', 'client_id' => App_API_Authorization::CLIENT_ID, 'redirect_uri' => App_API_Authorization::REDIRECT_URI, 'code' => $code, 'code_verifier' => $verifier );
+		$result = App_API_Authorization::exchange( $payload, $token );
+		$this->assertIsArray( $result );
+		$this->assertSame( $token, $result['access_token'] );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'health:write' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'health:read' ) );
+		$this->assertSame( 42, App_API_Tokens::owner_for_token( $token, 'location:read' ) );
+		$this->assertStringContainsString( 'health:write', $result['scope'] );
+		$this->assertInstanceOf( WP_Error::class, App_API_Authorization::exchange( $payload, $token ), 'The manual-health consent code cannot be replayed.' );
 	}
 
 	public function test_failed_or_cancelled_incremental_consent_keeps_existing_permissions() {

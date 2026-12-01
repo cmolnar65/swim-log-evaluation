@@ -53,8 +53,8 @@ final class Health_Measurement_Store {
         return $integer . ( '' !== $fraction ? '.' . $fraction : '' );
     }
 
-    private static function units( $category, $summary ) {
-        if ( 'heart_rate' === $category ) return $summary ? array( 'resting' => 'bpm', 'seven_day_average' => 'bpm' ) : array();
+    private static function units( $category, $summary, $manual = false ) {
+        if ( 'heart_rate' === $category ) return $summary ? array( 'resting' => 'bpm', 'seven_day_average' => 'bpm' ) : ( $manual ? array( 'bpm' => 'bpm' ) : array() );
         if ( 'spo2' === $category ) {
             return array_fill_keys( $summary ? array( 'average', 'lowest', 'latest', 'sleep_average', 'next_sleep_average', 'seven_day_average' ) : array( 'spo2' ), '%' );
         }
@@ -65,16 +65,16 @@ final class Health_Measurement_Store {
         return array();
     }
 
-    public static function normalize_values( $category, $values, $summary = false ) {
-        if ( ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ( 'heart_rate' === $category && ! $summary ) ) return self::error( 'category' );
+    public static function normalize_values( $category, $values, $summary = false, $manual = false ) {
+        if ( ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ( 'heart_rate' === $category && ! $summary && ! $manual ) ) return self::error( 'category' );
         if ( ! is_array( $values ) || ( ! $summary && ! $values ) ) return self::error( 'values' );
-        $units = self::units( $category, $summary );
+        $units = self::units( $category, $summary, $manual );
         $out = array();
         foreach ( $values as $name => $entry ) {
             if ( ! isset( $units[ $name ] ) || ! is_array( $entry ) || array_diff( array_keys( $entry ), array( 'value', 'unit' ) ) || ! isset( $entry['value'], $entry['unit'] ) || $units[ $name ] !== $entry['unit'] ) return self::error( 'unit' );
             $value = self::decimal( $entry['value'] );
             if ( is_wp_error( $value ) ) return $value;
-            if ( ( '%' === $entry['unit'] && (float) $value > 100 ) || ( ( 'spo2' === $category || in_array( $name, array( 'weight', 'lean_body_mass', 'systolic', 'diastolic', 'pulse', 'resting', 'seven_day_average' ), true ) ) && (float) $value <= 0 ) || ( 'heart_rate' === $category && (float) $value > 255 ) ) return self::error( 'value' );
+            if ( ( '%' === $entry['unit'] && (float) $value > 100 ) || ( ( 'spo2' === $category || in_array( $name, array( 'weight', 'lean_body_mass', 'systolic', 'diastolic', 'pulse', 'resting', 'seven_day_average', 'bpm' ), true ) ) && (float) $value <= 0 ) || ( ( 'heart_rate' === $category || ( $manual && 'bpm' === $name ) ) && (float) $value > 255 ) ) return self::error( 'value' );
             $out[ $name ] = array( 'value' => $value, 'unit' => $entry['unit'] );
         }
         if ( 'blood_pressure' === $category && ! $summary && ( ! isset( $out['systolic'] ) || ! isset( $out['diastolic'] ) ) ) return self::error( 'pair' );
@@ -137,8 +137,8 @@ final class Health_Measurement_Store {
     }
 
     /** Pure validation/canonicalization, also exercised on every supported PHP. */
-    public static function normalize_observation( $category, $input ) {
-        if ( ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2' ), true ) || ! is_array( $input ) ) return self::error( 'category' );
+    public static function normalize_observation( $category, $input, $manual = false ) {
+        if ( ! is_bool( $manual ) || ! in_array( $category, $manual ? array( 'weight', 'blood_pressure', 'heart_rate' ) : array( 'weight', 'body_composition', 'blood_pressure', 'spo2' ), true ) || ! is_array( $input ) ) return self::error( 'category' );
         $allowed = array( 'role', 'external_id', 'confirmed_correction', 'expected_content_hash', 'observed_at_utc', 'source_local_time', 'source_offset_seconds', 'calendar_date', 'date_basis', 'values', 'provenance' );
         if ( array_diff( array_keys( $input ), $allowed ) ) return self::error( 'fields' );
         $role = $input['role'] ?? '';
@@ -146,7 +146,7 @@ final class Health_Measurement_Store {
         $provenance = self::context( $input['provenance'] ?? array() );
         if ( is_wp_error( $provenance ) ) return $provenance;
         $raw_only = 'body_composition' === $category && ! empty( $provenance['source_fields'] ) && array() === ( $input['values'] ?? null );
-        $values = $raw_only ? array() : self::normalize_values( $category, $input['values'] ?? null );
+        $values = $raw_only ? array() : self::normalize_values( $category, $input['values'] ?? null, false, $manual );
         if ( is_wp_error( $values ) ) return $values;
         $external = $input['external_id'] ?? null;
         if ( null !== $external && ( ! is_string( $external ) || '' === $external || strlen( $external ) > 191 || preg_match( '/[\\x00-\\x1f]/', $external ) ) ) return self::error( 'identity' );
@@ -173,6 +173,77 @@ final class Health_Measurement_Store {
         $expected = $input['expected_content_hash'] ?? null;
         if ( ( null !== $expected && ( ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) ) ) || ( $correction && null === $expected ) ) return self::error( 'correction' );
         return array( 'expected_content_hash' => $expected, 'record_role' => $role, 'external_id' => $external, 'confirmed_correction' => $correction, 'observed_at_utc' => $utc, 'source_local_time' => $local, 'source_offset_seconds' => $offset, 'calendar_date' => $day, 'date_basis' => $basis, 'values' => $values, 'provenance' => $provenance );
+    }
+
+    /** Validate one manually entered private reading and save its local date and explicit offset. */
+    public static function save_manual_measurement( $owner, $input ) {
+        if ( ! self::authorized( $owner ) ) return self::error( 'forbidden' );
+        $normalized = self::normalize_manual_input( $input );
+        if ( is_wp_error( $normalized ) ) return $normalized;
+        return self::save_report( $owner, $normalized['report'], array( $normalized['observation'] ), false, true );
+    }
+
+    /** Pure input validation for the narrowly scoped manual-measurement API. */
+    public static function normalize_manual_input( $input ) {
+        if ( ! is_array( $input ) ) return self::error( 'fields' );
+        $category = $input['category'] ?? '';
+        if ( ! in_array( $category, array( 'weight', 'blood_pressure', 'heart_rate' ), true ) || ! is_string( $input['observed_at'] ?? null ) ) return self::error( 'fields' );
+        $fields = 'blood_pressure' === $category
+            ? array( 'category', 'observed_at', 'systolic', 'diastolic' )
+            : array( 'category', 'observed_at', 'value', 'unit' );
+        if ( array_diff( array_keys( $input ), $fields ) || array_diff( $fields, array_keys( $input ) ) ) return self::error( 'fields' );
+        $text = $input['observed_at'];
+        if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/D', $text ) ) return self::error( 'timestamp' );
+        try {
+            $instant = new \DateTimeImmutable( $text );
+        } catch ( \Exception $error ) {
+            return self::error( 'timestamp' );
+        }
+        $date_errors = \DateTimeImmutable::getLastErrors();
+        if ( is_array( $date_errors ) && ( $date_errors['warning_count'] || $date_errors['error_count'] ) ) return self::error( 'timestamp' );
+        $offset = $instant->getOffset();
+        if ( abs( $offset ) > 50400 ) return self::error( 'offset' );
+        $local = $instant->format( 'Y-m-d\TH:i:s' );
+        $utc = $instant->setTimezone( new \DateTimeZone( 'UTC' ) )->format( 'Y-m-d\TH:i:s\Z' );
+        $values = array();
+        if ( 'weight' === $category ) {
+            if ( ! is_string( $input['value'] ) || ! in_array( $input['unit'], array( 'kg', 'lb' ), true ) ) return self::error( 'value' );
+            $weight = self::decimal( $input['value'] );
+            if ( is_wp_error( $weight ) || (float) $weight <= 0 || (float) $weight > 1000 ) return self::error( 'value' );
+            if ( 'lb' === $input['unit'] ) $weight = rtrim( rtrim( number_format( (float) $weight * 0.45359237, 9, '.', '' ), '0' ), '.' );
+            $values = array( 'weight' => array( 'value' => $weight, 'unit' => 'kg' ) );
+        } elseif ( 'blood_pressure' === $category ) {
+            foreach ( array( 'systolic', 'diastolic' ) as $name ) if ( ! is_string( $input[ $name ] ) || ! ctype_digit( $input[ $name ] ) ) return self::error( 'value' );
+            $systolic = (int) $input['systolic'];
+            $diastolic = (int) $input['diastolic'];
+            if ( $systolic < 1 || $systolic > 1000 || $diastolic < 1 || $diastolic >= $systolic ) return self::error( 'value' );
+            $values = array( 'systolic' => array( 'value' => $systolic, 'unit' => 'mmHg' ), 'diastolic' => array( 'value' => $diastolic, 'unit' => 'mmHg' ) );
+        } else {
+            if ( ! is_string( $input['value'] ) || 'bpm' !== ( $input['unit'] ?? null ) || ! ctype_digit( $input['value'] ) ) return self::error( 'value' );
+            $bpm = (int) $input['value'];
+            if ( $bpm < 1 || $bpm > 255 ) return self::error( 'value' );
+            $values = array( 'bpm' => array( 'value' => $bpm, 'unit' => 'bpm' ) );
+        }
+        $observation = array(
+            'role' => 'sample',
+            'external_id' => null,
+            'observed_at_utc' => $utc,
+            'source_local_time' => $local,
+            'source_offset_seconds' => $offset,
+            'calendar_date' => substr( $local, 0, 10 ),
+            'date_basis' => 'source_local',
+            'values' => $values,
+            'provenance' => array( 'source_format' => 'manual-entry-v1' ),
+        );
+        $report = array(
+            'provider' => 'manual',
+            'category' => $category,
+            'calendar_date' => substr( $local, 0, 10 ),
+            'fetched_at_utc' => gmdate( 'Y-m-d\TH:i:s\Z' ),
+            'summary' => array(),
+            'context' => array( 'normalization_version' => 'manual-entry-v1', 'source_format' => 'manual-entry' ),
+        );
+        return array( 'report' => $report, 'observation' => $observation );
     }
 
     private static function hash( $value ) {
@@ -213,16 +284,17 @@ final class Health_Measurement_Store {
     }
 
     /** Save one bounded, prevalidated report and its observations atomically. */
-    public static function save_report( $owner, $report, $observations, $health_connect = false ) {
+    public static function save_report( $owner, $report, $observations, $health_connect = false, $manual = false ) {
         global $wpdb;
-        if ( ! is_bool( $health_connect ) || ( $health_connect ? ( ! is_int( $owner ) || $owner <= 0 || ! is_array( $report ) || ! get_userdata( $owner ) ) : ! self::authorized( $owner ) ) ) return self::error( 'forbidden' );
+        if ( ! is_bool( $health_connect ) || ! is_bool( $manual ) || ( $health_connect && $manual ) || ( $health_connect ? ( ! is_int( $owner ) || $owner <= 0 || ! is_array( $report ) || ! get_userdata( $owner ) ) : ! self::authorized( $owner ) ) ) return self::error( 'forbidden' );
         if ( ! is_array( $report ) || ! is_array( $observations ) || count( $observations ) > 1000 || array_diff( array_keys( $report ), array( 'provider', 'category', 'calendar_date', 'fetched_at_utc', 'summary', 'context' ) ) ) return self::error( 'report' );
         $provider = $report['provider'] ?? '';
         $category = $report['category'] ?? '';
         $day = $report['calendar_date'] ?? '';
-        if ( ! in_array( $provider, array( 'garmin', 'ihealth', 'health_connect' ), true ) || ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ! self::date( $day ) ) return self::error( 'report' );
+        if ( ! in_array( $provider, array( 'garmin', 'ihealth', 'health_connect', 'manual' ), true ) || ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure', 'spo2', 'heart_rate' ), true ) || ! self::date( $day ) || ( ( 'manual' === $provider ) !== $manual ) ) return self::error( 'report' );
         if ( $health_connect && 'health_connect' !== $provider ) return self::error( 'forbidden' );
-        if ( 'heart_rate' === $category && 'garmin' !== $provider ) return self::error( 'report' );
+        if ( 'heart_rate' === $category && ! in_array( $provider, array( 'garmin', 'manual' ), true ) ) return self::error( 'report' );
+        if ( $manual && ! in_array( $category, array( 'weight', 'blood_pressure', 'heart_rate' ), true ) ) return self::error( 'report' );
         if ( 'ihealth' === $provider && ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure' ), true ) ) return self::error( 'report' );
         if ( 'health_connect' === $provider && ! in_array( $category, array( 'weight', 'body_composition', 'blood_pressure' ), true ) ) return self::error( 'report' );
         $fetched = self::timestamp( $report['fetched_at_utc'] ?? '' );
@@ -232,7 +304,7 @@ final class Health_Measurement_Store {
         // Transport and category authorization remain restricted to the explicit iHealth Personal API importer.
         $rows = array();
         foreach ( $observations as $observation ) {
-            $row = self::normalize_observation( $category, $observation );
+            $row = self::normalize_observation( $category, $observation, $manual );
             if ( is_wp_error( $row ) ) return $row;
             if ( 'ihealth' !== $provider && ( ! empty( $row['provenance']['source_fields'] ) || ! empty( $row['provenance']['deduplicated_values'] ) ) ) return self::error( 'source_fields' );
             if ( ! empty( $row['provenance']['source_fields'] ) && ! in_array( $category, array( 'weight', 'body_composition' ), true ) ) return self::error( 'source_fields' );
@@ -278,7 +350,9 @@ final class Health_Measurement_Store {
                 $report_id = (int) $wpdb->insert_id;
             }
             foreach ( $rows as $row ) {
-                $cross = self::cross_provider_matches( $measurements, $owner, $provider, $category, $row );
+                // An owner-entered weight is an intentional event and must never be
+                // hidden by provider duplicate reconciliation.
+                $cross = $manual ? array( 'matches' => false, 'possible' => false, 'conflicts' => 0 ) : self::cross_provider_matches( $measurements, $owner, $provider, $category, $row );
                 if ( is_wp_error( $cross ) ) throw new \RuntimeException( 'read' );
                 if ( $cross['matches'] ) {
                     $row['provenance']['deduplicated_values'] = array( 'weight' );

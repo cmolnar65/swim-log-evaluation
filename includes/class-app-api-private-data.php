@@ -16,6 +16,14 @@ final class App_API_Private_Data {
                     'end' => array( 'required' => true ),
                 ),
             ),
+            array(
+                '/app/manual-health-measurements', 'GET', 'manual_health_permission', 'manual_health_measurements',
+                array(
+                    'start' => array( 'required' => true ),
+                    'end' => array( 'required' => true ),
+                ),
+            ),
+            array( '/app/manual-health-measurements', 'POST', 'manual_health_permission', 'create_manual_health_measurement', array() ),
             array( '/sync/health', 'GET', 'sync_permission', 'sync_health', array() ),
             array(
                 '/workouts/(?P<id>\d+)/import-diagnostics', 'GET', 'imports_permission', 'import_diagnostics',
@@ -56,6 +64,7 @@ final class App_API_Private_Data {
 
     private static function allowed( $request, $scope ) { return self::owner( $request, $scope ) > 0; }
     public static function health_permission( $request ) { return self::allowed( $request, 'health:read' ); }
+    public static function manual_health_permission( $request ) { return self::allowed( $request, 'health:write' ); }
     public static function sync_permission( $request ) { return self::allowed( $request, 'sync:read' ); }
     public static function imports_permission( $request ) { return self::allowed( $request, 'imports:read' ); }
     public static function reconciliation_read_permission( $request ) { return self::allowed( $request, 'reconciliation:read' ); }
@@ -94,6 +103,41 @@ final class App_API_Private_Data {
             );
         }
         return self::response( Calendar_Measurements::for_user( $owner, $start, $end ) );
+    }
+
+    /** Read only the authenticated owner's manually entered health readings. */
+    public static function manual_health_measurements( $request ) {
+        $owner = self::owner( $request, 'health:write' );
+        if ( ! $owner ) return self::denied();
+        require_once __DIR__ . '/class-calendar-measurements.php';
+        $start = $request->get_param( 'start' );
+        $end = $request->get_param( 'end' );
+        if ( ! is_string( $start ) || ! is_string( $end ) ) {
+            return new \WP_Error(
+                'swimlog_app_api_measurement_range',
+                __( 'Choose valid measurement dates.', 'chriss-swim-training-progress-evaluation' ),
+                array( 'status' => 400 )
+            );
+        }
+        return self::response( Calendar_Measurements::for_user( $owner, $start, $end, 61, 'manual' ) );
+    }
+
+    /** Save one measurement supplied by the owner; the API ignores any client owner identifier. */
+    public static function create_manual_health_measurement( $request ) {
+        $owner = self::owner( $request, 'health:write' );
+        if ( ! $owner ) return self::denied();
+        require_once __DIR__ . '/class-health-measurement-store.php';
+        $payload = method_exists( $request, 'get_json_params' ) ? $request->get_json_params() : null;
+        $result = Health_Measurement_Store::save_manual_measurement( $owner, $payload );
+        if ( is_wp_error( $result ) ) return $result;
+        $counts = is_array( $result['counts'] ?? null ) ? $result['counts'] : array();
+        return self::response( array(
+            'status' => ! empty( $counts['added'] ) ? 'saved' : 'already_saved',
+            'counts' => array(
+                'added' => max( 0, (int) ( $counts['added'] ?? 0 ) ),
+                'skipped' => max( 0, (int) ( $counts['skipped'] ?? 0 ) ),
+            ),
+        ) );
     }
 
     public static function sync_health( $request ) {

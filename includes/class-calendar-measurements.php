@@ -69,23 +69,30 @@ final class Calendar_Measurements {
     }
 
     /** Indexed, bounded owner queries; derived sleep does not alter stored measurement dates. */
-    public static function for_user( $owner, $start, $end, $maximum_span_days = 61 ) {
+    public static function for_user( $owner, $start, $end, $maximum_span_days = 61, $provider_filter = null ) {
         global $wpdb;
         if ( ! self::authorized( $owner ) ) return self::error( 'forbidden' );
+        if ( null !== $provider_filter && 'manual' !== $provider_filter ) return self::error( 'provider' );
         $range = self::range( $start, $end, $maximum_span_days );
         if ( is_wp_error( $range ) ) return $range;
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-measurement-store.php';
         $reports_table = Database::table( 'health_reports' );
         $measurements_table = Database::table( 'health_measurements' );
-        $reports = Database::read( 'get_results', $wpdb->prepare(
-            'SELECT category,provider,provider_date,summary_json,context_json,fetched_at_utc FROM %i WHERE user_id = %d AND provider_date >= %s AND provider_date < %s ORDER BY provider_date,category,id LIMIT 501',
-            $reports_table, $owner, ( new \DateTimeImmutable( $start ) )->modify( '-2 days' )->format( 'Y-m-d' ), ( new \DateTimeImmutable( $range['end_exclusive'] ) )->modify( '+2 days' )->format( 'Y-m-d' )
-        ) );
+        $report_sql = 'SELECT category,provider,provider_date,summary_json,context_json,fetched_at_utc FROM %i WHERE user_id = %d AND provider_date >= %s AND provider_date < %s';
+        $report_args = array( $reports_table, $owner, ( new \DateTimeImmutable( $start ) )->modify( '-2 days' )->format( 'Y-m-d' ), ( new \DateTimeImmutable( $range['end_exclusive'] ) )->modify( '+2 days' )->format( 'Y-m-d' ) );
+        if ( null !== $provider_filter ) {
+            $report_sql .= ' AND provider = %s';
+            $report_args[] = $provider_filter;
+        }
+        $reports = Database::read( 'get_results', $wpdb->prepare( $report_sql . ' ORDER BY provider_date,category,id LIMIT 501', $report_args ) );
         if ( ! empty( $wpdb->last_error ) ) return self::error( 'read', 500 );
-        $rows = Database::read( 'get_results', $wpdb->prepare(
-            'SELECT m.*, EXISTS (SELECT 1 FROM %i p WHERE p.user_id = %d AND p.provider = m.provider AND p.category = m.category AND p.record_role = m.record_role AND p.observed_at_utc = m.observed_at_utc AND p.id != m.id) AS has_conflict FROM %i m WHERE m.user_id = %d AND m.calendar_date >= %s AND m.calendar_date < %s ORDER BY m.calendar_date,m.observed_at_utc,m.id LIMIT 2001',
-            $measurements_table, $owner, $measurements_table, $owner, $range['start'], $range['end_exclusive']
-        ) );
+        $row_sql = 'SELECT m.*, EXISTS (SELECT 1 FROM %i p WHERE p.user_id = %d AND p.provider = m.provider AND p.category = m.category AND p.record_role = m.record_role AND p.observed_at_utc = m.observed_at_utc AND p.id != m.id) AS has_conflict FROM %i m WHERE m.user_id = %d AND m.calendar_date >= %s AND m.calendar_date < %s';
+        $row_args = array( $measurements_table, $owner, $measurements_table, $owner, $range['start'], $range['end_exclusive'] );
+        if ( null !== $provider_filter ) {
+            $row_sql .= ' AND m.provider = %s';
+            $row_args[] = $provider_filter;
+        }
+        $rows = Database::read( 'get_results', $wpdb->prepare( $row_sql . ' ORDER BY m.calendar_date,m.observed_at_utc,m.id LIMIT 2001', $row_args ) );
         if ( ! empty( $wpdb->last_error ) ) return self::error( 'read', 500 );
         if ( count( (array) $reports ) > 500 || count( (array) $rows ) > 2000 ) return self::error( 'dense', 413 );
         $days = array();
@@ -94,7 +101,7 @@ final class Calendar_Measurements {
         foreach ( (array) $reports as $report ) {
             $source = self::envelope( $report->summary_json, 'values' );
             $values = null !== $source ? Health_Measurement_Store::normalize_values( $report->category, $source, true ) : null;
-            if ( ! in_array( $report->provider, array( 'garmin', 'ihealth' ), true ) || null === $values || is_wp_error( $values ) ) { ++$invalid; continue; }
+            if ( ! in_array( $report->provider, array( 'garmin', 'ihealth', 'manual' ), true ) || null === $values || is_wp_error( $values ) ) { ++$invalid; continue; }
 
             $window = array();
             $context = self::envelope( $report->context_json, 'context' );
@@ -115,12 +122,14 @@ final class Calendar_Measurements {
             }
             if ( ! $values || $report->provider_date < $start || $report->provider_date > $end ) continue;
             self::day( $days, $report->provider_date );
-            $days[ $report->provider_date ]['reports'][] = array( 'category' => $report->category, 'source' => 'garmin' === $report->provider ? 'Garmin' : 'iHealth', 'role' => 'provider_report', 'values' => $values, 'window' => $window );
+            $source = 'garmin' === $report->provider ? 'Garmin' : ( 'ihealth' === $report->provider ? 'iHealth' : 'Manual' );
+            $days[ $report->provider_date ]['reports'][] = array( 'category' => $report->category, 'source' => $source, 'role' => 'provider_report', 'values' => $values, 'window' => $window );
         }
         foreach ( (array) $rows as $row ) {
             $source = self::envelope( $row->values_json, 'values' );
-            $values = null !== $source ? Health_Measurement_Store::normalize_values( $row->category, $source ) : null;
-            if ( ! in_array( $row->provider, array( 'garmin', 'ihealth' ), true ) || ! in_array( $row->record_role, array( 'sample', 'hourly_average', 'sleep_average', 'calculated_mean' ), true ) || ( 'spo2' !== $row->category && 'sample' !== $row->record_role ) ) { ++$invalid; continue; }
+            $manual = 'manual' === $row->provider;
+            $values = null !== $source ? Health_Measurement_Store::normalize_values( $row->category, $source, false, $manual ) : null;
+            if ( ! in_array( $row->provider, array( 'garmin', 'ihealth', 'manual' ), true ) || ! in_array( $row->record_role, array( 'sample', 'hourly_average', 'sleep_average', 'calculated_mean' ), true ) || ( 'spo2' !== $row->category && 'sample' !== $row->record_role ) ) { ++$invalid; continue; }
             if ( null === $values || is_wp_error( $values ) ) {
                 // Raw-only body composition is kept private and is not a normalized calendar reading.
                 if ( 'ihealth' === $row->provider && 'body_composition' === $row->category && is_array( $source ) && ! $source ) continue;
@@ -138,7 +147,8 @@ final class Calendar_Measurements {
             $provenance = self::envelope( $row->provenance_json, 'source' );
             if ( in_array( 'weight', $provenance['deduplicated_values'] ?? array(), true ) ) unset( $values['weight'] );
             if ( ! $values ) continue;
-            $item = array( 'id' => (int) $row->id, 'category' => $row->category, 'source' => 'garmin' === $row->provider ? 'Garmin' : 'iHealth', 'role' => $row->record_role,
+            $source = 'garmin' === $row->provider ? 'Garmin' : ( 'ihealth' === $row->provider ? 'iHealth' : 'Manual' );
+            $item = array( 'id' => (int) $row->id, 'category' => $row->category, 'source' => $source, 'role' => $row->record_role,
                 'values' => $values, 'time_utc' => $utc, 'source_local_time' => $local,
                 'source_offset_seconds' => null !== $row->source_offset_seconds ? (int) $row->source_offset_seconds : null,
                 'date_basis' => $row->date_basis, 'has_conflict' => (bool) $row->has_conflict );

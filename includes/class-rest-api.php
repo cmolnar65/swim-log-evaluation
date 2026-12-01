@@ -13,6 +13,7 @@ final class REST_API {
   register_rest_route(self::NS,'/me',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'me'),'permission_callback'=>array(__CLASS__,'permission')));
   register_rest_route(self::NS,'/me/preferences',array('methods'=>'PATCH','callback'=>array(__CLASS__,'update_me_preferences'),'permission_callback'=>array(__CLASS__,'app_api_preferences_permission')));
   register_rest_route(self::NS,'/me/health-connect-access',array('methods'=>'DELETE','callback'=>array(__CLASS__,'revoke_me_health_connect_access'),'permission_callback'=>array(__CLASS__,'app_api_health_connect_revoke_permission')));
+  register_rest_route(self::NS,'/me/manual-health-access',array('methods'=>'DELETE','callback'=>array(__CLASS__,'revoke_me_manual_health_access'),'permission_callback'=>array(__CLASS__,'app_api_health_connect_revoke_permission')));
   register_rest_route(self::NS,'/public/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workouts'),'permission_callback'=>'__return_true','args'=>array('user'=>array('sanitize_callback'=>'absint','required'=>true))));
   register_rest_route(self::NS,'/public/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'public_workout'),'permission_callback'=>'__return_true'));
 
@@ -124,6 +125,18 @@ final class REST_API {
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-tokens.php';
   if(!App_API_Tokens::revoke_scope($owner,'health_connect:write'))return new \WP_Error('swimlog_app_api_scope',__('Health Connect upload access could not be revoked.','chriss-swim-training-progress-evaluation'),array('status'=>500));
   $response=rest_ensure_response(array('revoked_scope'=>'health_connect:write','scopes'=>App_API_Tokens::scopes_for_owner($owner)));
+  $response->header('Cache-Control','private, no-store');return $response;
+ }
+
+ /** Remove manual measurement access without replacing the owner's account token. */
+ public static function revoke_me_manual_health_access($request){
+  $owner=(int)get_current_user_id();
+  if(!$owner)return new \WP_Error('swimlog_app_api_forbidden',__('A valid app API connection is required.','chriss-swim-training-progress-evaluation'),array('status'=>401));
+  $payload=$request->get_json_params();
+  if(is_array($payload)&&$payload)return new \WP_Error('swimlog_app_api_scope',__('This request does not accept owner or scope fields.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-tokens.php';
+  if(!App_API_Tokens::revoke_scope($owner,'health:write'))return new \WP_Error('swimlog_app_api_scope',__('Manual measurement access could not be revoked.','chriss-swim-training-progress-evaluation'),array('status'=>500));
+  $response=rest_ensure_response(array('revoked_scope'=>'health:write','scopes'=>App_API_Tokens::scopes_for_owner($owner)));
   $response->header('Cache-Control','private, no-store');return $response;
  }
 
