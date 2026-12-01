@@ -110,8 +110,8 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringContainsString( 'Retry the same file.', $source );
 		$this->assertStringContainsString( 'multipart/form-data', $doc );
 		foreach ( array( '.fit', '.csv', '.gpx', '.tcx', '.zip', '.gz' ) as $extension ) $this->assertStringContainsString( $extension, $doc );
-		$this->assertStringContainsString( 'status` is `duplicate`', $doc );
-		$this->assertStringContainsString( 'status` is `review_required`', $doc );
+		$this->assertStringContainsString( 'with `status: duplicate`', $doc );
+		$this->assertStringContainsString( 'with `status: review_required`', $doc );
 	}
 
 	public function test_resource_write_permission_sets_only_the_token_owner_and_requires_its_scope() {
