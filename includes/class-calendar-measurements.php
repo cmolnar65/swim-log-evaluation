@@ -78,20 +78,16 @@ final class Calendar_Measurements {
         require_once SWIMLOG_EVALUATION_DIR . 'includes/class-health-measurement-store.php';
         $reports_table = Database::table( 'health_reports' );
         $measurements_table = Database::table( 'health_measurements' );
-        $report_sql = 'SELECT category,provider,provider_date,summary_json,context_json,fetched_at_utc FROM %i WHERE user_id = %d AND provider_date >= %s AND provider_date < %s';
+        $report_sql = 'SELECT category,provider,provider_date,summary_json,context_json,fetched_at_utc FROM %i WHERE user_id = %d AND provider_date >= %s AND provider_date < %s AND ( %d = 0 OR provider = %s )';
         $report_args = array( $reports_table, $owner, ( new \DateTimeImmutable( $start ) )->modify( '-2 days' )->format( 'Y-m-d' ), ( new \DateTimeImmutable( $range['end_exclusive'] ) )->modify( '+2 days' )->format( 'Y-m-d' ) );
-        if ( null !== $provider_filter ) {
-            $report_sql .= ' AND provider = %s';
-            $report_args[] = $provider_filter;
-        }
+        $report_args[] = null !== $provider_filter ? 1 : 0;
+        $report_args[] = $provider_filter ?? '';
         $reports = Database::read( 'get_results', $wpdb->prepare( $report_sql . ' ORDER BY provider_date,category,id LIMIT 501', $report_args ) );
         if ( ! empty( $wpdb->last_error ) ) return self::error( 'read', 500 );
-        $row_sql = 'SELECT m.*, EXISTS (SELECT 1 FROM %i p WHERE p.user_id = %d AND p.provider = m.provider AND p.category = m.category AND p.record_role = m.record_role AND p.observed_at_utc = m.observed_at_utc AND p.id != m.id) AS has_conflict FROM %i m WHERE m.user_id = %d AND m.calendar_date >= %s AND m.calendar_date < %s';
+        $row_sql = 'SELECT m.*, EXISTS (SELECT 1 FROM %i p WHERE p.user_id = %d AND p.provider = m.provider AND p.category = m.category AND p.record_role = m.record_role AND p.observed_at_utc = m.observed_at_utc AND p.id != m.id) AS has_conflict FROM %i m WHERE m.user_id = %d AND m.calendar_date >= %s AND m.calendar_date < %s AND ( %d = 0 OR m.provider = %s )';
         $row_args = array( $measurements_table, $owner, $measurements_table, $owner, $range['start'], $range['end_exclusive'] );
-        if ( null !== $provider_filter ) {
-            $row_sql .= ' AND m.provider = %s';
-            $row_args[] = $provider_filter;
-        }
+        $row_args[] = null !== $provider_filter ? 1 : 0;
+        $row_args[] = $provider_filter ?? '';
         $rows = Database::read( 'get_results', $wpdb->prepare( $row_sql . ' ORDER BY m.calendar_date,m.observed_at_utc,m.id LIMIT 2001', $row_args ) );
         if ( ! empty( $wpdb->last_error ) ) return self::error( 'read', 500 );
         if ( count( (array) $reports ) > 500 || count( (array) $rows ) > 2000 ) return self::error( 'dense', 413 );
