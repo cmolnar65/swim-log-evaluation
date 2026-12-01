@@ -15,6 +15,9 @@ final class App_API_Resources {
 		register_rest_route( $namespace, '/workouts', array(
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
+		register_rest_route( $namespace, '/workouts/import', array(
+			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'import_workout_file' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+		) );
 		register_rest_route( $namespace, '/workouts/(?P<id>\d+)', array(
 			array( 'methods' => 'PATCH', 'callback' => array( __CLASS__, 'update_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 			array( 'methods' => \WP_REST_Server::DELETABLE, 'callback' => array( __CLASS__, 'delete_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
@@ -186,6 +189,50 @@ final class App_API_Resources {
 		$result = Manual_Workout::save( $owner, $payload );
 		if ( is_wp_error( $result ) ) return self::service_error( $result );
 		return self::response( array_merge( $result, array( 'workout_id' => (int) $result['workout_id'] ) ), 201 );
+	}
+
+	/** Import one private workout source file through the existing owner-scoped importer. */
+	public static function import_workout_file( $request ) {
+		$files = $request->get_file_params();
+		if ( ! is_array( $files ) || 1 !== count( $files ) || ! isset( $files['file'] ) || ! is_array( $files['file'] ) ) {
+			return self::error( 'swimlog_api_upload_file', __( 'Select one workout file to upload.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		$file = $files['file'];
+		if ( UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) || empty( $file['tmp_name'] ) || empty( $file['name'] ) ) {
+			return self::error( 'swimlog_api_upload_file', __( 'The workout file could not be received.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		if ( (int) ( $file['size'] ?? 0 ) <= 0 ) {
+			return self::error( 'swimlog_api_upload_file', __( 'The workout file is empty.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		if ( (int) $file['size'] > Importer::MAX_BYTES ) {
+			return self::error( 'swimlog_upload_size', __( 'Workout files may not exceed 10 MB.', 'chriss-swim-training-progress-evaluation' ), 413 );
+		}
+		$result = Importer::import_upload( self::owner(), $file );
+		if ( is_wp_error( $result ) ) {
+			$error_code = (string) $result->get_error_code();
+			if ( in_array( $error_code, array( 'swimlog_duplicate', 'swimlog_external_duplicate' ), true ) ) {
+				return self::response( array( 'status' => 'duplicate' ) );
+			}
+			if ( in_array( $error_code, array( 'swimlog_import_busy', 'swimlog_import_failed' ), true ) ) {
+				return self::error( 'swimlog_import_retry', __( 'The workout import is temporarily unavailable. Retry the same file.', 'chriss-swim-training-progress-evaluation' ), 503 );
+			}
+			return self::service_error( $result, 400 );
+		}
+		if ( ! is_array( $result ) ) {
+			return self::error( 'swimlog_upload_result', __( 'The workout import could not be confirmed.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		}
+		if ( ! empty( $result['pending'] ) ) {
+			return self::response( array(
+				'status' => 'review_required',
+				'import_id' => (int) ( $result['import_id'] ?? 0 ),
+			), 202 );
+		}
+		return self::response( array(
+			'status' => 'imported',
+			'workout_id' => (int) ( $result['workout_id'] ?? 0 ),
+			'source' => sanitize_key( $result['source'] ?? '' ),
+		), 201 );
 	}
 
 	public static function manual_workout_document( $request ) {

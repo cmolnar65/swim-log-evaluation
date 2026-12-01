@@ -8,8 +8,10 @@ require_once dirname( __DIR__ ) . '/includes/class-app-api-resources.php';
 
 final class AppApiResourcesTestRequest {
 	private $authorization;
-	public function __construct( $authorization ) { $this->authorization = $authorization; }
+	private $files;
+	public function __construct( $authorization, $files = array() ) { $this->authorization = $authorization; $this->files = $files; }
 	public function get_header( $name ) { return 'authorization' === strtolower( $name ) ? $this->authorization : ''; }
+	public function get_file_params() { return $this->files; }
 }
 
 final class AppApiResourcesTest extends TestCase {
@@ -41,6 +43,7 @@ final class AppApiResourcesTest extends TestCase {
 		$doc = file_get_contents( dirname( __DIR__ ) . '/REST-API.md' );
 		$routes = array(
 			'/workouts',
+			'/workouts/import',
 			'/workouts/{id}',
 			'/workouts/{id}/manual-document',
 			'/locations',
@@ -77,6 +80,38 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringNotContainsString( '$row->latitude', $locations_projection );
 		$this->assertStringNotContainsString( '$row->longitude', $locations_projection );
 		$this->assertStringNotContainsString( '$row->notes', $locations_projection );
+	}
+
+	public function test_workout_file_import_requires_one_nonempty_file_and_caps_request_size() {
+		$missing = App_API_Resources::import_workout_file( new AppApiResourcesTestRequest( '', array() ) );
+		$this->assertTrue( is_wp_error( $missing ) );
+		$this->assertSame( 'swimlog_api_upload_file', $missing->get_error_code() );
+
+		$extra = App_API_Resources::import_workout_file( new AppApiResourcesTestRequest( '', array( 'file' => array(), 'unexpected' => array() ) ) );
+		$this->assertTrue( is_wp_error( $extra ) );
+		$this->assertSame( 'swimlog_api_upload_file', $extra->get_error_code() );
+
+		$oversized = App_API_Resources::import_workout_file( new AppApiResourcesTestRequest( '', array(
+			'file' => array( 'error' => UPLOAD_ERR_OK, 'tmp_name' => '/not-opened-by-size-check', 'name' => 'session.fit', 'size' => 10485761 ),
+		) ) );
+		$this->assertTrue( is_wp_error( $oversized ) );
+		$this->assertSame( 413, $oversized->get_error_data()['status'] );
+	}
+
+	public function test_workout_file_import_uses_write_scope_and_existing_importer() {
+		$source = file_get_contents( dirname( __DIR__ ) . '/includes/class-app-api-resources.php' );
+		$doc = file_get_contents( dirname( __DIR__ ) . '/REST-API.md' );
+		$this->assertStringContainsString( "'/workouts/import'", $source );
+		$this->assertStringContainsString( "'callback' => array( __CLASS__, 'import_workout_file' )", $source );
+		$this->assertStringContainsString( "'permission_callback' => array( __CLASS__, 'workouts_write_permission' )", $source );
+		$this->assertStringContainsString( 'Importer::import_upload( self::owner(), $file )', $source );
+		$this->assertStringContainsString( "'swimlog_duplicate', 'swimlog_external_duplicate'", $source );
+		$this->assertStringContainsString( "'swimlog_import_busy', 'swimlog_import_failed'", $source );
+		$this->assertStringContainsString( 'Retry the same file.', $source );
+		$this->assertStringContainsString( 'multipart/form-data', $doc );
+		foreach ( array( '.fit', '.csv', '.gpx', '.tcx', '.zip', '.gz' ) as $extension ) $this->assertStringContainsString( $extension, $doc );
+		$this->assertStringContainsString( 'status` is `duplicate`', $doc );
+		$this->assertStringContainsString( 'status` is `review_required`', $doc );
 	}
 
 	public function test_resource_write_permission_sets_only_the_token_owner_and_requires_its_scope() {

@@ -463,6 +463,7 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | GET | `/analytics/pool` | Pool performance/efficiency analytics. |
 | GET | `/analytics/training-trends` | Training-volume trends. |
 | POST / PATCH / DELETE | `/workouts`, `/workouts/{id}` | Owner-only manual workout creation, metadata/manual-pool edits, and deletion; requires `workouts:write`. |
+| POST | `/workouts/import` | Owner-only multipart workout file import through the existing importer; requires `workouts:write`. |
 | GET | `/workouts/{id}/manual-document` | Editable source document for an owned manual pool workout. |
 | GET / POST / DELETE | `/goals`, `/goals/{id}` | Goal definitions and calculated progress; achievement history cannot be deleted. |
 | GET / POST / PATCH / DELETE | `/planned-workouts`, `/planned-workouts/{id}` | Owner’s planned workouts and completion links. |
@@ -479,6 +480,8 @@ All routes in this section require the matching app bearer write scope. They use
 ### Workouts
 
 `POST /workouts` accepts a manual pool workout document with `workout` and `segments`, or a supported manual land activity with `activity`, local `start` (`YYYY-MM-DDTHH:MM`), optional `distance`, `distance_unit` (`m`, `km`, `mi`), and `duration_minutes`. Swim documents use the existing manual-workout schema and are validated by the same service as the web form.
+
+`POST /workouts/import` accepts `multipart/form-data` with exactly one `file` part and requires the app token's `workouts:write` scope. It calls the existing private workout importer, preserving its per-account allowed-type settings, validation, source preservation, workout matching, and duplicate detection. Supported filename extensions are `.fit`, `.csv`, `.gpx`, `.tcx`, `.zip`, and `.gz`; archives must contain exactly one supported workout file. The uploaded file and expanded archive content may not exceed 10 MB. The original filename and workout payload are not returned. A new import returns HTTP 201 with `status: imported`; a repeated file or already-imported provider activity returns HTTP 200 with `status: duplicate`, so an Android retry after a lost response is safe. A plausible existing-workout match returns HTTP 202 with `status: review_required` and the owner-scoped import ID; the source is preserved for review. Transient import contention or persistence failures return HTTP 503 so the client can retry the same file; existing file-hash duplicate detection makes that retry safe. Successful and duplicate responses are private and no-store.
 
 `GET /workouts/{id}/manual-document` returns the source document only for an owner’s manual pool workout. `PATCH /workouts/{id}` accepts either `{"document": {...}}` for an owner’s manual pool workout or a subset of `location_id` and `notes` for any owned workout. Imported workout source fields cannot be rewritten. `DELETE /workouts/{id}` removes only the owner’s selected workout through the existing cleanup service.
 
