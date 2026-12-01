@@ -76,7 +76,7 @@ try {
     $duplicate = $dispatch( 'POST', 'app/manual-health-measurements', $entries[1], $owner_token );
     $verify( 200 === $duplicate->get_status() && 'already_saved' === $duplicate->get_data()['status'], 'Repeating an identical timestamp and reading is idempotent.' );
     $foreign = $dispatch( 'POST', 'app/manual-health-measurements', $entries[1], $other_token );
-    $verify( $foreign->get_status() >= 400, 'Another owner's token cannot create manual readings.' );
+    $verify( $foreign->get_status() >= 400, "Another owner's token cannot create manual readings." );
 
     $bad_payload = $entries[0];
     $bad_payload['owner_id'] = $other;
