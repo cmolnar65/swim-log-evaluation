@@ -19,7 +19,7 @@ final class REST_API {
 
   register_rest_route(self::NS,'/workouts',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'workouts'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('page'=>array('sanitize_callback'=>'absint'),'per_page'=>array('sanitize_callback'=>'absint'),'workout_type'=>array('sanitize_callback'=>'sanitize_key'),'include_land'=>array('sanitize_callback'=>'rest_sanitize_boolean'),'date_from'=>array('sanitize_callback'=>'sanitize_text_field'),'date_to'=>array('sanitize_callback'=>'sanitize_text_field'))));
   register_rest_route(self::NS,'/workouts/(?P<id>\d+)',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'workout'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('id'=>array('sanitize_callback'=>'absint'))));
-  register_rest_route(self::NS,'/personal-bests',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'personal_bests'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('course'=>array('sanitize_callback'=>'sanitize_key'))));
+  register_rest_route(self::NS,'/personal-bests',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'personal_bests'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('course'=>array('sanitize_callback'=>'sanitize_key'),'period'=>array('sanitize_callback'=>'sanitize_key'),'age_group'=>array('sanitize_callback'=>'sanitize_text_field'))));
   register_rest_route(self::NS,'/progression',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'progression'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('distance'=>array('sanitize_callback'=>'absint','required'=>true),'course'=>array('sanitize_callback'=>'sanitize_key','required'=>true),'stroke'=>array('sanitize_callback'=>'sanitize_key'))));
   register_rest_route(self::NS,'/events',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'events'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('limit'=>array('sanitize_callback'=>'absint'))));
   register_rest_route(self::NS,'/analytics/pool',array('methods'=>\WP_REST_Server::READABLE,'callback'=>array(__CLASS__,'pool_analytics'),'permission_callback'=>array(__CLASS__,'permission'),'args'=>array('course'=>array('sanitize_callback'=>'sanitize_key'),'stroke'=>array('sanitize_callback'=>'sanitize_key'),'months'=>array('sanitize_callback'=>'absint'))));
@@ -263,10 +263,32 @@ final class REST_API {
  public static function personal_bests($request){
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-records.php';
   require_once SWIMLOG_EVALUATION_DIR.'includes/class-evaluator.php';
+  require_once SWIMLOG_EVALUATION_DIR.'includes/class-age-group.php';
   $uid=get_current_user_id();$course=strtolower((string)($request->get_param('course')?:Unit_Preferences::get($uid)['swim_course']));if(!in_array($course,array('m','yd'),true))$course='m';
-  $map=Records::personal_bests($uid,$course);$rows=array();
-  foreach($map as$distance=>$strokes)foreach($strokes as$stroke=>$row)$rows[]=array('distance_value'=>(int)$distance,'course_unit'=>$course,'stroke'=>(string)$stroke,'duration_ms'=>(int)$row->duration_ms,'achieved_at'=>$row->achieved_at,'workout_id'=>(int)($row->workout_id??0));
-  $response=rest_ensure_response(array('course_unit'=>$course,'personal_bests'=>$rows));$response->header('Cache-Control','private, no-store');return $response;
+  $current=Age_Group::for_user($uid);$current_label=$current['label']??null;
+  $age_groups=Records::age_groups_with_performances($uid,$course);
+  $historical_groups=array_values(array_filter($age_groups,static function($label)use($current_label){return $label!==$current_label;}));
+  $requested_period=strtolower((string)($request->get_param('period')??''));
+  if(''===$requested_period)$period='lifetime';
+  elseif(in_array($requested_period,array('current','lifetime','historical'),true))$period=$requested_period;
+  else return new \WP_Error('swimlog_rest_pb_period',__('Period must be current, lifetime, or historical.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+  if('current'===$period&&!$current_label)$period='lifetime';
+  $requested_group=trim((string)($request->get_param('age_group')??''));$selected_group=null;
+  if('historical'===$period){
+   if(!$historical_groups){$period=$current_label?'current':'lifetime';}
+   else{
+    $selected_group=''!==$requested_group?$requested_group:$historical_groups[0];
+    if(!in_array($selected_group,$historical_groups,true))return new \WP_Error('swimlog_rest_pb_age_group',__('Choose a historical age group with recorded performances.','chriss-swim-training-progress-evaluation'),array('status'=>400));
+   }
+  }
+  if('current'===$period)$selected_group=$current_label;
+  $lifetime=Records::personal_bests($uid,$course);
+  if('lifetime'===$period)$map=$lifetime;
+  elseif('current'===$period)$map=Records::age_group_personal_bests($uid,$course,$current_label);
+  else $map=Records::age_group_personal_bests($uid,$course,$selected_group);
+  $rows=array();
+  foreach($map as$distance=>$strokes)foreach($strokes as$stroke=>$row){$lifetime_row=$lifetime[$distance][$stroke]??null;$rows[]=array('distance_value'=>(int)$distance,'course_unit'=>$course,'stroke'=>(string)$stroke,'duration_ms'=>(int)$row->duration_ms,'achieved_at'=>$row->achieved_at,'workout_id'=>(int)($row->workout_id??0),'is_lifetime_best'=>null!==$lifetime_row&&(int)$lifetime_row->id===(int)$row->id);}
+  $response=rest_ensure_response(array('course_unit'=>$course,'period'=>$period,'current_age_group'=>$current_label,'age_groups'=>$age_groups,'selected_age_group'=>$selected_group,'personal_bests'=>$rows));$response->header('Cache-Control','private, no-store');return $response;
  }
 
  public static function progression($request){

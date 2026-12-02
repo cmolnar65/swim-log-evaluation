@@ -280,24 +280,28 @@ The routes reuse the plugin's existing records, Race Readiness, `Pool_Analytics`
 
 ## GET /personal-bests
 
-Returns current PBs for a course.
+Returns personal bests for a course and record period. Omitting `period` preserves the original lifetime-PB response for existing clients. Clients can request the current or a historical age group explicitly.
 
 | Parameter | Required | Values/default |
 | --- | --- | --- |
 | `course` | No | `m` or `yd`; the swimmer's saved default course if omitted (the site default is the initial fallback); unsupported values fall back to `m`. |
+| `period` | No | `current`, `lifetime`, or `historical`; defaults to `lifetime` for backward compatibility. `current` falls back to lifetime if the owner has no current age group. |
+| `age_group` | No | Required only to select a particular `historical` age group; must be a group with recorded performances for this owner and course. If omitted, the most recent historical group with performances is selected. |
 
 ```bash
 curl --user "wordpress_username:APPLICATION_PASSWORD" \
-  "https://example.com/wp-json/swimlog/v1/personal-bests?course=m"
+  "https://example.com/wp-json/swimlog/v1/personal-bests?course=m&period=historical&age_group=60%E2%80%9364"
 ```
 
 Response:
 
 ```json
-{"course_unit":"m","personal_bests":[{"distance_value":100,"course_unit":"m","stroke":"BR","duration_ms":90000,"achieved_at":"2026-10-07 09:15:00","workout_id":341}]}
+{"course_unit":"m","period":"historical","current_age_group":"60–64","age_groups":["60–64","55–59"],"selected_age_group":"55–59","personal_bests":[{"distance_value":100,"course_unit":"m","stroke":"BR","duration_ms":90000,"achieved_at":"2026-10-07 09:15:00","workout_id":341,"is_lifetime_best":false}]}
 ```
 
-Each PB row contains `distance_value`, `course_unit`, `stroke`, `duration_ms`, `achieved_at`, and `workout_id`. An `OVERALL` stroke row can represent the fastest stored performance at a distance across strokes.
+The response includes the effective `period`, `current_age_group`, available `age_groups`, and `selected_age_group`. It exposes age-group labels only; the swimmer's birth date and numeric age are never returned. Each PB row contains `distance_value`, `course_unit`, `stroke`, `duration_ms`, `achieved_at`, `workout_id`, and `is_lifetime_best`. An `OVERALL` stroke row can represent the fastest stored performance at a distance across strokes.
+
+Invalid periods return HTTP 400 with code `swimlog_rest_pb_period`. An unavailable historical group returns HTTP 400 with code `swimlog_rest_pb_age_group`.
 
 This is private, owner-scoped data and the response uses `Cache-Control: private, no-store`.
 
@@ -471,7 +475,8 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | POST | `/workouts/import` | Owner-only multipart workout file import through the existing importer; requires `workouts:write`. |
 | GET | `/workouts/{id}/manual-document` | Editable source document for an owned manual pool workout. |
 | GET / POST | `/app/manual-health-measurements` | Read only manual readings, or add a manually entered private blood pressure, heart rate, or weight record with `health:write`. |
-| GET / POST / DELETE | `/goals`, `/goals/{id}` | Goal definitions and calculated progress; achievement history cannot be deleted. |
+| GET / POST | `/goals` | List owner goals or create a goal. |
+| GET / PATCH / DELETE | `/goals/{id}` | Read, edit, or delete an owner goal; achievement history cannot be edited or deleted. |
 | GET / POST / PATCH / DELETE | `/planned-workouts`, `/planned-workouts/{id}` | Owner’s planned workouts and completion links. |
 | POST / PATCH | `/planned-workouts/{id}/move`, `/planned-workouts/{id}/duplicate`, `/planned-workouts/{id}/recurrence`, `/planned-workouts/{id}/status`, `/planned-workouts/{id}/completion-candidates`, `/planned-workouts/{id}/completed-workout`, `/planned-workouts/{id}/structure`, `/planned-workouts/duplicate-week` | Existing plan move, copy, recurrence, lifecycle, matching, and structured-workout association operations. |
 | GET / POST / PATCH / DELETE | `/structured-workouts`, `/structured-workouts/{id}` | Owner’s structured prescriptions. |
@@ -521,9 +526,9 @@ All routes in this section require the matching app bearer write scope. They use
 
 ### Goals
 
-`GET /goals` returns every supported goal type with current progress, status, and completion date. `POST /goals` accepts structured goal definitions through the owner-scoped `goals:write` token. In addition to existing one-time performance, date-range distance, recurring monthly distance, weekly frequency, and personal-best improvement goals, clients can create `single_workout_distance`, `period_duration`, `single_duration`, `period_count`, and `single_workout_pb` goals. Supply `target_distance` in the selected `course_unit` for distance goals, `target_duration_ms` for elapsed-time targets, and `target_count` for workout-count targets. `start_date` and `end_date` are inclusive. A single-workout distance goal can include `target_duration_ms` as its time limit; a single-workout PB goal records the swimmer's baseline at creation. The request is validated by the same goal service used by the private WordPress Goals page. The API accepts only structured JSON; text parsing remains private to the WordPress page.
+`GET /goals` returns every supported goal type with current progress, status, and completion date. `POST /goals` accepts structured goal definitions through the owner-scoped `goals:write` token. In addition to existing one-time performance, date-range distance, recurring monthly distance, weekly frequency, and personal-best improvement goals, clients can create `single_workout_distance`, `period_duration`, `single_duration`, `period_count`, and `single_workout_pb` goals. Supply `target_distance` in the selected `course_unit` for distance goals, `target_duration_ms` for elapsed-time targets, and `target_count` for workout-count targets. `start_date` and `end_date` are inclusive. A single-workout distance goal can include `target_duration_ms` as its time limit; a single-workout PB goal records the swimmer's baseline at creation. Single-workout goals remain at zero progress and `not_started` until one qualifying workout meets the full goal; workouts that fall short do not count as partial progress. The request is validated by the same goal service used by the private WordPress Goals page. The API accepts only structured JSON; text parsing remains private to the WordPress page.
 
-`GET /goals/{id}` returns one owner goal and its computed progress. `GET /goals/{id}/achievements` returns the owner’s immutable milestone snapshots, including recurring-period achievements. `DELETE /goals/{id}` returns HTTP 409 when any achievement record exists. The API never deletes or rewrites recorded milestone history.
+`GET /goals/{id}` returns one owner goal and its computed progress. `PATCH /goals/{id}` accepts the same editable goal fields as goal creation and revalidates the complete goal. It returns HTTP 409 when any achievement record exists; goal type and achievement history cannot be rewritten. `GET /goals/{id}/achievements` returns the owner’s immutable milestone snapshots, including recurring-period achievements. `DELETE /goals/{id}` returns HTTP 409 when any achievement record exists. The API never deletes or rewrites recorded milestone history.
 
 ### Planned workouts and structured workouts
 

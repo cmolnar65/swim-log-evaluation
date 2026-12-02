@@ -78,7 +78,7 @@ final class Goal_Text_Importer {
 			$milliseconds = (float) $duration[1] * 3600000;
 			if ( $milliseconds <= 0 || $milliseconds > 31536000000 ) return self::error( __( 'Enter a positive swim duration of no more than 8,760 hours.', 'chriss-swim-training-progress-evaluation' ) );
 			$base['target_duration_ms'] = (int) round( $milliseconds );
-			$base['goal_type'] = preg_match( '/\b(?:single\s+workout|one\s+workout|one\s+session|\d+\s+session)\b/i', $line ) ? Swim_Goals::SINGLE_DURATION : Swim_Goals::PERIOD_DURATION;
+			$base['goal_type'] = self::is_single_workout( $line ) ? Swim_Goals::SINGLE_DURATION : Swim_Goals::PERIOD_DURATION;
 			return $base;
 		}
 		if ( preg_match( '/\b(\d+)\s+(?:swim\s+)?workouts?\b/i', $line, $count ) ) {
@@ -99,7 +99,7 @@ final class Goal_Text_Importer {
 		}
 		if ( ! is_finite( $value ) || $value <= 0 ) return self::error( __( 'Enter a positive swim distance.', 'chriss-swim-training-progress-evaluation' ) );
 		$base['target_distance'] = $value;
-		$is_single = (bool) preg_match( '/\b(?:single\s+workout|one\s+workout|one\s+session|\d+\s+session)\b/i', $line );
+		$is_single = self::is_single_workout( $line );
 		$time = self::explicit_time( $line );
 		if ( is_wp_error( $time ) ) return $time;
 		$is_pb = (bool) preg_match( '/\b(?:new\s+PB|new\s+personal\s+best|creating\s+a\s+new\s+(?:PB|personal\s+best))\b/i', $line );
@@ -113,6 +113,10 @@ final class Goal_Text_Importer {
 			$base['goal_type'] = Swim_Goals::PERIOD;
 		}
 		return $base;
+	}
+
+	private static function is_single_workout( $line ) {
+		return (bool) preg_match( '/\b(?:single\s+(?:workout|swim|session)|one\s+(?:workout|swim|session)|(?:in|within)\s+one\s+(?:workout|swim|session)|\d+\s+sessions?)\b/i', (string) $line );
 	}
 
 	private static function explicit_time( $line ) {

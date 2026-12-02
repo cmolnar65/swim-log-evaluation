@@ -37,6 +37,42 @@ final class Swim_Goals {
 		return self::get_for_user( (int) $wpdb->insert_id, $user_id );
 	}
 
+	/** Update an unachieved goal without changing its owner or rewriting immutable milestone history. */
+	public static function update_for_user( $goal_id, $user_id, $input ) {
+		global $wpdb;
+		$goal_id = absint( $goal_id );
+		$user_id = absint( $user_id );
+		$row = Database::read( 'get_row', $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d AND user_id = %d', Database::table( 'goals' ), $goal_id, $user_id ) );
+		if ( ! $row ) return new \WP_Error( 'swimlog_goal_not_found', __( 'Goal not found.', 'chriss-swim-training-progress-evaluation' ) );
+		// Materialize any newly reached milestone before deciding whether this goal can be edited.
+		self::with_progress( $row );
+		$history = (int) Database::read( 'get_var', $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE goal_id = %d AND user_id = %d', Database::table( 'goal_achievements' ), $goal_id, $user_id ) );
+		if ( $history > 0 ) return new \WP_Error( 'swimlog_goal_history_immutable', __( 'A goal with achievement history cannot be edited; its milestone history is preserved.', 'chriss-swim-training-progress-evaluation' ) );
+		$goal = self::normalize_input( $input );
+		if ( is_wp_error( $goal ) ) return $goal;
+
+		if ( self::PB_IMPROVEMENT === $goal['goal_type'] ) {
+			$same_baseline = self::PB_IMPROVEMENT === $row->goal_type && (int) $row->target_distance_value === (int) $goal['target_distance_value'] && (string) $row->course_unit === (string) $goal['course_unit'] && (string) $row->stroke === (string) $goal['stroke'];
+			if ( $same_baseline ) {
+				$goal['baseline_performance_id'] = null === $row->baseline_performance_id ? null : (int) $row->baseline_performance_id;
+				$goal['baseline_duration_ms'] = null === $row->baseline_duration_ms ? null : (int) $row->baseline_duration_ms;
+			} else {
+				$baseline = self::current_personal_best( $user_id, $goal['target_distance_value'], $goal['course_unit'], $goal['stroke'] );
+				if ( ! $baseline ) return new \WP_Error( 'swimlog_goal_baseline', __( 'A recorded personal best is required for this exact distance, course and stroke.', 'chriss-swim-training-progress-evaluation' ) );
+				if ( $goal['target_improvement_ms'] >= (int) $baseline->duration_ms ) return new \WP_Error( 'swimlog_goal_improvement', __( 'The requested improvement must be less than the current personal-best time.', 'chriss-swim-training-progress-evaluation' ) );
+				$goal['baseline_performance_id'] = (int) $baseline->id;
+				$goal['baseline_duration_ms'] = (int) $baseline->duration_ms;
+			}
+		} elseif ( self::SINGLE_WORKOUT_PB === $goal['goal_type'] ) {
+			$same_target = self::SINGLE_WORKOUT_PB === $row->goal_type && (float) $row->target_distance_m === (float) $goal['target_distance_m'];
+			$goal['baseline_duration_ms'] = $same_target ? ( $row->baseline_duration_ms ? (int) $row->baseline_duration_ms : null ) : self::current_workout_personal_best( $user_id, $goal['target_distance_m'] );
+		}
+		$goal['updated_at'] = current_time( 'mysql' );
+		$result = Database::write( 'update', Database::table( 'goals' ), $goal, array( 'id' => $goal_id, 'user_id' => $user_id ) );
+		if ( false === $result ) return new \WP_Error( 'swimlog_goal_update', __( 'The goal could not be updated.', 'chriss-swim-training-progress-evaluation' ) );
+		return self::get_for_user( $goal_id, $user_id );
+	}
+
 	public static function delete_for_user( $goal_id, $user_id ) {
 		$goal_id = absint( $goal_id );
 		$user_id = absint( $user_id );
@@ -258,6 +294,9 @@ final class Swim_Goals {
 				$progress['progress_percent'] = 100.0;
 			}
 		}
+		if ( in_array( $goal['goal_type'], array( self::SINGLE_WORKOUT, self::SINGLE_DURATION, self::SINGLE_WORKOUT_PB ), true ) && 'in_progress' === $progress['status'] ) {
+			$progress['status'] = 'not_started';
+		}
 		return array_merge( $goal, $progress );
 	}
 
@@ -384,7 +423,6 @@ final class Swim_Goals {
 		$target = max( 0.001, (float) $goal['target_distance_m'] );
 		$single_workout = self::SINGLE_WORKOUT === $goal['goal_type'];
 		$meters = 0.0;
-		$best_single_workout = 0.0;
 		$completion_date = null;
 		$completion_workout_id = null;
 		$result_duration_ms = null;
@@ -392,10 +430,6 @@ final class Swim_Goals {
 			$distance = (float) $row->total_distance_m;
 			if ( ! is_finite( $distance ) || $distance <= 0 ) continue;
 			if ( $single_workout ) {
-				if ( $distance > $best_single_workout ) {
-					$best_single_workout = $distance;
-					$result_duration_ms = null === $row->elapsed_time_ms ? null : (int) $row->elapsed_time_ms;
-				}
 				$time_qualifies = empty( $goal['target_duration_ms'] ) || ( (int) $row->elapsed_time_ms > 0 && (int) $row->elapsed_time_ms <= (int) $goal['target_duration_ms'] );
 				if ( $distance >= $target && $time_qualifies ) {
 					$meters = $target;
@@ -413,7 +447,6 @@ final class Swim_Goals {
 				break;
 			}
 		}
-		if ( $single_workout && null === $completion_date ) $meters = $best_single_workout;
 		return array(
 			'progress_meters' => $meters,
 			'progress_percent' => min( 100.0, round( 100 * $meters / $target, 1 ) ),
@@ -439,12 +472,9 @@ final class Swim_Goals {
 		$completion = null;
 		$completion_workout_id = null;
 		$result_duration_ms = null;
-		$best_single = 0;
 		foreach ( (array) $rows as $row ) {
 			$duration = (int) ( $row->elapsed_time_ms ?? 0 );
 			if ( self::SINGLE_DURATION === $goal['goal_type'] ) {
-				if ( $duration > $best_single ) { $best_single = $duration; $result_duration_ms = $duration; }
-				$value = $best_single;
 				if ( $duration >= $target ) { $value = $target; $completion = substr( (string) $row->workout_start, 0, 10 ); $completion_workout_id = (int) $row->id; $result_duration_ms = $duration; break; }
 			} elseif ( $is_count ) {
 				$value++;

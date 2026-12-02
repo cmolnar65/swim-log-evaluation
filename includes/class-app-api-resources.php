@@ -89,6 +89,7 @@ final class App_API_Resources {
 		) );
 		register_rest_route( $namespace, '/goals/(?P<id>\d+)', array(
 			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'goal' ), 'permission_callback' => $read ),
+			array( 'methods' => \WP_REST_Server::EDITABLE, 'callback' => array( __CLASS__, 'update_goal' ), 'permission_callback' => array( __CLASS__, 'goals_write_permission' ) ),
 			array( 'methods' => \WP_REST_Server::DELETABLE, 'callback' => array( __CLASS__, 'delete_goal' ), 'permission_callback' => array( __CLASS__, 'goals_write_permission' ) ),
 		) );
 
@@ -817,6 +818,23 @@ final class App_API_Resources {
 		if ( is_wp_error( $goal ) ) return self::service_error( $goal );
 		unset( $goal['user_id'] );
 		return self::response( $goal, 201 );
+	}
+
+	public static function update_goal( $request ) {
+		$allowed = array( 'goal_type', 'single_workout', 'title', 'course_unit', 'target_distance', 'target_distance_value', 'target_pace_ms', 'target_duration_ms', 'target_count', 'start_date', 'end_date', 'start_month', 'end_month', 'frequency_per_week', 'target_improvement_seconds', 'target_improvement_ms', 'stroke' );
+		$payload = self::json_payload( $request, $allowed, array( 'goal_type' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! array_key_exists( 'target_distance', $payload ) && array_key_exists( 'target_distance_value', $payload ) && ! in_array( $payload['goal_type'], array( 'single_performance', 'pb_improvement' ), true ) ) {
+			$payload['target_distance'] = $payload['target_distance_value'];
+		}
+		if ( ! array_key_exists( 'target_improvement_seconds', $payload ) && isset( $payload['target_improvement_ms'] ) && is_numeric( $payload['target_improvement_ms'] ) ) {
+			$payload['target_improvement_seconds'] = (float) $payload['target_improvement_ms'] / 1000;
+		}
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
+		$goal = Swim_Goals::update_for_user( absint( $request->get_param( 'id' ) ), self::owner(), $payload );
+		if ( is_wp_error( $goal ) ) return self::service_error( $goal );
+		unset( $goal['user_id'] );
+		return self::response( $goal );
 	}
 
 	public static function delete_goal( $request ) {
