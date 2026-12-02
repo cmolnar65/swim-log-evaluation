@@ -296,7 +296,7 @@ final class REST_API {
   if ( ! $include_land && $uid === $current && rest_sanitize_boolean( $request->get_param( 'include_land' ) ) && Land_Activity::authorized( $uid ) ) {
    $include_land = $uid === self::app_api_owner( $request, 'read' );
   }
-  $data = Calendar::for_user( $uid, $start, $end, $include_land );
+  $data = Calendar::for_user($uid,$start,$end,$include_land);
   if ( is_array( $data ) ) $data['includes_land'] = $include_land;
   $response = rest_ensure_response( $data );
   if(!is_wp_error($response))$response->header('Cache-Control','private, no-store');
