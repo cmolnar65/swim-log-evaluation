@@ -35,10 +35,17 @@ try{
   $set($page[0],array('new'=>1));$new=$render($page[1]);$fixtures[$name.'_NEW']=$new;$verify(strpos($new,'id="swimlog-page-editor"')<strpos($new,'id="swimlog-page-library"'),'Explicit creation opens before library: '.$name);
   $set($page[0],array('edit'=>$page[2]));$edit=$render($page[1]);$fixtures[$name.'_EDIT']=$edit;$verify(false!==strpos($edit,'id="swimlog-page-editor"'),'Legacy edit URL still opens editor: '.$name);
  }
+ // Establish the admin actor again before simulating the next, independent request.
+ wp_set_current_user(0);
+ wp_set_current_user($owner);
+ set_current_screen('dashboard');
+ $verify(current_user_can('swimlog_manage_own_events'),'Synthetic owner can manage events before POST');
  // Actual past-event POST must return to the past list, with the saved row anchored.
  $redirect=static function($url){throw new RuntimeException('CAPTURE_REDIRECT:'.$url);};add_filter('wp_redirect',$redirect);
  $set('swimlog-events',array(),array('swimlog_event_action'=>'save','event_id'=>$event,'event_name'=>'Synthetic saved past event','event_date'=>$past,'distance_value'=>100,'course_unit'=>'m','stroke'=>'FR','_wpnonce'=>wp_create_nonce('swimlog_save_event')));$target='';
  try{Events_UI::handle_event_actions();}catch(RuntimeException$e){if(0!==strpos($e->getMessage(),'CAPTURE_REDIRECT:'))throw$e;$target=substr($e->getMessage(),17);}finally{remove_filter('wp_redirect',$redirect);$redirect=null;}
+ $event_error=new ReflectionProperty(Events_UI::class,'event_action_error');$event_error->setAccessible(true);
+ $verify(!$event_error->getValue(),'Past event save accepted: '.(string)$event_error->getValue());
  // Simulate the fresh GET request after a successful POST redirect.
  foreach(array('event_form'=>null,'event_action_error'=>null)as$name=>$value){$prop=new ReflectionProperty(Events_UI::class,$name);$prop->setAccessible(true);$prop->setValue(null,$value);}
  parse_str((string)wp_parse_url($target,PHP_URL_QUERY),$q);$verify('past'===($q['view']??'')&&'swimlog-event-'.$event===wp_parse_url($target,PHP_URL_FRAGMENT),'Past save redirects to matching view and row (redirect=' . ($target ?: 'none') . ', expected date=' . $past . ', site date=' . current_time('Y-m-d') . ', is_admin=' . (int)is_admin() . ')');
