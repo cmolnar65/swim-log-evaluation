@@ -36,13 +36,14 @@ final class SwimGoalsTest extends TestCase {
 	}
 
 	public function test_single_performance_goal_uses_exact_course_and_accepts_any_stroke() {
+		$future_due_date = ( new \DateTimeImmutable( 'tomorrow', wp_timezone() ) )->format( 'Y-m-d' );
 		$goal = Swim_Goals::normalize_input( array(
 			'goal_type' => Swim_Goals::SINGLE,
 			'course_unit' => 'm',
 			'target_distance_value' => '1500',
 			'target_pace_ms' => '120000',
 			'start_date' => '2026-11-01',
-			'end_date' => '2026-12-01',
+			'end_date' => $future_due_date,
 		) );
 		$this->assertIsArray( $goal );
 		$this->assertSame( 1500, $goal['target_distance_value'] );
