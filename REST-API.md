@@ -490,6 +490,14 @@ All routes in this section require the matching app bearer write scope. They use
 
 ### Locations
 
+`GET /workouts/{id}/edit-metadata` returns current notes and the assigned location ID for the token owner's workout. It requires `workouts:write` and returns a private, no-store response. Use `PATCH /workouts/{id}` with a `notes` string to edit them or an empty string to clear them.
+
+`GET /workouts/{id}/rebuild` returns `eligible` when readable, completed FIT, CSV, GPX, or TCX sources are available. `POST` on the same route rebuilds the owner's workout from those sources, retaining its notes, location, and photo associations. Both methods require `workouts:write`. A missing or unsupported preserved source returns HTTP 409 on POST.
+
+`GET /workouts/{id}/photos` returns the owned workout's attachment IDs. `GET /workouts/{id}/photos/{photo_id}` returns a base64 preview only for an owner-authored attachment linked to that workout. Both use private, no-store API responses and omit Media Library URLs.
+
+`POST /workouts/{id}/photos` requires `workouts:write` and accepts `image` (base64 JPEG, up to 4 MiB and 2048 pixels per side) and an optional integer `replace_id` identifying a currently linked attachment. A workout can have up to three photos. `DELETE /workouts/{id}/photos/{photo_id}` removes the association and requires the same scope. Removed and replaced images stay in the Media Library. The underlying files follow the site's WordPress media URL access rules.
+
 `GET /locations` lists only the authenticated swimmer’s locations with venue names and pool measurements for workout/event selection. It omits coordinates and private location notes.
 
 `POST /locations` requires `workouts:write` and creates a location for the token-bound owner using the same validation and persistence service as the private Swim Log location form. The JSON object requires `name` and optionally accepts `pool_length` plus `pool_unit` (`m` or `yd`). Coordinates and private notes are not accepted from the app. The response returns the new owner-only location's `id`, name, and pool measurement fields with HTTP 201; it omits coordinates and notes. This scope does not permit updating or deleting locations.
@@ -508,9 +516,18 @@ All routes in this section require the matching app bearer write scope. They use
 
 `GET /planned-workouts?start=YYYY-MM-DD&end=YYYY-MM-DD` uses an inclusive start and exclusive end, limited to 366 days per request. `POST /planned-workouts` creates a plan. `PATCH /planned-workouts/{id}` updates supplied plan fields and retains omitted fields. `DELETE` uses the existing structure-history preservation rule.
 
+`GET /planned-workouts/from-swim/{id}` previews conversion of an owned recorded pool swim. It returns the prescription document, a suggested title, warnings, and a source hash. `POST` on the same route requires `planning:write` and accepts `source_hash`, `title`, and `planned_date` (today or later). It checks that the preview still matches the recording, then creates a private prescription and linked planned workout. The response contains `structure_id` and `planned_id`.
+
 Plan actions are `POST /planned-workouts/{id}/move` with `date`, `POST /duplicate` with optional `planned_date`, `POST /recurrence` with weekday numbers and `end_date` (maximum 366-day span), `POST /planned-workouts/duplicate-week` with `source_start` and `target_start`, and `PATCH /status` with a supported status. `GET /completion-candidates` lists same-day matching workouts. `PATCH /completed-workout` accepts an owned `workout_id` or `null` to clear the match. `GET /structure` returns the attached owner prescription document, or `null` when none is linked. `PATCH /structure` accepts an owned `structure_id` or `null` to link or unlink a prescription.
 
 `GET /structured-workouts?filter=active|hidden|all` lists the owner’s prescriptions. `POST /structured-workouts` accepts `title` and a validated `document`. `PATCH /structured-workouts/{id}` updates the title and/or document. `DELETE /structured-workouts/{id}` deletes only when no plan or recorded swim references it. `POST /structured-workouts/{id}/lifecycle` accepts `hide`, `unhide`, or `delete`; recorded or referenced structures remain protected by existing service rules.
+
+`GET /structured-workouts/{id}/export/{format}` returns an owner-only export with `filename` and base64 `content`. Formats are `fit`, `pdf`, and `txt`. FIT uses the same prescription validation and encoding as the WordPress editor.
+
+`POST /structured-workouts/pdf/preview` accepts a multipart PDF in `file` (10 MiB maximum) and requires `planning:write`. The response includes an owner-bound `preview_token` and candidate workouts with source lines, parsed documents, and review flags. The uploaded PDF is request-scoped. Extracted text expires after 24 hours.
+
+`POST /structured-workouts/pdf/import` requires the same scope. Submit `preview_token`, the collection `name`, integer workout sequences in `selected`, and `reviews` keyed by sequence. Each selected review includes `reviewed: "1"`, the edited `document` as a JSON string, reviewed `total` as a decimal string, and `unit` (`m` or `yd`). The server reparses the original text, validates all selected reviews and their totals, and imports them as a private collection. Success returns `plan_id` and `count` and consumes the preview.
+
 
 ### Events and race results
 

@@ -239,13 +239,31 @@ final class Importer {
 			self::forget_pending_location($uid,$import_id);return array('workout_id'=>$workout_id,'import_id'=>(int)$import_id,'attached'=>$choice==='attach','source'=>$row->source_type,'performances'=>$evaluated);
 		}catch(\Throwable $e){Database::write( 'query', 'ROLLBACK');Database::write( 'update', Database::table('imports'),array('error_message'=>substr((string)$e->getMessage(),0,2000),'updated_at'=>current_time('mysql')),array('id'=>$import_id,'user_id'=>$uid,'import_status'=>'pending'));return new \WP_Error('swimlog_import_failed',__('The pending workout could not be committed. The source remains pending for another review attempt; no normalized workout data was partially saved.','chriss-swim-training-progress-evaluation'));}
 	}
-	public static function rebuild_workout($workout_id,$uid){
+	private static function rebuild_sources( $workout_id, $owner_id ) {
+		global $wpdb;
+		$table = Database::table( 'imports' );
+		return (array) Database::read( 'get_results', $wpdb->prepare(
+			"SELECT * FROM %i WHERE workout_id=%d AND user_id=%d AND import_status='complete' AND source_type IN ('fit','csv','gpx','tcx') ORDER BY CASE WHEN source_type='fit' THEN 0 ELSE 1 END,id ASC",
+			$table, $workout_id, $owner_id
+		) );
+	}
+
+	public static function has_rebuild_sources( $workout_id, $owner_id ) {
+		$sources = self::rebuild_sources( $workout_id, $owner_id );
+		if ( ! $sources ) return false;
+		foreach ( $sources as $source ) {
+			if ( ! $source->stored_path || ! is_file( $source->stored_path ) || ! is_readable( $source->stored_path ) ) return false;
+		}
+		return true;
+	}
+
+	public static function rebuild_workout($workout_id,$uid,$preserve_metadata=false){
         $authority = Workout_Visibility::owner_error($uid); if ($authority) return $authority;
 		global $wpdb;$workout_id=absint($workout_id);$uid=absint($uid);
-		$wt=Database::table('workouts');$it=Database::table('imports');$pt=Database::table('performances');
+		$wt=Database::table('workouts');$pt=Database::table('performances');
 		$existing=Database::read( 'get_row', $wpdb->prepare("SELECT * FROM %i WHERE id=%d AND user_id=%d",$wt,$workout_id,$uid));
 		if(!$existing||(Land_Activity::is_land($existing->workout_type??'')&&!Land_Activity::authorized($uid)))return new \WP_Error('swimlog_rebuild_workout',__('Workout not found.','chriss-swim-training-progress-evaluation'));
-		$sources=Database::read( 'get_results', $wpdb->prepare("SELECT * FROM %i WHERE workout_id=%d AND user_id=%d AND import_status='complete' ORDER BY CASE WHEN source_type='fit' THEN 0 ELSE 1 END,id ASC",$it,$workout_id,$uid));
+		$sources=self::rebuild_sources($workout_id,$uid);
 		if(!$sources)return new \WP_Error('swimlog_rebuild_source',__('No completed preserved source is attached to this workout.','chriss-swim-training-progress-evaluation'));
 		$parsed_sources=array();
 		foreach($sources as$row){
@@ -260,9 +278,9 @@ final class Importer {
 		$location_id=absint($existing->location_id??0);
 		if(false===Database::write( 'query', 'START TRANSACTION'))return new \WP_Error('swimlog_rebuild_transaction',__('The rebuild transaction could not be started. No workout data was changed.','chriss-swim-training-progress-evaluation'));
 		try{
-			if(self::update_workout($workout_id,$uid,$location_id,$authority['parsed']['workout'])===false)throw new \Exception('workout update');
+			if(self::update_workout($workout_id,$uid,$location_id,$authority['parsed']['workout'],true,$preserve_metadata)===false)throw new \Exception('workout update');
 			if(!self::replace_structure($workout_id,$authority['parsed']))throw new \Exception('structure');if(false===Database::write( 'update', $wt,array('authoritative_import_id'=>(int)$authority['row']->id),array('id'=>$workout_id,'user_id'=>$uid),array('%d'),array('%d','%d')))throw new \Exception('authority metadata');
-			foreach($parsed_sources as$item){if($item===$authority)continue;if(self::supplement_workout($workout_id,$uid,$location_id,$item['parsed']['workout'])===false)throw new \Exception('workout supplement');}
+			foreach($parsed_sources as$item){if($item===$authority||$preserve_metadata)continue;if(self::supplement_workout($workout_id,$uid,$location_id,$item['parsed']['workout'])===false)throw new \Exception('workout supplement');}
 			if(false===Database::write( 'delete', $pt,array('workout_id'=>$workout_id,'user_id'=>$uid),array('%d','%d')))throw new \Exception('performances');
 			if(false===Database::write( 'query', 'COMMIT'))throw new \Exception('commit');
 		}catch(\Throwable $e){Database::write( 'query', 'ROLLBACK');return new \WP_Error('swimlog_rebuild_failed',__('The workout rebuild failed and was rolled back. The preserved sources and existing workout remain available.','chriss-swim-training-progress-evaluation'));}
@@ -438,7 +456,7 @@ final class Importer {
 	private static function persist_failed_import($uid,$source,$name,$upload,$hash,$size,$parser_version,$message,$provider='',$external=''){global $wpdb;$it=Database::table('imports');$now=current_time('mysql');$existing=Database::read( 'get_var', $wpdb->prepare("SELECT id FROM %i WHERE user_id=%d AND file_hash=%s",$it,$uid,$hash));if($existing){$ok=Database::write( 'update', $it,array('import_status'=>'failed','error_message'=>substr((string)$message,0,2000),'updated_at'=>$now),array('id'=>(int)$existing,'user_id'=>$uid));return false!==$ok;}$ok=Database::write( 'insert', $it,array('user_id'=>$uid,'workout_id'=>null,'source_type'=>$source,'source_provider'=>$provider!==''?$provider:null,'external_activity_id'=>$external!==''?$external:null,'original_filename'=>$name,'stored_filename'=>basename($upload['file']),'stored_path'=>$upload['file'],'file_hash'=>$hash,'file_size'=>$size,'parser_version'=>$parser_version,'import_status'=>'failed','error_message'=>substr((string)$message,0,2000),'imported_at'=>$now,'updated_at'=>$now));return(bool)$ok;}
 	private static function record_evaluation_error($import_id,$error){global $wpdb;$it=Database::table('imports');Database::write( 'update', $it,array('error_message'=>substr('Evaluation: '.$error->get_error_message(),0,2000),'updated_at'=>current_time('mysql')),array('id'=>(int)$import_id));}
 	private static function insert_workout($uid,$loc,$w){global $wpdb;$t=Database::table('workouts');$d=self::workout_values($uid,$loc,$w);$d['created_at']=current_time('mysql');$d['updated_at']=current_time('mysql');if(!Database::write('insert',$t,$d))return 0;$id=(int)$wpdb->insert_id;if(!Workout_Visibility::created($id,$uid))throw new \Exception('visibility');return$id;}
-	private static function update_workout($id,$uid,$loc,$w,$overwrite=true){global $wpdb;$t=Database::table('workouts');$d=self::workout_values($uid,$loc,$w);unset($d['user_id']);if(!$overwrite){foreach($d as $k=>$v){if($v===null||$v==='')unset($d[$k]);}}$d['updated_at']=current_time('mysql');return Database::write( 'update', $t,$d,array('id'=>$id,'user_id'=>$uid));}
+	private static function update_workout($id,$uid,$loc,$w,$overwrite=true,$preserve_metadata=false){global $wpdb;$t=Database::table('workouts');$d=self::workout_values($uid,$loc,$w);unset($d['user_id']);if($preserve_metadata)unset($d['notes'],$d['location_id']);if(!$overwrite){foreach($d as $k=>$v){if($v===null||$v==='')unset($d[$k]);}}$d['updated_at']=current_time('mysql');return Database::write( 'update', $t,$d,array('id'=>$id,'user_id'=>$uid));}
 	private static function supplement_workout($id,$uid,$loc,$w){global $wpdb;$t=Database::table('workouts');$d=array('updated_at'=>current_time('mysql'));if($loc)$d['location_id']=$loc;if(!empty($w['notes']))$d['notes']=$w['notes'];return Database::write( 'update', $t,$d,array('id'=>$id,'user_id'=>$uid));}
 	private static function workout_values($uid,$loc,$w){return array('user_id'=>$uid,'location_id'=>$loc?:null,'workout_type'=>$w['workout_type']??'pool','activity_environment'=>$w['activity_environment']??null,'workout_start'=>$w['workout_start'],'workout_end'=>$w['workout_end']??null,'total_distance_m'=>$w['total_distance_m']??null,'original_distance'=>$w['original_distance']??null,'original_distance_unit'=>$w['original_distance_unit']??null,'elapsed_time_ms'=>$w['elapsed_time_ms']??null,'moving_time_ms'=>$w['moving_time_ms']??null,'average_heart_rate'=>$w['average_heart_rate']??null,'max_heart_rate'=>$w['max_heart_rate']??null,'average_cadence'=>$w['average_cadence']??null,'max_cadence'=>$w['max_cadence']??null,'pool_length_m'=>$w['pool_length_m']??null,'original_pool_length'=>$w['original_pool_length']??null,'pool_length_unit'=>$w['pool_length_unit']??null,'primary_stroke'=>$w['primary_stroke']??null,'avg_swolf'=>$w['avg_swolf']??null,'equivalent_steps'=>$w['equivalent_steps']??null,'steps_active_ms'=>$w['steps_active_ms']??null,'steps_rate'=>$w['steps_rate']??null,'steps_method'=>$w['steps_method']??null,'steps_version'=>$w['steps_version']??null,'device_manufacturer'=>$w['device_manufacturer']??null,'device_model'=>$w['device_model']??null,'source_activity_id'=>$w['source_activity_id']??null,'notes'=>$w['notes']??null);}
 	private static function replace_structure($wid,$p){global $wpdb;$lt=Database::table('laps');$nt=Database::table('lengths');$tt=Database::table('trackpoints');if(Database::write( 'delete', $lt,array('workout_id'=>$wid))===false)return false;if(Database::write( 'delete', $nt,array('workout_id'=>$wid))===false)return false;if(Database::write( 'delete', $tt,array('workout_id'=>$wid))===false)return false;foreach($p['laps'] as $x){$x['workout_id']=$wid;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $lt,$x))return false;}foreach($p['lengths'] as $x){$x['workout_id']=$wid;$x['lap_id']=null;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $nt,$x))return false;}foreach(($p['trackpoints']??array()) as $x){$x['workout_id']=$wid;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $tt,$x))return false;}return true;}

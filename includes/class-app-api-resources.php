@@ -22,8 +22,24 @@ final class App_API_Resources {
 			array( 'methods' => 'PATCH', 'callback' => array( __CLASS__, 'update_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 			array( 'methods' => \WP_REST_Server::DELETABLE, 'callback' => array( __CLASS__, 'delete_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/edit-metadata', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_edit_metadata' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ),
+		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/rebuild', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_rebuild_status' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'rebuild_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+		) );
 		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/manual-document', array(
 			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'manual_workout_document' ), 'permission_callback' => $read ),
+		) );
+
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/photos', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_photos' ), 'permission_callback' => $read ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'save_workout_photo' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/photos/(?P<photo_id>\d+)', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_photo' ), 'permission_callback' => $read ),
+			array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'remove_workout_photo' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
 
 		register_rest_route( $namespace, '/locations', array(
@@ -47,6 +63,10 @@ final class App_API_Resources {
 		register_rest_route( $namespace, '/planned-workouts', array(
 			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'planned_workouts' ), 'permission_callback' => $read ),
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_planned_workout' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
+		) );
+		register_rest_route( $namespace, '/planned-workouts/from-swim/(?P<id>\d+)', array(
+			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'preview_recorded_plan' ), 'permission_callback' => $read ),
+			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_recorded_plan' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
 		) );
 		register_rest_route( $namespace, '/planned-workouts/duplicate-week', array(
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'duplicate_planned_week' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
@@ -83,6 +103,14 @@ final class App_API_Resources {
 			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'structured_workouts' ), 'permission_callback' => $read ),
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_structured_workout' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
 		) );
+		register_rest_route( $namespace, '/structured-workouts/(?P<id>\d+)/export/(?P<format>fit|pdf|txt)', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'export_structure' ), 'permission_callback' => $read,
+		) );
+		foreach ( array( 'preview' => 'preview_training_pdf', 'import' => 'import_training_pdf' ) as $action => $callback ) {
+			register_rest_route( $namespace, '/structured-workouts/pdf/' . $action, array(
+				'methods' => 'POST', 'callback' => array( __CLASS__, $callback ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ),
+			) );
+		}
 		register_rest_route( $namespace, '/structured-workouts/(?P<id>\d+)', array(
 			array( 'methods' => \WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'structured_workout' ), 'permission_callback' => $read ),
 			array( 'methods' => 'PATCH', 'callback' => array( __CLASS__, 'update_structured_workout' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
@@ -236,6 +264,41 @@ final class App_API_Resources {
 		), 201 );
 	}
 
+	public static function workout_edit_metadata( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		$workout = Workout::get_for_user( absint( $request['id'] ), self::owner() );
+		if ( ! $workout ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		return self::response( array(
+			'notes' => (string) ( $workout->notes ?? '' ),
+			'location_id' => empty( $workout->location_id ) ? null : (int) $workout->location_id,
+		) );
+	}
+
+	public static function workout_rebuild_status( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		$id = absint( $request['id'] );
+		$owner = self::owner();
+		if ( ! Workout::get_for_user( $id, $owner ) ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		return self::response( array( 'eligible' => Importer::has_rebuild_sources( $id, $owner ) ) );
+	}
+
+	public static function rebuild_workout( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		$id = absint( $request['id'] );
+		$owner = self::owner();
+		if ( ! Workout::get_for_user( $id, $owner ) ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		$result = Importer::rebuild_workout( $id, $owner, true );
+		if ( is_wp_error( $result ) ) {
+			if ( in_array( $result->get_error_code(), array( 'swimlog_rebuild_source', 'swimlog_source_missing' ), true ) ) {
+				return self::error( 'swimlog_rebuild_unavailable', __( 'No usable preserved source is available.', 'chriss-swim-training-progress-evaluation' ), 409 );
+			}
+			return self::service_error( $result );
+		}
+		return self::response( $result );
+	}
+
 	public static function manual_workout_document( $request ) {
 		$id = absint( $request->get_param( 'id' ) );
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-manual-workout.php';
@@ -271,6 +334,97 @@ final class App_API_Resources {
 		$location = Location::get_for_user( $id, self::owner() );
 		if ( ! $location ) return self::error( 'swimlog_location_save', __( 'The location could not be loaded after saving.', 'chriss-swim-training-progress-evaluation' ), 500 );
 		return self::response( array( 'id' => (int) $location->id, 'name' => (string) $location->name, 'pool_length' => null === $location->pool_length ? null : (float) $location->pool_length, 'pool_unit' => null === $location->pool_unit ? null : (string) $location->pool_unit, 'pool_length_m' => null === $location->pool_length_m ? null : (float) $location->pool_length_m ), 201 );
+	}
+
+	private const PHOTO_MAX_BYTES = 4194304;
+
+	private static function photo_ids( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		$id = absint( $request['id'] );
+		$owner = self::owner();
+		if ( ! Workout::get_for_user( $id, $owner ) ) {
+			return self::error( 'swimlog_photo_workout', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		}
+		return array_values( array_filter( Workout::photos( $id, $owner ), static function ( $photo ) use ( $owner ) {
+			return $owner === (int) get_post_field( 'post_author', $photo ) && wp_attachment_is_image( $photo );
+		} ) );
+	}
+
+	public static function workout_photos( $request ) {
+		$ids = self::photo_ids( $request );
+		return is_wp_error( $ids ) ? $ids : self::response( array( 'photo_ids' => $ids ) );
+	}
+
+	public static function workout_photo( $request ) {
+		$ids = self::photo_ids( $request );
+		if ( is_wp_error( $ids ) ) return $ids;
+		$photo = absint( $request['photo_id'] );
+		if ( ! in_array( $photo, $ids, true ) ) return self::error( 'swimlog_photo_missing', __( 'Photo not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$path = get_attached_file( $photo, true );
+		// Use the WordPress thumbnail when available to bound response size.
+		$metadata = wp_get_attachment_metadata( $photo );
+		if ( $path && ! empty( $metadata['sizes']['thumbnail']['file'] ) ) {
+			$thumbnail = dirname( $path ) . '/' . wp_basename( $metadata['sizes']['thumbnail']['file'] );
+			if ( is_readable( $thumbnail ) ) $path = $thumbnail;
+		}
+		$size = $path && is_readable( $path ) ? filesize( $path ) : false;
+		if ( ! $size || $size > self::PHOTO_MAX_BYTES ) return self::error( 'swimlog_photo_unavailable', __( 'Photo preview unavailable.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$bytes = file_get_contents( $path, false, null, 0, self::PHOTO_MAX_BYTES + 1 );
+		if ( false === $bytes || strlen( $bytes ) > self::PHOTO_MAX_BYTES ) return self::error( 'swimlog_photo_unavailable', __( 'Photo preview unavailable.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		return self::response( array( 'image' => base64_encode( $bytes ) ) );
+	}
+
+	public static function save_workout_photo( $request ) {
+		$ids = self::photo_ids( $request );
+		if ( is_wp_error( $ids ) ) return $ids;
+		$payload = self::json_payload( $request, array( 'image', 'replace_id' ), array( 'image' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		$replace = $payload['replace_id'] ?? null;
+		$position = null === $replace ? false : array_search( $replace, $ids, true );
+		if ( ( null !== $replace && false === $position ) || ( null === $replace && count( $ids ) >= 3 ) ) {
+			return self::error( 'swimlog_photo_conflict', __( 'Refresh the photos before changing them.', 'chriss-swim-training-progress-evaluation' ), 409 );
+		}
+		$encoded = $payload['image'];
+		$bytes = is_string( $encoded ) && strlen( $encoded ) <= 4 * (int) ceil( self::PHOTO_MAX_BYTES / 3 ) ? base64_decode( $encoded, true ) : false;
+		$image = $bytes && strlen( $bytes ) <= self::PHOTO_MAX_BYTES ? @getimagesizefromstring( $bytes ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Invalid image input is handled below.
+		if ( ! $image || IMAGETYPE_JPEG !== $image[2] || $image[0] > 2048 || $image[1] > 2048 ) {
+			return self::error( 'swimlog_photo_invalid', __( 'Upload a JPEG up to 4 MiB and 2048 pixels per side.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$temp = wp_tempnam( 'swimlog-photo.jpg' );
+		if ( ! $temp || strlen( $bytes ) !== file_put_contents( $temp, $bytes ) ) {
+			if ( $temp ) wp_delete_file( $temp );
+			return self::error( 'swimlog_photo_upload', __( 'Could not stage the photo.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		}
+		$photo = media_handle_sideload( array( 'name' => 'swimlog-' . wp_generate_uuid4() . '.jpg', 'tmp_name' => $temp, 'size' => strlen( $bytes ), 'error' => UPLOAD_ERR_OK ), 0, __( 'Workout photo', 'chriss-swim-training-progress-evaluation' ), array( 'post_author' => self::owner() ) );
+		if ( file_exists( $temp ) ) wp_delete_file( $temp );
+		if ( is_wp_error( $photo ) ) return self::service_error( $photo );
+		$current = self::photo_ids( $request );
+		if ( $current !== $ids ) {
+			wp_delete_attachment( $photo, true );
+			return self::error( 'swimlog_photo_conflict', __( 'Refresh the photos before changing them.', 'chriss-swim-training-progress-evaluation' ), 409 );
+		}
+		if ( false === $position ) $ids[] = (int) $photo; else $ids[$position] = (int) $photo;
+		$result = Workout::set_photos( absint( $request['id'] ), self::owner(), $ids );
+		if ( is_wp_error( $result ) || self::photo_ids( $request ) !== $ids ) {
+			wp_delete_attachment( $photo, true );
+			return self::error( 'swimlog_photo_save', __( 'Could not attach the photo.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		}
+		return self::response( array( 'photo_ids' => $ids ), 201 );
+	}
+
+	public static function remove_workout_photo( $request ) {
+		$ids = self::photo_ids( $request );
+		if ( is_wp_error( $ids ) ) return $ids;
+		$photo = absint( $request['photo_id'] );
+		if ( ! in_array( $photo, $ids, true ) ) return self::error( 'swimlog_photo_missing', __( 'Photo not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$ids = array_values( array_diff( $ids, array( $photo ) ) );
+		$result = Workout::set_photos( absint( $request['id'] ), self::owner(), $ids );
+		if ( is_wp_error( $result ) ) return self::service_error( $result );
+		if ( self::photo_ids( $request ) !== $ids ) return self::error( 'swimlog_photo_save', __( 'Could not remove the photo.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		return self::response( array( 'photo_ids' => $ids ) );
 	}
 
 	public static function update_workout( $request ) {
@@ -493,6 +647,27 @@ final class App_API_Resources {
 		return $row ? self::response( self::planned_projection( $row ), 201 ) : self::error( 'swimlog_planned_workout_not_found', __( 'Planned workout not found after duplication.', 'chriss-swim-training-progress-evaluation' ), 404 );
 	}
 
+	public static function preview_recorded_plan( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-recorded-workout-structure.php';
+		$result = Recorded_Workout_Structure::preview( absint( $request['id'] ), self::owner() );
+		return is_wp_error( $result ) ? self::service_error( $result ) : self::response( $result );
+	}
+
+	public static function create_recorded_plan( $request ) {
+		$fields = array( 'source_hash', 'title', 'planned_date' );
+		$payload = self::json_payload( $request, $fields, $fields );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! is_string( $payload['source_hash'] ) || ! is_string( $payload['title'] ) || ! self::valid_iso_date( $payload['planned_date'] ) ) {
+			return self::error( 'swimlog_api_recorded_plan', __( 'Provide a preview hash, a title, and a valid planned date.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-recorded-workout-structure.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout-export.php';
+		$result = Recorded_Workout_Structure::confirm( absint( $request['id'] ), self::owner(), $payload['source_hash'], $payload['title'], $payload['planned_date'] );
+		return is_wp_error( $result ) ? self::service_error( $result ) : self::response( $result, 201 );
+	}
+
 	public static function duplicate_planned_week( $request ) {
 		$payload = self::action_payload( $request, array( 'source_start', 'target_start' ), array( 'source_start', 'target_start' ) );
 		if ( is_wp_error( $payload ) ) return $payload;
@@ -597,6 +772,69 @@ final class App_API_Resources {
 		if ( is_wp_error( $locked ) ) return self::service_error( $locked );
 		if ( is_wp_error( $history ) ) return self::service_error( $history );
 		return array_merge( $item, array( 'hidden' => (bool) $hidden, 'locked' => (bool) $locked, 'has_history' => (bool) $history ) );
+	}
+
+	public static function export_structure( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout-store.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout-export.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-structured-workout-fit.php';
+		$id = absint( $request['id'] );
+		$item = Structured_Workout_Store::get( $id, self::owner() );
+		if ( is_wp_error( $item ) ) return self::service_error( $item, 404 );
+		$format = $request['format'];
+		if ( 'fit' === $format ) $bytes = Structured_Workout_FIT::encode( $item['title'], $item['document'] );
+		elseif ( 'pdf' === $format ) $bytes = Structured_Workout_Export::pdf( $item['title'], $item['document'] );
+		else $bytes = Structured_Workout_Export::text( $item['title'], $item['document'] );
+		if ( is_wp_error( $bytes ) ) return self::service_error( $bytes );
+		return self::response( array( 'filename' => 'swim-workout-' . $id . '.' . $format, 'content' => base64_encode( $bytes ) ) );
+	}
+
+	private static function load_training_pdf_services() {
+		foreach ( array( 'structured-workout', 'structured-workout-store', 'training-plan-collection', 'training-plan-pdf', 'training-plan-parser', 'training-plan-review', 'training-plan-bulk-import' ) as $service ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-' . $service . '.php';
+		}
+	}
+
+	public static function preview_training_pdf( $request ) {
+		self::load_training_pdf_services();
+		$files = $request->get_file_params();
+		$preview = Training_Plan_PDF::extract( $files['file'] ?? array() );
+		if ( is_wp_error( $preview ) ) return self::service_error( $preview );
+		$parsed = Training_Plan_Parser::parse( $preview['text'] );
+		if ( is_wp_error( $parsed ) ) return self::service_error( $parsed );
+		$token = wp_generate_password( 32, false, false );
+		$key = 'swimlog_pdf_' . self::owner() . '_' . $token;
+		if ( ! set_transient( $key, $preview, DAY_IN_SECONDS ) ) {
+			return self::error( 'swimlog_pdf_preview_save', __( 'Could not save the preview.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		}
+		$workouts = array_map( static function ( $candidate ) {
+			$candidate['review'] = Training_Plan_Review::assess( $candidate );
+			return $candidate;
+		}, $parsed['workouts'] );
+		return self::response( array( 'preview_token' => $token, 'workouts' => $workouts ) );
+	}
+
+	public static function import_training_pdf( $request ) {
+		$fields = array( 'preview_token', 'name', 'selected', 'reviews' );
+		$payload = self::json_payload( $request, $fields, $fields );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! is_string( $payload['preview_token'] ) || ! preg_match( '/^[a-zA-Z0-9]{32}$/D', $payload['preview_token'] ) ||
+			! is_string( $payload['name'] ) || ! is_array( $payload['selected'] ) || ! is_array( $payload['reviews'] ) ) {
+			return self::error( 'swimlog_pdf_input', __( 'Invalid PDF review input.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		$key = 'swimlog_pdf_' . self::owner() . '_' . $payload['preview_token'];
+		$preview = get_transient( $key );
+		if ( ! is_array( $preview ) || empty( $preview['text'] ) ) {
+			return self::error( 'swimlog_pdf_expired', __( 'Upload the PDF again to start a new review.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		}
+		self::load_training_pdf_services();
+		$parsed = Training_Plan_Parser::parse( $preview['text'] );
+		if ( is_wp_error( $parsed ) ) return self::service_error( $parsed );
+		$result = Training_Plan_Bulk_Import::run( self::owner(), $payload['name'], $parsed, $payload['selected'], hash( 'sha256', $preview['text'] ), $payload['reviews'] );
+		if ( is_wp_error( $result ) ) return self::service_error( $result, 'swimlog_bulk_duplicate' === $result->get_error_code() ? 409 : 400 );
+		delete_transient( $key );
+		return self::response( $result, 201 );
 	}
 
 	public static function structured_workouts( $request ) {
