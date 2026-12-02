@@ -41,9 +41,9 @@ try{
  set_current_screen('dashboard');
  $verify(current_user_can('swimlog_manage_own_events'),'Synthetic owner can manage events before POST');
  // Actual past-event POST must return to the past list, with the saved row anchored.
- $redirect=static function($url){throw new RuntimeException('CAPTURE_REDIRECT:'.$url);};add_filter('wp_redirect',$redirect);
+ $redirect=static function($url){throw new RuntimeException('CAPTURE_REDIRECT:'.$url);};add_filter('wp_redirect',$redirect,PHP_INT_MIN);
  $set('swimlog-events',array(),array('swimlog_event_action'=>'save','event_id'=>$event,'event_name'=>'Synthetic saved past event','event_date'=>$past,'distance_value'=>100,'course_unit'=>'m','stroke'=>'FR','_wpnonce'=>wp_create_nonce('swimlog_save_event')));$target='';
- try{Events_UI::handle_event_actions();}catch(RuntimeException$e){if(0!==strpos($e->getMessage(),'CAPTURE_REDIRECT:'))throw$e;$target=substr($e->getMessage(),17);}finally{remove_filter('wp_redirect',$redirect);$redirect=null;}
+ try{Events_UI::handle_event_actions();}catch(RuntimeException$e){if(0!==strpos($e->getMessage(),'CAPTURE_REDIRECT:'))throw$e;$target=substr($e->getMessage(),17);}finally{remove_filter('wp_redirect',$redirect,PHP_INT_MIN);$redirect=null;}
  $submitted=new ReflectionProperty(Events_UI::class,'event_form');$submitted->setAccessible(true);
  $saved=Event::get_for_user($event,$owner);
  $verify('Synthetic saved past event'===($saved->event_name??''),'Synthetic event persisted after POST (page=' . ($_GET['page']??'missing') . ', action=' . ($_POST['swimlog_event_action']??'missing') . ', form=' . (is_array($submitted->getValue())?'captured':'missing') . ')');
@@ -76,7 +76,7 @@ try{
  foreach($fixtures as$name=>$html)echo 'SWIMLOG_PRESENTATION_'.$name.'_HTML_BASE64='.base64_encode($html)."\n";
  WP_CLI::success('Hierarchy, dates, status and empty-state integration passed '.$checks.' assertions.');
 }finally{
- if($http)remove_filter('pre_http_request',$http,10);if($redirect)remove_filter('wp_redirect',$redirect);wp_set_current_user($users['owner']??0);if(isset($users['owner']))Sync::configure(array());
+ if($http)remove_filter('pre_http_request',$http,10);if($redirect)remove_filter('wp_redirect',$redirect,PHP_INT_MIN);wp_set_current_user($users['owner']??0);if(isset($users['owner']))Sync::configure(array());
  if(isset($ids['workout']))Workout::delete($ids['workout'],$users['owner']);if(isset($ids['event']))Event::delete($ids['event'],$users['owner']);if(isset($ids['location']))Location::delete($ids['location'],$users['owner']);if(isset($ids['plan']))Plans::delete($ids['plan'],$users['owner']);if(isset($ids['structure']))wp_delete_post($ids['structure'],true);
  require_once ABSPATH.'wp-admin/includes/user.php';foreach($users as$id)wp_delete_user($id);foreach($options as$key=>$value)update_option($key,$value);$_GET=$get;$_POST=$post;$_REQUEST=$request;$GLOBALS['current_screen']=$screen;wp_set_current_user($old_user);
 }
