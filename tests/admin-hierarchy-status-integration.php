@@ -20,7 +20,7 @@ try{
  $first=UI::datetime_text('2026-11-01 07:30:00',true);$second=UI::datetime_text('2026-11-01 08:30:00',true);
  $verify(false!==strpos($first,'01:30')&&false!==strpos($first,'UTC-06:00')&&false!==strpos($second,'01:30')&&false!==strpos($second,'UTC-07:00'),'Known UTC repeated DST hours display their actual offsets');
  $verify('—'===UI::date_text('2026-02-30')&&'—'===UI::datetime_text('invalid')&&'—'===UI::timestamp_text(0),'Invalid/missing dates do not invent a timestamp');
- $today=wp_date('Y-m-d');$future=wp_date('Y-m-d',time()+86400);$past=wp_date('Y-m-d',time()-86400);
+ $today=wp_date('Y-m-d');$future=wp_date('Y-m-d',time()+86400);$past=wp_date('Y-m-d',time()-172800);
  $event=Event::save($owner,array('event_name'=>'Synthetic upcoming event','event_date'=>$future,'distance_value'=>100,'course_unit'=>'m','stroke'=>'FR'));$verify(!is_wp_error($event),'Create event');$ids['event']=$event;
  $loc=Location::save($owner,array('name'=>'Synthetic pool location','pool_length'=>25,'pool_unit'=>'m'));$verify(!is_wp_error($loc),'Create location');$ids['location']=$loc;
  $plan=Plans::save($owner,array('title'=>'Synthetic future plan','planned_date'=>$future,'workout_type'=>'pool'));$verify(!is_wp_error($plan),'Create plan');$ids['plan']=$plan;
@@ -41,7 +41,7 @@ try{
  try{Events_UI::handle_event_actions();}catch(RuntimeException$e){if(0!==strpos($e->getMessage(),'CAPTURE_REDIRECT:'))throw$e;$target=substr($e->getMessage(),17);}finally{remove_filter('wp_redirect',$redirect);$redirect=null;}
  // Simulate the fresh GET request after a successful POST redirect.
  foreach(array('event_form'=>null,'event_action_error'=>null)as$name=>$value){$prop=new ReflectionProperty(Events_UI::class,$name);$prop->setAccessible(true);$prop->setValue(null,$value);}
- parse_str((string)wp_parse_url($target,PHP_URL_QUERY),$q);$verify('past'===($q['view']??'')&&'swimlog-event-'.$event===wp_parse_url($target,PHP_URL_FRAGMENT),'Past save redirects to matching view and row');
+ parse_str((string)wp_parse_url($target,PHP_URL_QUERY),$q);$verify('past'===($q['view']??'')&&'swimlog-event-'.$event===wp_parse_url($target,PHP_URL_FRAGMENT),'Past save redirects to matching view and row (redirect=' . ($target ?: 'none') . ', expected date=' . $past . ', site date=' . current_time('Y-m-d') . ', is_admin=' . (int)is_admin() . ')');
  $set('swimlog-events',$q);$fixtures['PAST']=$render(array(Events_UI::class,'events'));$verify(false!==strpos($fixtures['PAST'],'Synthetic saved past event'),'Saved past event is visible after redirect');
  $set('swimlog-events');$filtered=$render(array(Events_UI::class,'events'));$verify(false!==strpos($filtered,'No events match this view.')&&false!==strpos($filtered,'Clear filters'),'Empty event view offers full-history recovery');
  $set('swimlog-workouts');$fixtures['EMPTY']=$render(array(Workouts_UI::class,'workouts'));$verify(false!==strpos($fixtures['EMPTY'],'No recorded activities yet.'),'Genuinely empty account has first-use guidance');
