@@ -222,7 +222,8 @@ final class Importer {
 		if(!is_file($row->stored_path))return new \WP_Error('swimlog_source_missing',__('The preserved source file could not be found.','chriss-swim-training-progress-evaluation'));
 		$parsed=self::parse_source($row->source_type,$row->stored_path);if(is_wp_error($parsed))return $parsed;$v=self::validate($parsed);if(is_wp_error($v))return $v;
 		$candidate_id=(int)$row->workout_id;if($choice==='attach'){$classification=self::classify_match($uid,$parsed['workout']);if($classification['status']==='none'||(int)$classification['workout']->id!==$candidate_id)return new \WP_Error('swimlog_pending_changed',__('The candidate workout no longer qualifies for attachment. Review the upload again.','chriss-swim-training-progress-evaluation'));}
-		Database::write( 'query', 'START TRANSACTION');try{
+		if ( false === Database::write( 'query', 'START TRANSACTION' ) ) return new \WP_Error( 'swimlog_import_failed', 'Could not start the import transaction.' );
+		try{
 			$workout_id=$choice==='attach'?$candidate_id:self::insert_workout($uid,$location_id,$parsed['workout']);if(!$workout_id)throw new \Exception('workout');
 			$it=Database::table('imports');$has_fit=(bool)Database::read( 'get_var', $wpdb->prepare("SELECT id FROM %i WHERE workout_id=%d AND source_type='fit' AND import_status='complete'",$it,$workout_id));
 			if($row->source_type==='fit'&&$choice==='separate'){if(!self::replace_structure($workout_id,$parsed))throw new \Exception('structure');}
@@ -234,7 +235,7 @@ final class Importer {
 			}
 			elseif($choice==='separate'||!$has_fit){if(!self::replace_structure($workout_id,$parsed))throw new \Exception('structure');if($choice==='attach'&&self::update_workout($workout_id,$uid,$location_id,$parsed['workout'],false)===false)throw new \Exception('workout update');}
 			else if(self::supplement_workout($workout_id,$uid,$location_id,$parsed['workout'])===false)throw new \Exception('workout supplement');
-			if(Database::write( 'update', $it,array('workout_id'=>$workout_id,'import_status'=>'complete','updated_at'=>current_time('mysql'),'error_message'=>null),array('id'=>$import_id,'user_id'=>$uid))===false)throw new \Exception('import completion');if(Database::write( 'query', 'COMMIT')===false)throw new \Exception('commit');
+			if(1!==Database::write( 'update', $it,array('workout_id'=>$workout_id,'import_status'=>'complete','updated_at'=>current_time('mysql'),'error_message'=>null),array('id'=>$import_id,'user_id'=>$uid,'import_status'=>'pending')))throw new \Exception('import completion');if(Database::write( 'query', 'COMMIT')===false)throw new \Exception('commit');
 			require_once SWIMLOG_EVALUATION_DIR.'includes/class-evaluator.php';$evaluated=Land_Activity::is_land($parsed['workout']['workout_type']??'pool')?0:Evaluator::evaluate_workout($workout_id,$uid);if(is_wp_error($evaluated)){self::record_evaluation_error($import_id,$evaluated);return $evaluated;}
 			self::forget_pending_location($uid,$import_id);return array('workout_id'=>$workout_id,'import_id'=>(int)$import_id,'attached'=>$choice==='attach','source'=>$row->source_type,'performances'=>$evaluated);
 		}catch(\Throwable $e){Database::write( 'query', 'ROLLBACK');Database::write( 'update', Database::table('imports'),array('error_message'=>substr((string)$e->getMessage(),0,2000),'updated_at'=>current_time('mysql')),array('id'=>$import_id,'user_id'=>$uid,'import_status'=>'pending'));return new \WP_Error('swimlog_import_failed',__('The pending workout could not be committed. The source remains pending for another review attempt; no normalized workout data was partially saved.','chriss-swim-training-progress-evaluation'));}

@@ -347,6 +347,9 @@ The response is private, owner-scoped, and uses `Cache-Control: private, no-stor
 
 ## GET /calendar
 
+An authorized Android app connection can request its own land workouts and summary fields with `include_land=1`. The `includes_land` response flag confirms whether the records and totals include land activities. Each weekly bucket includes counts, known distance totals in meters, and distance sample counts by activity. Linked nonpreferred duplicate workouts are excluded from the totals.
+
+
 Returns the private calendar model for an inclusive local date range.
 
 | Parameter | Required | Values/default |
@@ -486,9 +489,17 @@ All routes in this section require the matching app bearer write scope. They use
 
 `POST /workouts/import` accepts `multipart/form-data` with exactly one `file` part and requires the app token's `workouts:write` scope. It calls the existing private workout importer, preserving its per-account allowed-type settings, validation, source preservation, workout matching, and duplicate detection. Supported filename extensions are `.fit`, `.csv`, `.gpx`, `.tcx`, `.zip`, and `.gz`; archives must contain exactly one supported workout file. The uploaded file and expanded archive content may not exceed 10 MB. The original filename and workout payload are not returned. A new import returns HTTP 201 with `status: imported`; a repeated file or already-imported provider activity returns HTTP 200 with `status: duplicate`, so an Android retry after a lost response is safe. A plausible existing-workout match returns HTTP 202 with `status: review_required` and the owner-scoped import ID; the source is preserved for review. Transient import contention or persistence failures return HTTP 503 so the client can retry the same file; existing file-hash duplicate detection makes that retry safe. Successful and duplicate responses are private and no-store.
 
+`GET /workouts/import-reviews` lists the owner's uploads waiting for review. `GET /workouts/import-reviews/{id}` adds a limited incoming-workout summary for comparison. `POST` to that review accepts a `choice` of `attach` or `separate`, with an optional owned `location_id`. These routes require `workouts:write`. They omit raw files and stored paths.
+
+`GET /training-plan-collections` lists the owner's recent private imported collections. `GET /training-plan-collections/{id}/schedule` returns the member prescriptions and their scheduling status. `POST` to that route requires `planning:write` and accepts `assignments`, an object keyed by prescription ID with ISO calendar dates. It returns the created `planned_ids`.
+
 `GET /workouts/{id}/manual-document` returns the source document only for an owner’s manual pool workout. `PATCH /workouts/{id}` accepts either `{"document": {...}}` for an owner’s manual pool workout or a subset of `location_id` and `notes` for any owned workout. Imported workout source fields cannot be rewritten. `DELETE /workouts/{id}` removes only the owner’s selected workout through the existing cleanup service.
 
 ### Locations
+
+`GET /workouts/{id}/source-history` requires `imports:read` and lists an owned workout's import types, import dates, statuses, and whether each import is authoritative. Filenames, paths, and source content are omitted.
+
+`GET /workouts/{id}/associations` returns the matched plan and its linked prescription, if present. `POST` requires `planning:write` and accepts `kind` (`plan` or `structure`), integer `plan_id`, and integer `structure_id` when unlinking a prescription. A changed association returns HTTP 409. Unlinking retains the underlying records and uses the same history protections as the WordPress editor.
 
 `GET /workouts/{id}/edit-metadata` returns current notes and the assigned location ID for the token owner's workout. It requires `workouts:write` and returns a private, no-store response. Use `PATCH /workouts/{id}` with a `notes` string to edit them or an empty string to clear them.
 

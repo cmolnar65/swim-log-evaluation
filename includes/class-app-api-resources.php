@@ -23,6 +23,27 @@ final class App_API_Resources {
 			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'preview_regeneration' ), 'permission_callback' => $read ),
 			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'apply_regeneration' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
 		) );
+		register_rest_route( $namespace, '/workouts/import-reviews', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'pending_uploads' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ),
+		) );
+		register_rest_route( $namespace, '/workouts/import-reviews/(?P<id>\d+)', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'pending_upload' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'resolve_upload' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+		) );
+		register_rest_route( $namespace, '/training-plan-collections', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'training_collections' ), 'permission_callback' => $read,
+		) );
+		register_rest_route( $namespace, '/training-plan-collections/(?P<id>\d+)/schedule', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'training_collection_workouts' ), 'permission_callback' => $read ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'schedule_training_collection' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
+		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/source-history', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_sources' ), 'permission_callback' => array( __CLASS__, 'workout_sources_permission' ),
+		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/associations', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_associations' ), 'permission_callback' => $read ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'unlink_workout_association' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
+		) );
 		register_rest_route( $namespace, '/workouts', array(
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
@@ -274,6 +295,148 @@ final class App_API_Resources {
 		$linked = $result['linked'];
 		$saved = Structured_Workout_Store::save( self::owner(), $linked['title'], $result['parsed']['document'], $linked['id'] );
 		return is_wp_error( $saved ) ? self::service_error( $saved ) : self::response( array( 'structure_id' => (int) $saved ) );
+	}
+
+	private static function upload_review_summary( $row ) {
+		return array(
+			'id' => (int) $row->id,
+			'source' => (string) $row->source_type,
+			'existing' => array(
+				'id' => (int) $row->workout_id, 'start' => $row->candidate_start, 'type' => $row->candidate_type,
+				'distance_m' => $row->candidate_distance_m, 'duration_ms' => $row->candidate_elapsed_ms,
+			),
+		);
+	}
+
+	public static function pending_uploads() {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		return self::response( array( 'reviews' => array_map( array( __CLASS__, 'upload_review_summary' ), (array) Importer::pending_all_for_user( self::owner() ) ) ) );
+	}
+
+	public static function pending_upload( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		$row = Importer::pending_for_user( absint( $request['id'] ), self::owner() );
+		if ( ! $row ) return self::error( 'swimlog_pending_not_found', 'Pending upload not found.', 404 );
+		if ( ! $row->stored_path || ! is_readable( $row->stored_path ) ) return self::error( 'swimlog_pending_source', 'The preserved upload is unavailable.', 409 );
+		$parsed = Importer::parse_source( $row->source_type, $row->stored_path );
+		if ( is_wp_error( $parsed ) ) return self::error( 'swimlog_pending_parse', 'The preserved upload could not be read.', 422 );
+		$workout = $parsed['workout'] ?? array();
+		$result = self::upload_review_summary( $row );
+		$result['incoming'] = array( 'start' => $workout['workout_start'] ?? null, 'type' => $workout['workout_type'] ?? null, 'distance_m' => $workout['total_distance_m'] ?? null, 'duration_ms' => $workout['elapsed_time_ms'] ?? null );
+		return self::response( $result );
+	}
+
+	public static function resolve_upload( $request ) {
+		$payload = self::json_payload( $request, array( 'choice', 'location_id' ), array( 'choice' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! in_array( $payload['choice'], array( 'attach', 'separate' ), true ) ) return self::error( 'swimlog_pending_choice', 'Choose attach or separate.', 400 );
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-importer.php';
+		$id = absint( $request['id'] );
+		$row = Importer::pending_for_user( $id, self::owner() );
+		if ( ! $row ) return self::error( 'swimlog_pending_not_found', 'Pending upload not found.', 404 );
+		if ( isset( $payload['location_id'] ) && ( ! is_int( $payload['location_id'] ) || $payload['location_id'] < 1 ) ) {
+			return self::error( 'swimlog_pending_location', 'Choose a valid location.', 400 );
+		}
+		$location = $payload['location_id'] ?? Importer::pending_location( self::owner(), $id );
+		if ( ! $location && 'attach' === $payload['choice'] ) $location = absint( $row->candidate_location_id );
+		$result = Importer::resolve_pending( $id, self::owner(), $payload['choice'], $location );
+		if ( is_wp_error( $result ) ) return self::error( 'swimlog_pending_conflict', 'The upload could not be resolved. Refresh the review before trying again.', 409 );
+		return self::response( array( 'workout_id' => (int) $result['workout_id'], 'attached' => (bool) $result['attached'] ) );
+	}
+
+	public static function training_collections() {
+		self::load_training_pdf_services();
+		$posts = get_posts( array( 'post_type' => Training_Plan_Collection::post_types(), 'author' => self::owner(), 'post_status' => 'private', 'posts_per_page' => 100 ) );
+		return self::response( array( 'collections' => array_map( static function ( $post ) {
+			return array( 'id' => (int) $post->ID, 'title' => $post->post_title );
+		}, $posts ) ) );
+	}
+
+	public static function training_collection_workouts( $request ) {
+		self::load_training_pdf_services();
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-planned-structure-link.php';
+		$id = absint( $request['id'] );
+		$owner = self::owner();
+		$plan = Training_Plan_Collection::get( $id, $owner );
+		if ( is_wp_error( $plan ) ) return self::service_error( $plan, 404 );
+		$workouts = Training_Plan_Collection::workouts( $owner, $id );
+		if ( is_wp_error( $workouts ) ) return self::service_error( $workouts );
+		return self::response( array( 'title' => $plan->post_title, 'workouts' => array_map( static function ( $post ) {
+			return array( 'id' => (int) $post->ID, 'title' => $post->post_title, 'scheduled' => (bool) get_post_meta( $post->ID, Planned_Structure_Link::META_KEY, true ) );
+		}, $workouts ) ) );
+	}
+
+	public static function schedule_training_collection( $request ) {
+		$payload = self::json_payload( $request, array( 'assignments' ), array( 'assignments' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		self::load_training_pdf_services();
+		foreach ( array( 'planned-workout', 'planned-structure-link', 'training-plan-scheduler' ) as $service ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-' . $service . '.php';
+		}
+		$result = Training_Plan_Scheduler::schedule( self::owner(), absint( $request['id'] ), $payload['assignments'] );
+		return is_wp_error( $result ) ? self::service_error( $result ) : self::response( array( 'planned_ids' => $result ), 201 );
+	}
+
+	public static function workout_sources_permission( $request ) {
+		return self::scope_permission( $request, 'imports:read' );
+	}
+
+	public static function workout_sources( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		$owner = self::owner();
+		$id = absint( $request['id'] );
+		$workout = Workout::get_for_user( $id, $owner );
+		if ( ! $workout ) return self::error( 'swimlog_workout_not_found', 'Workout not found.', 404 );
+		$authoritative = absint( $workout->authoritative_import_id ?? 0 );
+		$sources = array_map( static function ( $row ) use ( $authoritative ) {
+			return array( 'type' => (string) $row->source_type, 'status' => (string) $row->import_status,
+				'imported_at' => $row->imported_at, 'authoritative' => $authoritative === (int) $row->id );
+		}, (array) Workout::imports( $id, $owner ) );
+		return self::response( array( 'workout_source' => (string) $workout->source_type, 'sources' => $sources ) );
+	}
+
+	private static function recorded_associations( $id ) {
+		foreach ( array( 'workout', 'planned-workout', 'structured-workout-store', 'planned-structure-link' ) as $service ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-' . $service . '.php';
+		}
+		$owner = self::owner();
+		if ( ! Workout::get_for_user( $id, $owner ) ) return self::error( 'swimlog_workout_not_found', 'Workout not found.', 404 );
+		$plan = Planned_Workout::for_completed_workout( $id, $owner );
+		if ( is_wp_error( $plan ) ) return $plan;
+		$structure = $plan ? Planned_Structure_Link::for_plan( $plan->id, $owner ) : null;
+		if ( is_wp_error( $structure ) ) return $structure;
+		return array( 'plan' => $plan, 'structure' => $structure );
+	}
+
+	public static function workout_associations( $request ) {
+		$links = self::recorded_associations( absint( $request['id'] ) );
+		if ( is_wp_error( $links ) ) return self::service_error( $links );
+		$plan = $links['plan'];
+		$structure = $links['structure'];
+		return self::response( array(
+			'plan' => $plan ? array( 'id' => (int) $plan->id, 'title' => $plan->title ) : null,
+			'structure' => $structure ? array( 'id' => (int) $structure['id'], 'title' => $structure['title'] ) : null,
+		) );
+	}
+
+	public static function unlink_workout_association( $request ) {
+		$payload = self::json_payload( $request, array( 'kind', 'plan_id', 'structure_id' ), array( 'kind', 'plan_id' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! in_array( $payload['kind'], array( 'plan', 'structure' ), true ) || ! is_int( $payload['plan_id'] ) ) {
+			return self::error( 'swimlog_association_input', 'Invalid association selection.', 400 );
+		}
+		$links = self::recorded_associations( absint( $request['id'] ) );
+		if ( is_wp_error( $links ) ) return self::service_error( $links );
+		$plan = $links['plan'];
+		if ( ! $plan || (int) $plan->id !== $payload['plan_id'] ||
+			( 'structure' === $payload['kind'] && (int) ( $links['structure']['id'] ?? 0 ) !== ( $payload['structure_id'] ?? -1 ) ) ) {
+			return self::error( 'swimlog_association_conflict', 'The association changed. Reload the workout.', 409 );
+		}
+		$result = 'plan' === $payload['kind'] ? Planned_Workout::clear_completed_workout( $plan->id, self::owner() )
+			: Planned_Structure_Link::detach( $plan->id, self::owner() );
+		if ( is_wp_error( $result ) ) return self::service_error( $result );
+		if ( ! $result ) return self::error( 'swimlog_association_update', 'Could not remove the link.', 500 );
+		return self::response( array( 'unlinked' => true ) );
 	}
 
 	private static function manual_document_payload( $document ) {

@@ -293,7 +293,12 @@ final class REST_API {
   $start=trim((string)$request->get_param('start'));$end=trim((string)$request->get_param('end'));
   $range_error=self::calendar_range_error($start,$end);if($range_error)return $range_error;
   $include_land=function_exists('wp_validate_auth_cookie')&&method_exists($request,'get_header')&&Land_Activity::authorized($uid)&&$uid===(int)wp_validate_auth_cookie('','logged_in')&&(bool)wp_verify_nonce((string)$request->get_header('X-WP-Nonce'),'wp_rest');
-  $response=rest_ensure_response(Calendar::for_user($uid,$start,$end,$include_land));
+  if ( ! $include_land && $uid === $current && rest_sanitize_boolean( $request->get_param( 'include_land' ) ) && Land_Activity::authorized( $uid ) ) {
+   $include_land = $uid === self::app_api_owner( $request, 'read' );
+  }
+  $data = Calendar::for_user( $uid, $start, $end, $include_land );
+  if ( is_array( $data ) ) $data['includes_land'] = $include_land;
+  $response = rest_ensure_response( $data );
   if(!is_wp_error($response))$response->header('Cache-Control','private, no-store');
   return $response;
  }
