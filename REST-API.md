@@ -516,6 +516,12 @@ All routes in this section require the matching app bearer write scope. They use
 
 `GET /planned-workouts?start=YYYY-MM-DD&end=YYYY-MM-DD` uses an inclusive start and exclusive end, limited to 366 days per request. `POST /planned-workouts` creates a plan. `PATCH /planned-workouts/{id}` updates supplied plan fields and retains omitted fields. `DELETE` uses the existing structure-history preservation rule.
 
+`GET /me/heart-rate-zones` returns the owner's five zone thresholds in `starts`, or an empty list. `PATCH` requires `preferences:write` and accepts five strictly increasing whole BPM values from 30 to 240, or an empty list to clear them.
+
+`GET /workouts/{id}/heart-rate-zones` returns `configured` and the owned workout's aggregate `analysis`. It uses the same measured time calculation as the WordPress workout view, excludes long sample gaps, and never returns individual samples.
+
+`GET /planned-workouts/{id}/regenerate-structure` previews the current and proposed documents and returns a `preview_hash`. `POST` requires `planning:write` and accepts that hash. It rechecks the current instructions and linked prescription before saving. Changed previews and prescriptions locked by recorded workout history are rejected with HTTP 409.
+
 `GET /planned-workouts/from-swim/{id}` previews conversion of an owned recorded pool swim. It returns the prescription document, a suggested title, warnings, and a source hash. `POST` on the same route requires `planning:write` and accepts `source_hash`, `title`, and `planned_date` (today or later). It checks that the preview still matches the recording, then creates a private prescription and linked planned workout. The response contains `structure_id` and `planned_id`.
 
 Plan actions are `POST /planned-workouts/{id}/move` with `date`, `POST /duplicate` with optional `planned_date`, `POST /recurrence` with weekday numbers and `end_date` (maximum 366-day span), `POST /planned-workouts/duplicate-week` with `source_start` and `target_start`, and `PATCH /status` with a supported status. `GET /completion-candidates` lists same-day matching workouts. `PATCH /completed-workout` accepts an owned `workout_id` or `null` to clear the match. `GET /structure` returns the attached owner prescription document, or `null` when none is linked. `PATCH /structure` accepts an owned `structure_id` or `null` to link or unlink a prescription.

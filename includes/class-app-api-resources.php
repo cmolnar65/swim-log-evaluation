@@ -12,6 +12,17 @@ final class App_API_Resources {
 
 	public static function register( $namespace ) {
 		$read = array( 'SwimLogEvaluation\\REST_API', 'permission' );
+		register_rest_route( $namespace, '/me/heart-rate-zones', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'heart_rate_zone_preferences' ), 'permission_callback' => $read ),
+			array( 'methods' => 'PATCH', 'callback' => array( __CLASS__, 'update_heart_rate_zone_preferences' ), 'permission_callback' => array( __CLASS__, 'zone_preferences_write_permission' ) ),
+		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/heart-rate-zones', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_heart_rate_zones' ), 'permission_callback' => $read,
+		) );
+		register_rest_route( $namespace, '/planned-workouts/(?P<id>\d+)/regenerate-structure', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'preview_regeneration' ), 'permission_callback' => $read ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'apply_regeneration' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
+		) );
 		register_rest_route( $namespace, '/workouts', array(
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
@@ -184,6 +195,86 @@ final class App_API_Resources {
 	}
 
 	private static function owner() { return (int) get_current_user_id(); }
+
+	public static function zone_preferences_write_permission( $request ) {
+		return self::scope_permission( $request, 'preferences:write' );
+	}
+
+	public static function heart_rate_zone_preferences() {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-heart-rate-zones.php';
+		return self::response( array( 'starts' => Heart_Rate_Zones::get_starts( self::owner() ) ) );
+	}
+
+	public static function update_heart_rate_zone_preferences( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-heart-rate-zones.php';
+		$payload = self::json_payload( $request, array( 'starts' ), array( 'starts' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		if ( ! is_array( $payload['starts'] ) || array_filter( $payload['starts'], static function ( $value ) { return ! is_int( $value ) && ! is_string( $value ); } ) ) {
+			return self::error( 'swimlog_hr_zones', __( 'Provide five ascending BPM values, or an empty list.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		}
+		$starts = Heart_Rate_Zones::sanitize_starts( $payload['starts'] );
+		if ( is_wp_error( $starts ) ) return self::service_error( $starts );
+		Heart_Rate_Zones::save_starts( self::owner(), $starts );
+		if ( $starts !== Heart_Rate_Zones::get_starts( self::owner() ) ) {
+			return self::error( 'swimlog_hr_zones_save', __( 'Could not save heart-rate zones.', 'chriss-swim-training-progress-evaluation' ), 500 );
+		}
+		return self::response( array( 'starts' => $starts ) );
+	}
+
+	public static function workout_heart_rate_zones( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-heart-rate-zones.php';
+		$owner = self::owner();
+		$workout = Workout::get_for_user( absint( $request['id'] ), $owner );
+		if ( ! $workout ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$starts = Heart_Rate_Zones::get_starts( $owner );
+		$analysis = $starts ? Heart_Rate_Zones::analyze( Heart_Rate_Zones::samples_for_workout( $workout->id, $owner ), $starts, $workout->elapsed_time_ms ?? null ) : null;
+		return self::response( array( 'configured' => ! empty( $starts ), 'analysis' => $analysis ) );
+	}
+
+	private static function regeneration_candidate( $id ) {
+		foreach ( array( 'planned-workout', 'structured-workout', 'structured-workout-store', 'planned-structure-link', 'structured-workout-parser' ) as $service ) {
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-' . $service . '.php';
+		}
+		$owner = self::owner();
+		$plan = Planned_Workout::get_for_user( $id, $owner );
+		$linked = $plan ? Planned_Structure_Link::for_plan( $id, $owner ) : null;
+		if ( is_wp_error( $linked ) ) return $linked;
+		if ( ! $linked ) return self::error( 'swimlog_structure_not_found', __( 'A linked prescription is required.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$locked = Structured_Workout_Store::is_locked( $linked['id'], $owner );
+		if ( is_wp_error( $locked ) ) return $locked;
+		if ( $locked ) return self::error( 'swimlog_structure_locked', __( 'This prescription has recorded history and cannot be regenerated.', 'chriss-swim-training-progress-evaluation' ), 409 );
+		$unit = in_array( $plan->pool_course, array( 'm', 'yd' ), true ) ? $plan->pool_course : '';
+		$parsed = Structured_Workout_Parser::parse( $plan->workout_instructions, $unit );
+		if ( is_wp_error( $parsed ) ) return $parsed;
+		$hash = hash( 'sha256', wp_json_encode( array( $id, $linked['id'], $linked['title'], $linked['document'], $plan->workout_instructions, $unit ) ) );
+		return array( 'linked' => $linked, 'parsed' => $parsed, 'preview_hash' => $hash );
+	}
+
+	public static function preview_regeneration( $request ) {
+		$result = self::regeneration_candidate( absint( $request['id'] ) );
+		if ( is_wp_error( $result ) ) return self::service_error( $result );
+		return self::response( array(
+			'title' => $result['linked']['title'],
+			'current_document' => $result['linked']['document'],
+			'document' => $result['parsed']['document'],
+			'warnings' => $result['parsed']['warnings'] ?? array(),
+			'preview_hash' => $result['preview_hash'],
+		) );
+	}
+
+	public static function apply_regeneration( $request ) {
+		$payload = self::json_payload( $request, array( 'preview_hash' ), array( 'preview_hash' ) );
+		if ( is_wp_error( $payload ) ) return $payload;
+		$result = self::regeneration_candidate( absint( $request['id'] ) );
+		if ( is_wp_error( $result ) ) return self::service_error( $result );
+		if ( ! is_string( $payload['preview_hash'] ) || ! hash_equals( $result['preview_hash'], $payload['preview_hash'] ) ) {
+			return self::error( 'swimlog_regeneration_stale', __( 'The plan or prescription changed. Preview it again.', 'chriss-swim-training-progress-evaluation' ), 409 );
+		}
+		$linked = $result['linked'];
+		$saved = Structured_Workout_Store::save( self::owner(), $linked['title'], $result['parsed']['document'], $linked['id'] );
+		return is_wp_error( $saved ) ? self::service_error( $saved ) : self::response( array( 'structure_id' => (int) $saved ) );
+	}
 
 	private static function manual_document_payload( $document ) {
 		if ( ! is_array( $document ) || array_diff( array_keys( $document ), array( 'workout', 'segments' ) ) || empty( $document['workout'] ) || ! is_array( $document['workout'] ) ) return false;
