@@ -44,6 +44,9 @@ try{
  $redirect=static function($url){throw new RuntimeException('CAPTURE_REDIRECT:'.$url);};add_filter('wp_redirect',$redirect);
  $set('swimlog-events',array(),array('swimlog_event_action'=>'save','event_id'=>$event,'event_name'=>'Synthetic saved past event','event_date'=>$past,'distance_value'=>100,'course_unit'=>'m','stroke'=>'FR','_wpnonce'=>wp_create_nonce('swimlog_save_event')));$target='';
  try{Events_UI::handle_event_actions();}catch(RuntimeException$e){if(0!==strpos($e->getMessage(),'CAPTURE_REDIRECT:'))throw$e;$target=substr($e->getMessage(),17);}finally{remove_filter('wp_redirect',$redirect);$redirect=null;}
+ $submitted=new ReflectionProperty(Events_UI::class,'event_form');$submitted->setAccessible(true);
+ $saved=Event::get_for_user($event,$owner);
+ $verify('Synthetic saved past event'===($saved->event_name??''),'Synthetic event persisted after POST (page=' . ($_GET['page']??'missing') . ', action=' . ($_POST['swimlog_event_action']??'missing') . ', form=' . (is_array($submitted->getValue())?'captured':'missing') . ')');
  $event_error=new ReflectionProperty(Events_UI::class,'event_action_error');$event_error->setAccessible(true);
  $verify(!$event_error->getValue(),'Past event save accepted: '.(string)$event_error->getValue());
  // Simulate the fresh GET request after a successful POST redirect.
