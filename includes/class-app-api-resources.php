@@ -44,6 +44,10 @@ final class App_API_Resources {
 			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_associations' ), 'permission_callback' => $read ),
 			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'unlink_workout_association' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
 		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/visibility', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'get_workout_visibility' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+			array( 'methods' => 'PATCH', 'callback' => array( __CLASS__, 'update_workout_visibility' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
+		) );
 		register_rest_route( $namespace, '/workouts', array(
 			array( 'methods' => \WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_workout' ), 'permission_callback' => array( __CLASS__, 'workouts_write_permission' ) ),
 		) );
@@ -437,6 +441,29 @@ final class App_API_Resources {
 		if ( is_wp_error( $result ) ) return self::service_error( $result );
 		if ( ! $result ) return self::error( 'swimlog_association_update', 'Could not remove the link.', 500 );
 		return self::response( array( 'unlinked' => true ) );
+	}
+
+	public static function get_workout_visibility( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-visibility.php';
+		$id = absint( $request['id'] );
+		$state = Workout_Visibility::get_for_owner( $id );
+		if ( is_wp_error( $state ) ) return self::service_error( $state );
+		$state['nonce'] = wp_create_nonce( 'swimlog_workout_visibility_' . $id );
+		return self::response( $state );
+	}
+
+	public static function update_workout_visibility( $request ) {
+		$fields = array( 'visibility', 'route_public', 'nonce', 'revision' );
+		$payload = self::json_payload( $request, $fields, $fields );
+		if ( is_wp_error( $payload ) ) return $payload;
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout-visibility.php';
+		$state = Workout_Visibility::set_for_owner(
+			absint( $request['id'] ),
+			array( 'visibility' => $payload['visibility'], 'route_public' => $payload['route_public'] ),
+			$payload['nonce'],
+			$payload['revision']
+		);
+		return is_wp_error( $state ) ? self::service_error( $state ) : self::response( $state );
 	}
 
 	private static function manual_document_payload( $document ) {

@@ -497,6 +497,8 @@ All routes in this section require the matching app bearer write scope. They use
 
 ### Locations
 
+`GET /workouts/{id}/visibility` returns the workout owner's stored preferences, effective sharing state, revision and a workout-specific nonce. `PATCH` accepts `visibility` (`private` or `public`), boolean `route_public`, integer `revision`, and the returned `nonce`. Both require `workouts:write`. The canonical visibility service rejects stale revisions and private workouts with public routes. Account-level Public Results and route consent still govern effective sharing.
+
 `GET /workouts/{id}/source-history` requires `imports:read` and lists an owned workout's import types, import dates, statuses, and whether each import is authoritative. Filenames, paths, and source content are omitted.
 
 `GET /workouts/{id}/associations` returns the matched plan and its linked prescription, if present. `POST` requires `planning:write` and accepts `kind` (`plan` or `structure`), integer `plan_id`, and integer `structure_id` when unlinking a prescription. A changed association returns HTTP 409. Unlinking retains the underlying records and uses the same history protections as the WordPress editor.
