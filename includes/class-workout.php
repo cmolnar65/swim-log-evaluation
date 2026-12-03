@@ -44,23 +44,30 @@ final class Workout {
 		$w = Database::table( 'workouts' );
 		$l = Database::table( 'locations' );
 		$limit = max( 1, min( 100, (int) $limit ) );
-		$types = Land_Activity::authorized( $user_id )
-			? array( 'pool', 'open_water', 'running', 'walking', 'cycling', 'hiking', 'indoor_rowing' )
-			: array( 'pool', 'open_water' );
-		$type_placeholders = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-		$arguments = array_merge(
-			array( $w, $l, absint( $user_id ) ),
-			$types,
-			array( 'health_connect', $updated_after, $updated_after, absint( $after_id ), $limit )
-		);
+		$include_land = Land_Activity::authorized( $user_id );
+		// Keep placeholder count fixed; nonmatching sentinels exclude land types for swim-only owners.
 		return Database::read(
 			'get_results',
 			$wpdb->prepare(
 				"SELECT w.*, l.name AS location_name FROM %i w LEFT JOIN %i l ON l.id=w.location_id AND l.user_id=w.user_id
-				WHERE w.user_id=%d AND w.workout_type IN ($type_placeholders) AND w.source_type<>%s
+				WHERE w.user_id=%d AND w.workout_type IN (%s,%s,%s,%s,%s,%s,%s) AND w.source_type<>%s
 				AND (w.updated_at>%s OR (w.updated_at=%s AND w.id>%d))
 				ORDER BY w.updated_at ASC,w.id ASC LIMIT %d",
-				$arguments
+				$w,
+				$l,
+				absint( $user_id ),
+				'pool',
+				'open_water',
+				$include_land ? 'running' : '__disabled__',
+				$include_land ? 'walking' : '__disabled__',
+				$include_land ? 'cycling' : '__disabled__',
+				$include_land ? 'hiking' : '__disabled__',
+				$include_land ? 'indoor_rowing' : '__disabled__',
+				'health_connect',
+				$updated_after,
+				$updated_after,
+				absint( $after_id ),
+				$limit
 			)
 		);
 	}
