@@ -61,7 +61,7 @@ final class AppApiPrivateDataTest extends TestCase {
         }
     }
 
-    public function test_route_projection_exposes_coordinates_and_distance_only() {
+    public function test_route_projection_exposes_coordinates_and_available_route_metadata_only() {
         $rows = array(
             (object) array(
                 'sequence_no' => 4,
@@ -69,6 +69,9 @@ final class AppApiPrivateDataTest extends TestCase {
                 'longitude' => '-105.2',
                 'distance_m' => '18.5',
                 'recorded_at' => '2026-11-29 10:20:30',
+                'altitude_m' => '1650.25',
+                'horizontal_accuracy_m' => '5.5',
+                'vertical_accuracy_m' => '7.5',
                 'heart_rate' => 142,
                 'cadence' => 38,
             ),
@@ -77,7 +80,16 @@ final class AppApiPrivateDataTest extends TestCase {
         );
         $points = App_API_Private_Data::route_points( $rows );
         $this->assertSame( array(
-            array( 'latitude' => 40.1, 'longitude' => -105.2, 'distance_m' => 18.5, 'sequence_no' => 4 ),
+            array(
+                'latitude' => 40.1,
+                'longitude' => -105.2,
+                'altitude_m' => 1650.25,
+                'horizontal_accuracy_m' => 5.5,
+                'vertical_accuracy_m' => 7.5,
+                'time_utc' => '2026-11-29 17:20:30',
+                'distance_m' => 18.5,
+                'sequence_no' => 4,
+            ),
         ), $points );
         $this->assertArrayNotHasKey( 'recorded_at', $points[0] );
         $this->assertArrayNotHasKey( 'heart_rate', $points[0] );

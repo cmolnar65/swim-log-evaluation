@@ -275,7 +275,7 @@ final class App_API_Private_Data {
         return self::response( Workout_Reconciliation::review( $owner, $a, $b, $action, $preferred, $revision, $nonce ) );
     }
 
-    /** Whitelist route geometry; timestamps and biometric samples stay out of this app projection. */
+    /** Whitelist private route geometry and timestamps without exposing biometric samples. */
     public static function route_points( $rows, $workout_start_local = null, $workout_start_gmt = null ) {
         $points = array();
         $base_local = null;
@@ -310,7 +310,7 @@ final class App_API_Private_Data {
                     $point_local = new \DateTimeImmutable( $recorded_at, wp_timezone() );
                     $point_utc = $base_local && $base_utc
                         ? $base_utc->modify( ( $point_local->getTimestamp() - $base_local->getTimestamp() >= 0 ? '+' : '' ) . ( $point_local->getTimestamp() - $base_local->getTimestamp() ) . ' seconds' )
-                        : new \DateTimeImmutable( get_gmt_from_date( $recorded_at, 'Y-m-d H:i:s' ), new \DateTimeZone( 'UTC' ) );
+                        : $point_local->setTimezone( new \DateTimeZone( 'UTC' ) );
                     $point['time_utc'] = $point_utc->format( 'Y-m-d H:i:s' );
                 } catch ( \Exception $error ) {
                     // Keep the valid coordinate but omit an unusable timestamp.

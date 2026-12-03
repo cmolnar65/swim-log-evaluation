@@ -124,7 +124,8 @@ final class AppApiResourcesTest extends TestCase {
 		$this->assertStringContainsString( "'/workouts/import'", $source );
 		$this->assertStringContainsString( "'callback' => array( __CLASS__, 'import_workout_file' )", $source );
 		$this->assertStringContainsString( "'permission_callback' => array( __CLASS__, 'workouts_write_permission' )", $source );
-		$this->assertStringContainsString( 'Importer::import_upload( self::owner(), $file )', $source );
+		$this->assertStringContainsString( '$owner = self::owner();', $source );
+		$this->assertStringContainsString( 'Importer::import_upload( $owner, $file )', $source );
 		$this->assertStringContainsString( "'swimlog_duplicate', 'swimlog_external_duplicate'", $source );
 		$this->assertStringContainsString( "'swimlog_import_busy', 'swimlog_import_failed'", $source );
 		$this->assertStringContainsString( 'Retry the same file.', $source );
