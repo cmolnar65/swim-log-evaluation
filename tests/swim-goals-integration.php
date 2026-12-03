@@ -72,8 +72,11 @@ try {
 	$monthly = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::MONTHLY_DISTANCE, 'course_unit' => 'm', 'target_distance' => '2000', 'start_month' => $monthly_month, 'end_month' => $monthly_month, 'title' => 'Synthetic monthly recurring' ) );
 	$verify( ! is_wp_error( $monthly ), 'Create recurring monthly distance goal.' ); $created_goals[] = $monthly['id'];
 	$verify( 1 === $monthly['period_count'] && 1 === $monthly['achievement_count'] && 2000.0 === $monthly['periods'][0]['progress_meters'] && 'achieved' === $monthly['periods'][0]['status'] && $monthly_crossing_day === $monthly['periods'][0]['completion_date'], 'Monthly goal evaluates swims within its configured calendar month, excludes land workouts, and records the first crossing date.' );
-	$week_start = ( new \DateTimeImmutable( $past_start, wp_timezone() ) )->modify( 'monday this week' );
+	$week_start = ( new \DateTimeImmutable( $today, wp_timezone() ) )->modify( 'monday this week' );
 	$week_end = $week_start->modify( '+6 days' );
+	$insert_workout( 'pool', $week_start->format( 'Y-m-d' ), 100, 600000 );
+	$insert_workout( 'pool', $week_start->modify( '+1 day' )->format( 'Y-m-d' ), 100, 600000 );
+	$insert_workout( 'pool', $week_start->modify( '+2 days' )->format( 'Y-m-d' ), 100, 600000 );
 	$frequency = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::WEEKLY_FREQUENCY, 'frequency_per_week' => 3, 'start_date' => $week_start->format( 'Y-m-d' ), 'end_date' => $week_end->format( 'Y-m-d' ), 'title' => 'Synthetic three swims each week' ) );
 	$verify( ! is_wp_error( $frequency ), 'Create weekly frequency goal.' ); $created_goals[] = $frequency['id'];
 	$verify( 1 === $frequency['period_count'] && 1 === $frequency['achievement_count'] && 'achieved' === $frequency['periods'][0]['status'] && 3 === $frequency['periods'][0]['session_count'], 'Weekly frequency goal counts swim workouts once and caps the weekly session display at target.' );
