@@ -47,6 +47,6 @@ final class PlannedVsActualSummaryTest extends TestCase {
  public function test_calendar_ui_labels_comparisons_as_plain_math_not_training_scores(){
   $view=swimlog_calendar_client_source();$this->assertStringContainsString('Planned vs Actual',$view);$this->assertStringContainsString('distanceText( plan.comparison.planned_distance_m',$view);$this->assertStringContainsString('distanceText( plan.comparison.actual_distance_m',$view);$this->assertStringContainsString('distance_difference_percent',$view);$this->assertStringContainsString('scheduled_start_difference_seconds',$view);$this->assertStringContainsString('actual_duration_basis',$view);
   foreach(array('adherence score','readiness','training load','compliance score')as$forbidden)$this->assertStringNotContainsString($forbidden,strtolower($view));
-  $main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');$this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.2'",$main);
+  $main=file_get_contents(dirname(__DIR__).'/swim-log-evaluation.php');$this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.4'",$main);
  }
 }

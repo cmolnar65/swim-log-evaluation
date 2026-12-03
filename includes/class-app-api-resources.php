@@ -19,6 +19,9 @@ final class App_API_Resources {
 		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/heart-rate-zones', array(
 			'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_heart_rate_zones' ), 'permission_callback' => $read,
 		) );
+		register_rest_route( $namespace, '/workouts/(?P<id>\d+)/heart-rate-samples', array(
+			'methods' => 'GET', 'callback' => array( __CLASS__, 'workout_heart_rate_samples' ), 'permission_callback' => $read,
+		) );
 		register_rest_route( $namespace, '/planned-workouts/(?P<id>\d+)/regenerate-structure', array(
 			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'preview_regeneration' ), 'permission_callback' => $read ),
 			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'apply_regeneration' ), 'permission_callback' => array( __CLASS__, 'planning_write_permission' ) ),
@@ -256,6 +259,22 @@ final class App_API_Resources {
 		$starts = Heart_Rate_Zones::get_starts( $owner );
 		$analysis = $starts ? Heart_Rate_Zones::analyze( Heart_Rate_Zones::samples_for_workout( $workout->id, $owner ), $starts, $workout->elapsed_time_ms ?? null ) : null;
 		return self::response( array( 'configured' => ! empty( $starts ), 'analysis' => $analysis ) );
+	}
+
+	/** Return the authenticated owner's timestamped workout HR samples for a permitted export target. */
+	public static function workout_heart_rate_samples( $request ) {
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
+		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-heart-rate-zones.php';
+		$owner = self::owner();
+		$id = absint( $request['id'] );
+		$workout = Workout::get_for_user( $id, $owner );
+		if ( ! $workout ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
+		$samples = array();
+		foreach ( Heart_Rate_Zones::trackpoint_samples_for_workout( $id, $owner ) as $sample ) {
+			if ( ! isset( $sample['timestamp'], $sample['bpm'] ) ) continue;
+			$samples[] = array( 'time_utc' => gmdate( 'Y-m-d H:i:s', (int) $sample['timestamp'] ), 'beats_per_minute' => (int) $sample['bpm'] );
+		}
+		return self::response( array( 'workout_id' => $id, 'samples' => $samples ) );
 	}
 
 	private static function regeneration_candidate( $id ) {
@@ -519,11 +538,16 @@ final class App_API_Resources {
 		if ( (int) $file['size'] > Importer::MAX_BYTES ) {
 			return self::error( 'swimlog_upload_size', __( 'Workout files may not exceed 10 MB.', 'chriss-swim-training-progress-evaluation' ), 413 );
 		}
-		$result = Importer::import_upload( self::owner(), $file );
+		$owner = self::owner();
+		$result = Importer::import_upload( $owner, $file );
 		if ( is_wp_error( $result ) ) {
 			$error_code = (string) $result->get_error_code();
 			if ( in_array( $error_code, array( 'swimlog_duplicate', 'swimlog_external_duplicate' ), true ) ) {
-				return self::response( array( 'status' => 'duplicate' ) );
+				$hash = hash_file( 'sha256', (string) $file['tmp_name'] );
+				$workout_id = false === $hash ? null : Importer::existing_completed_workout_id( $owner, $hash );
+				$data = array( 'status' => 'duplicate' );
+				if ( $workout_id ) $data['workout_id'] = (int) $workout_id;
+				return self::response( $data );
 			}
 			if ( in_array( $error_code, array( 'swimlog_import_busy', 'swimlog_import_failed' ), true ) ) {
 				return self::error( 'swimlog_import_retry', __( 'The workout import is temporarily unavailable. Retry the same file.', 'chriss-swim-training-progress-evaluation' ), 503 );

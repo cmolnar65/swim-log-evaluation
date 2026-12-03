@@ -67,6 +67,21 @@ final class Heart_Rate_Zones {
 		return count( $health_samples ) > count( $track_samples ) ? $health_samples : $track_samples;
 	}
 
+	/** Return only samples stored with this workout's own imported/manual source for Health Connect export. */
+	public static function trackpoint_samples_for_workout( $workout_id, $user_id ) {
+		global $wpdb;
+		$workout_id = absint( $workout_id );
+		$user_id = absint( $user_id );
+		$workout = Workout::get_for_user( $workout_id, $user_id );
+		if ( ! $workout || 'health_connect' === (string) ( $workout->source_type ?? '' ) ) return array();
+		$rows = Database::read( 'get_results', $wpdb->prepare(
+			'SELECT recorded_at,heart_rate FROM %i WHERE workout_id=%d AND heart_rate IS NOT NULL AND recorded_at IS NOT NULL ORDER BY recorded_at ASC,sequence_no ASC',
+			Database::table( 'trackpoints' ),
+			$workout_id
+		) );
+		return self::normalize_rows( (array) $rows, 'trackpoint', $workout );
+	}
+
 	private static function normalize_rows( $rows, $source, $workout ) {
 		$timezone = 'health_connect' === $source ? new \DateTimeZone( 'UTC' ) : wp_timezone();
 		$start = null;

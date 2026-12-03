@@ -276,8 +276,19 @@ final class App_API_Private_Data {
     }
 
     /** Whitelist route geometry; timestamps and biometric samples stay out of this app projection. */
-    public static function route_points( $rows ) {
+    public static function route_points( $rows, $workout_start_local = null, $workout_start_gmt = null ) {
         $points = array();
+        $base_local = null;
+        $base_utc = null;
+        try {
+            if ( is_string( $workout_start_local ) && is_string( $workout_start_gmt ) ) {
+                $base_local = new \DateTimeImmutable( $workout_start_local, wp_timezone() );
+                $base_utc = new \DateTimeImmutable( $workout_start_gmt, new \DateTimeZone( 'UTC' ) );
+            }
+        } catch ( \Exception $error ) {
+            $base_local = null;
+            $base_utc = null;
+        }
         foreach ( (array) $rows as $row ) {
             $latitude = is_object( $row ) ? ( $row->latitude ?? null ) : ( $row['latitude'] ?? null );
             $longitude = is_object( $row ) ? ( $row->longitude ?? null ) : ( $row['longitude'] ?? null );
@@ -287,6 +298,24 @@ final class App_API_Private_Data {
                 (float) $longitude < -180 || (float) $longitude > 180
             ) continue;
             $point = array( 'latitude' => (float) $latitude, 'longitude' => (float) $longitude );
+            $altitude = is_object( $row ) ? ( $row->altitude_m ?? null ) : ( $row['altitude_m'] ?? null );
+            if ( is_numeric( $altitude ) && is_finite( (float) $altitude ) && (float) $altitude >= -1000 && (float) $altitude <= 10000 ) $point['altitude_m'] = (float) $altitude;
+            foreach ( array( 'horizontal_accuracy_m', 'vertical_accuracy_m' ) as $accuracy_field ) {
+                $accuracy = is_object( $row ) ? ( $row->{$accuracy_field} ?? null ) : ( $row[ $accuracy_field ] ?? null );
+                if ( is_numeric( $accuracy ) && is_finite( (float) $accuracy ) && (float) $accuracy >= 0 && (float) $accuracy <= 10000 ) $point[ $accuracy_field ] = (float) $accuracy;
+            }
+            $recorded_at = is_object( $row ) ? ( $row->recorded_at ?? null ) : ( $row['recorded_at'] ?? null );
+            if ( is_string( $recorded_at ) && '' !== $recorded_at ) {
+                try {
+                    $point_local = new \DateTimeImmutable( $recorded_at, wp_timezone() );
+                    $point_utc = $base_local && $base_utc
+                        ? $base_utc->modify( ( $point_local->getTimestamp() - $base_local->getTimestamp() >= 0 ? '+' : '' ) . ( $point_local->getTimestamp() - $base_local->getTimestamp() ) . ' seconds' )
+                        : new \DateTimeImmutable( get_gmt_from_date( $recorded_at, 'Y-m-d H:i:s' ), new \DateTimeZone( 'UTC' ) );
+                    $point['time_utc'] = $point_utc->format( 'Y-m-d H:i:s' );
+                } catch ( \Exception $error ) {
+                    // Keep the valid coordinate but omit an unusable timestamp.
+                }
+            }
             $distance = is_object( $row ) ? ( $row->distance_m ?? null ) : ( $row['distance_m'] ?? null );
             if ( is_numeric( $distance ) && is_finite( (float) $distance ) && (float) $distance >= 0 ) {
                 $point['distance_m'] = (float) $distance;
@@ -312,6 +341,7 @@ final class App_API_Private_Data {
             );
         }
         $rows = Workout::trackpoints( $id, $owner );
-        return self::response( array( 'workout_id' => $id, 'points' => self::route_points( $rows ) ) );
+        $workout_start_gmt = get_gmt_from_date( (string) $workout->workout_start, 'Y-m-d H:i:s' );
+        return self::response( array( 'workout_id' => $id, 'points' => self::route_points( $rows, (string) $workout->workout_start, $workout_start_gmt ) ) );
     }
 }

@@ -263,7 +263,7 @@ final class Health_Connect_Import {
 				$trackpoints = Database::table( 'trackpoints' );
 				foreach ( $details['route'] as $index => $point ) {
 					$point_time = ( new \DateTimeImmutable( $point['time'] ) )->setTimezone( wp_timezone() );
-					if ( false === Database::write( 'insert', $trackpoints, array( 'workout_id' => $workout_id, 'sequence_no' => $index + 1, 'recorded_at' => $point_time->format( 'Y-m-d H:i:s' ), 'latitude' => $point['latitude'], 'longitude' => $point['longitude'], 'distance_m' => null, 'heart_rate' => null, 'cadence' => null, 'created_at' => $now ) ) ) throw new \RuntimeException( 'storage' );
+					if ( false === Database::write( 'insert', $trackpoints, array( 'workout_id' => $workout_id, 'sequence_no' => $index + 1, 'recorded_at' => $point_time->format( 'Y-m-d H:i:s' ), 'latitude' => $point['latitude'], 'longitude' => $point['longitude'], 'altitude_m' => $point['altitude_m'], 'horizontal_accuracy_m' => $point['horizontal_accuracy_m'], 'vertical_accuracy_m' => null, 'distance_m' => null, 'heart_rate' => null, 'cadence' => null, 'created_at' => $now ) ) ) throw new \RuntimeException( 'storage' );
 				}
 			}
 			$samples = Database::table( 'health_connect_heart_rate_samples' );

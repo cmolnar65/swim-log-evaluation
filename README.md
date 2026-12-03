@@ -50,7 +50,13 @@ Cycling is supported in FIT uploads (FIT sport 2), Garmin discovery, optional ho
 
 Health Connect workouts stay private by default. Owner-only workout visibility controls now allow explicit sharing (including cycling), guarded by the existing per-workout nonce/revision and global Public Results permission. Route geometry has separate consent controls; health measurements and raw Health Connect details are not included in public output.
 
-The owner-authenticated, read-only REST API retains a swim-only default for compatibility. To include private land workouts, use `include_land=1` or filter `workout_type=cycling` (or another supported land type). Land access additionally requires the owner's land-management permission. GPS/trackpoint geometry, notes, source identifiers and Health Connect detail samples are never returned by these endpoints.
+The owner-authenticated, read-only data-portability API retains a swim-only default for compatibility. To include private land workouts, use `include_land=1` or filter `workout_type=cycling` (or another supported land type). Land access additionally requires the owner's land-management permission. Those summary endpoints do not return route geometry, notes, source identifiers or Health Connect detail samples. The Android app API has a separate, owner-scoped route endpoint protected by `location:read`.
+
+### Android Health Connect export and route detail (v1.6-dev, unreleased)
+
+The app API now provides `GET /health-connect/export-workouts`, a private cursor feed for changed workouts the connected owner may export to Health Connect. It excludes workouts whose source is Health Connect to prevent echo. The owner-scoped workout list/detail APIs provide UTC timestamps and the workout's site-timezone offsets so Android can preserve the original event time. Exact-file duplicate import responses include `workout_id` only when the matching completed workout can be safely identified; Android can queue that existing record without uploading the file again.
+
+Trackpoint storage and the optional `GET /workouts/{id}/route` response now retain and return altitude, horizontal accuracy, and vertical accuracy in meters when supported by the source. FIT GPS accuracy and altitude, GPX/TCX elevation, and explicit metric accuracy extensions are preserved by import; missing values are left unset. These private route fields require the separate `location:read` scope and are never exposed through public workout output. The current authorization API supports `location:read` during initial optional consent but does not yet support adding it incrementally. Database schema version 2.4 adds nullable trackpoint columns while preserving existing history. See the [REST API reference](REST-API.md) for the cursor, timestamp, duplicate-response and route-field contracts.
 
 
 

@@ -43,6 +43,8 @@ PHP 7.4 through 8.6 and WordPress 6.2 through 7.2 are supported. See the Changel
 * Add owner-reviewed cross-source workout duplicate suggestions for all seven sport types, based on start-time proximity, interval overlap, and distance with explicit missing/conflicting metric presentation. Linked pairs contribute only the preferred workout to private and public aggregate totals, goals, and analytics; both original workout rows remain visible and unchanged.
 * Add private schema 2.0 reconciliation records and owner-only review controls to link and choose a preferred workout for a pair, dismiss a candidate, or undo a decision. Original recordings, imports, routes and privacy grants remain untouched.
 * Extend cycling FIT and Garmin import support, Health Connect owner-controlled workout sharing, and opt-in owner-authenticated land-workout REST reads.
+* Add the owner-scoped Health Connect export cursor feed, UTC workout timestamps and timezone offsets, and safe workout IDs for exact-file duplicate responses so Android can discover website uploads without re-uploading files.
+* Preserve imported trackpoint altitude and metric horizontal/vertical accuracy in private route details, and expose available fields through the separately permissioned `location:read` route endpoint. Add nullable schema 2.4 columns without changing existing workout history.
 * Development is in progress. This version is unreleased; the stable tag remains 1.5.
 
 = 1.5 =

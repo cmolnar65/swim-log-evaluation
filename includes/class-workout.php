@@ -38,6 +38,34 @@ final class Workout {
 		return array('rows'=>$rows,'total'=>$total,'pages'=>(int)ceil($total/$per_page));
 	}
 
+	/** Return swimmer-owned, non-Health Connect swim workouts changed after a stable cursor. */
+	public static function changed_for_health_connect_export( $user_id, $updated_after, $after_id = 0, $limit = 100 ) {
+		global $wpdb;
+		$w = Database::table( 'workouts' );
+		$l = Database::table( 'locations' );
+		$limit = max( 1, min( 100, (int) $limit ) );
+		$types = Land_Activity::authorized( $user_id )
+			? "('pool','open_water','running','walking','cycling','hiking','indoor_rowing')"
+			: "('pool','open_water')";
+		return Database::read(
+			'get_results',
+			$wpdb->prepare(
+				"SELECT w.*, l.name AS location_name FROM %i w LEFT JOIN %i l ON l.id=w.location_id AND l.user_id=w.user_id
+				WHERE w.user_id=%d AND w.workout_type IN $types AND w.source_type<>%s
+				AND (w.updated_at>%s OR (w.updated_at=%s AND w.id>%d))
+				ORDER BY w.updated_at ASC,w.id ASC LIMIT %d",
+				$w,
+				$l,
+				absint( $user_id ),
+				'health_connect',
+				$updated_after,
+				$updated_after,
+				absint( $after_id ),
+				$limit
+			)
+		);
+	}
+
 	/**
 	 * Return normalized workouts owned by one swimmer in a half-open date/time range.
 	 *
@@ -159,7 +187,7 @@ final class Workout {
 		$t = Database::table( 'trackpoints' );
 		return Database::read( 'get_results', 
 			$wpdb->prepare(
-				"SELECT sequence_no,recorded_at,latitude,longitude,distance_m,heart_rate,cadence FROM %i WHERE workout_id=%d ORDER BY sequence_no ASC",
+				"SELECT sequence_no,recorded_at,latitude,longitude,altitude_m,horizontal_accuracy_m,vertical_accuracy_m,distance_m,heart_rate,cadence FROM %i WHERE workout_id=%d ORDER BY sequence_no ASC",
 				$t,
 				$workout_id
 			)

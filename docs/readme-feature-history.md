@@ -2,6 +2,12 @@
 
 These notes were previously appended as custom sections in `readme.txt`. They are retained here as repository documentation; `readme.txt` now uses the standard WordPress sections and concise changelog.
 
+## v1.6-dev — Health Connect export support (unreleased)
+
+The Android companion app can discover owner-owned workouts added or changed on the website through a private cursor-based export feed. Feed records include UTC workout times and site-timezone offsets so Android can preserve the original workout time. Exact-file duplicate imports return the existing `workout_id` only when one completed owner-owned workout can be identified safely. Health Connect-origin workouts are excluded from the feed to prevent echo.
+
+Private route imports retain available altitude and metric horizontal/vertical accuracy and the owner-scoped route API returns those values under `location:read`. FIT altitude/GPS accuracy, GPX/TCX elevation, and supported explicit metric accuracy fields are preserved; missing values are not estimated. Nullable schema 2.4 columns are additive and do not rewrite existing workout history. The Android API's current incremental-consent flow does not add `location:read`; that scope must be granted during initial optional consent. These changes remain on `develop` and are not a release; the stable plugin tag remains 1.5.
+
 ## Data Preservation
 
 Historical data is preserved by default. Deactivation and ordinary updates do

@@ -6,7 +6,7 @@ if(!defined('ABSPATH')){exit;}
 require_once __DIR__ . '/class-land-activity.php';
 
 final class FIT_Importer {
-	const VERSION='0.3';
+	const VERSION='0.5';
 	private $defs=array();
 	private $last_timestamp=null;
 
@@ -179,6 +179,7 @@ final class FIT_Importer {
 		$elapsed=isset($s[7])?(int)$s[7]:null;
 		$moving=isset($s[8])?(int)$s[8]:null;
 		$distance_m=isset($s[9])?$s[9]/100:null;
+		$total_calories=isset($s[11])&&is_numeric($s[11])&&$s[11]>=0&&$s[11]<65535?(int)$s[11]:null;
 		$avg_hr=isset($s[16])&&is_numeric($s[16])?(int)$s[16]:null;
 		$max_hr=isset($s[17])&&is_numeric($s[17])?(int)$s[17]:null;
 		$avg_cadence=isset($s[18])&&is_numeric($s[18])?(float)$s[18]:null;
@@ -187,11 +188,15 @@ final class FIT_Importer {
 		foreach($o['laps'] as $x){$lap_start=isset($x[2])?$this->fit_time($x[2],$local_offset):null;$lap_offset=null;if(isset($s[2],$x[2])&&is_numeric($s[2])&&is_numeric($x[2])){$lap_offset=max(0,((int)$x[2]-(int)$s[2])*1000);}$laps[]=array('sequence_no'=>$i++,'start_time'=>$lap_start,'start_offset_ms'=>$lap_offset,'distance_m'=>isset($x[9])?$x[9]/100:null,'elapsed_time_ms'=>isset($x[7])?(int)$x[7]:null,'moving_time_ms'=>isset($x[8])?(int)$x[8]:null,'stroke'=>isset($x[38])?$this->stroke($x[38]):null,'source_lap_index'=>$i-2,'raw_metadata'=>wp_json_encode($x));}
 		$trackpoints=array();$track_seq=1;
 		foreach($o['records'] as $x){
-			$point=array('sequence_no'=>$track_seq++,'recorded_at'=>isset($x[253])?$this->fit_time($x[253],$local_offset):null,'latitude'=>null,'longitude'=>null,'distance_m'=>isset($x[5])&&is_numeric($x[5])?$x[5]/100:null,'heart_rate'=>isset($x[3])&&is_numeric($x[3])?(int)$x[3]:null,'cadence'=>isset($x[4])&&is_numeric($x[4])?(float)$x[4]:null);
+			$altitude_raw=isset($x[78])&&is_numeric($x[78])&&$x[78]<65535?$x[78]:(isset($x[2])&&is_numeric($x[2])&&$x[2]<65535?$x[2]:null);
+			$altitude_m=null!==$altitude_raw?((float)$altitude_raw/5)-500:null;
+			if(null!==$altitude_m&&($altitude_m< -1000||$altitude_m>10000))$altitude_m=null;
+			$accuracy=isset($x[31])&&is_numeric($x[31])&&$x[31]>=0&&$x[31]<255?(float)$x[31]:null;
+			$point=array('sequence_no'=>$track_seq++,'recorded_at'=>isset($x[253])?$this->fit_time($x[253],$local_offset):null,'latitude'=>null,'longitude'=>null,'altitude_m'=>$altitude_m,'horizontal_accuracy_m'=>$accuracy,'vertical_accuracy_m'=>null,'distance_m'=>isset($x[5])&&is_numeric($x[5])?$x[5]/100:null,'heart_rate'=>isset($x[3])&&is_numeric($x[3])?(int)$x[3]:null,'cadence'=>isset($x[4])&&is_numeric($x[4])?(float)$x[4]:null);
 			if(isset($x[0])&&is_numeric($x[0])&&isset($x[1])&&is_numeric($x[1])){$point['latitude']=$this->semicircles_to_degrees($x[0]);$point['longitude']=$this->semicircles_to_degrees($x[1]);}
-			if(null!==$point['recorded_at']||null!==$point['latitude']||null!==$point['heart_rate']||null!==$point['distance_m'])$trackpoints[]=$point;
+			if(null!==$point['recorded_at']||null!==$point['latitude']||null!==$point['heart_rate']||null!==$point['distance_m']||null!==$point['altitude_m']||null!==$point['horizontal_accuracy_m'])$trackpoints[]=$point;
 		}
-		return array('source'=>'fit','parser_version'=>self::VERSION,'workout'=>array('workout_type'=>'open_water','workout_start'=>$start,'workout_end'=>$this->add_milliseconds($start,$elapsed),'total_distance_m'=>$distance_m,'original_distance'=>$distance_m,'original_distance_unit'=>'m','elapsed_time_ms'=>$elapsed,'moving_time_ms'=>$moving,'average_heart_rate'=>$avg_hr,'max_heart_rate'=>$max_hr,'average_cadence'=>$avg_cadence,'max_cadence'=>$max_cadence,'pool_length_m'=>null,'original_pool_length'=>null,'pool_length_unit'=>null,'device_manufacturer'=>$device_manufacturer,'device_model'=>$device_model),'laps'=>$laps,'lengths'=>array(),'trackpoints'=>$trackpoints,'metadata'=>array('fit_sport'=>isset($s[5])?(int)$s[5]:null,'fit_sub_sport'=>isset($s[6])?(int)$s[6]:null,'fit_local_offset_seconds'=>$local_offset));
+		return array('source'=>'fit','parser_version'=>self::VERSION,'workout'=>array('workout_type'=>'open_water','workout_start'=>$start,'workout_end'=>$this->add_milliseconds($start,$elapsed),'total_distance_m'=>$distance_m,'original_distance'=>$distance_m,'original_distance_unit'=>'m','elapsed_time_ms'=>$elapsed,'moving_time_ms'=>$moving,'total_calories_kcal'=>$total_calories,'average_heart_rate'=>$avg_hr,'max_heart_rate'=>$max_hr,'average_cadence'=>$avg_cadence,'max_cadence'=>$max_cadence,'pool_length_m'=>null,'original_pool_length'=>null,'pool_length_unit'=>null,'device_manufacturer'=>$device_manufacturer,'device_model'=>$device_model),'laps'=>$laps,'lengths'=>array(),'trackpoints'=>$trackpoints,'metadata'=>array('fit_sport'=>isset($s[5])?(int)$s[5]:null,'fit_sub_sport'=>isset($s[6])?(int)$s[6]:null,'fit_local_offset_seconds'=>$local_offset));
 	}
 	private function normalize($o){
 		$s=$o['session'];list($device_manufacturer,$device_model)=$this->device_info($o['device']);$local_offset=$this->local_offset_seconds($o['activity']??array()); $pool_m=isset($s[44])?$s[44]/100:0; $unit=(isset($s[46])&&(int)$s[46]===1)?'yd':'m';
@@ -200,6 +205,7 @@ final class FIT_Importer {
 		$pool=$unit==='yd'?$pool_m/0.9144:$pool_m;
 		$start=isset($s[2])?$this->fit_time($s[2],$local_offset):null; $elapsed=isset($s[7])?(int)$s[7]:null; // FIT total_elapsed_time has scale 1000 seconds; the decoded raw value is already milliseconds.
 		$distance_m=isset($s[9])?$s[9]/100:null; $distance=$distance_m!==null&&$unit==='yd'?$distance_m/0.9144:$distance_m;
+		$total_calories=isset($s[11])&&is_numeric($s[11])&&$s[11]>=0&&$s[11]<65535?(int)$s[11]:null;
 		$avg_hr=isset($s[16])&&is_numeric($s[16])?(int)$s[16]:null;$max_hr=isset($s[17])&&is_numeric($s[17])?(int)$s[17]:null;
 		$avg_cadence=isset($s[18])&&is_numeric($s[18])?(float)$s[18]:null;$max_cadence=isset($s[19])&&is_numeric($s[19])?(float)$s[19]:null;
 		$lengths=array();$seq=1;$offset=0;
@@ -212,7 +218,7 @@ final class FIT_Importer {
 			if(null!==$record_time||null!==$heart_rate)$trackpoints[]=array('sequence_no'=>$track_seq,'recorded_at'=>$record_time,'latitude'=>null,'longitude'=>null,'distance_m'=>null,'heart_rate'=>$heart_rate,'cadence'=>null);
 			$track_seq++;
 		}
-		return array('source'=>'fit','parser_version'=>self::VERSION,'workout'=>array('workout_start'=>$start,'workout_end'=>$this->add_milliseconds($start,$elapsed),'total_distance_m'=>$distance_m,'original_distance'=>$distance,'original_distance_unit'=>$unit,'elapsed_time_ms'=>$elapsed,'average_heart_rate'=>$avg_hr,'max_heart_rate'=>$max_hr,'average_cadence'=>$avg_cadence,'max_cadence'=>$max_cadence,'pool_length_m'=>$pool_m,'original_pool_length'=>$pool,'pool_length_unit'=>$unit,'device_manufacturer'=>$device_manufacturer,'device_model'=>$device_model),'laps'=>$laps ,'lengths'=>$lengths,'trackpoints'=>$trackpoints,'metadata'=>array('fit_local_offset_seconds'=>$local_offset));
+		return array('source'=>'fit','parser_version'=>self::VERSION,'workout'=>array('workout_start'=>$start,'workout_end'=>$this->add_milliseconds($start,$elapsed),'total_distance_m'=>$distance_m,'original_distance'=>$distance,'original_distance_unit'=>$unit,'elapsed_time_ms'=>$elapsed,'total_calories_kcal'=>$total_calories,'average_heart_rate'=>$avg_hr,'max_heart_rate'=>$max_hr,'average_cadence'=>$avg_cadence,'max_cadence'=>$max_cadence,'pool_length_m'=>$pool_m,'original_pool_length'=>$pool,'pool_length_unit'=>$unit,'device_manufacturer'=>$device_manufacturer,'device_model'=>$device_model),'laps'=>$laps ,'lengths'=>$lengths,'trackpoints'=>$trackpoints,'metadata'=>array('fit_local_offset_seconds'=>$local_offset));
 	}
 }
 

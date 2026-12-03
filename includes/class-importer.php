@@ -34,6 +34,26 @@ final class Importer {
 		return self::import_file($user_id,$tmp_path,$name,$size,'fit',$location_id,array('source_provider'=>$provider,'external_activity_id'=>$external,'preserve_filename'=>$name,'require_ows_location'=>(bool)$require_ows_location));
 	}
 
+	/** Return an unambiguous, completed workout ID for a duplicate file owned by this user. */
+	public static function existing_completed_workout_id( $user_id, $file_hash ) {
+		global $wpdb;
+		$user_id = absint( $user_id );
+		$file_hash = strtolower( trim( (string) $file_hash ) );
+		if ( ! $user_id || ! preg_match( '/^[a-f0-9]{64}$/', $file_hash ) ) return null;
+		$imports = Database::table( 'imports' );
+		$workouts = Database::table( 'workouts' );
+		$ids = Database::read( 'get_col', $wpdb->prepare(
+			"SELECT DISTINCT i.workout_id FROM %i i INNER JOIN %i w ON w.id=i.workout_id AND w.user_id=i.user_id
+			WHERE i.user_id=%d AND i.file_hash=%s AND i.import_status='complete' AND i.workout_id IS NOT NULL LIMIT 2",
+			$imports,
+			$workouts,
+			$user_id,
+			$file_hash
+		) );
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) );
+		return 1 === count( $ids ) ? $ids[0] : null;
+	}
+
 
     /** Serialize incoming files and Garmin associations for one owner/site. */
     public static function owner_lock( $owner, $release = false ) {
@@ -459,7 +479,7 @@ final class Importer {
 	private static function insert_workout($uid,$loc,$w){global $wpdb;$t=Database::table('workouts');$d=self::workout_values($uid,$loc,$w);$d['created_at']=current_time('mysql');$d['updated_at']=current_time('mysql');if(!Database::write('insert',$t,$d))return 0;$id=(int)$wpdb->insert_id;if(!Workout_Visibility::created($id,$uid))throw new \Exception('visibility');return$id;}
 	private static function update_workout($id,$uid,$loc,$w,$overwrite=true,$preserve_metadata=false){global $wpdb;$t=Database::table('workouts');$d=self::workout_values($uid,$loc,$w);unset($d['user_id']);if($preserve_metadata)unset($d['notes'],$d['location_id']);if(!$overwrite){foreach($d as $k=>$v){if($v===null||$v==='')unset($d[$k]);}}$d['updated_at']=current_time('mysql');return Database::write( 'update', $t,$d,array('id'=>$id,'user_id'=>$uid));}
 	private static function supplement_workout($id,$uid,$loc,$w){global $wpdb;$t=Database::table('workouts');$d=array('updated_at'=>current_time('mysql'));if($loc)$d['location_id']=$loc;if(!empty($w['notes']))$d['notes']=$w['notes'];return Database::write( 'update', $t,$d,array('id'=>$id,'user_id'=>$uid));}
-	private static function workout_values($uid,$loc,$w){return array('user_id'=>$uid,'location_id'=>$loc?:null,'workout_type'=>$w['workout_type']??'pool','activity_environment'=>$w['activity_environment']??null,'workout_start'=>$w['workout_start'],'workout_end'=>$w['workout_end']??null,'total_distance_m'=>$w['total_distance_m']??null,'original_distance'=>$w['original_distance']??null,'original_distance_unit'=>$w['original_distance_unit']??null,'elapsed_time_ms'=>$w['elapsed_time_ms']??null,'moving_time_ms'=>$w['moving_time_ms']??null,'average_heart_rate'=>$w['average_heart_rate']??null,'max_heart_rate'=>$w['max_heart_rate']??null,'average_cadence'=>$w['average_cadence']??null,'max_cadence'=>$w['max_cadence']??null,'pool_length_m'=>$w['pool_length_m']??null,'original_pool_length'=>$w['original_pool_length']??null,'pool_length_unit'=>$w['pool_length_unit']??null,'primary_stroke'=>$w['primary_stroke']??null,'avg_swolf'=>$w['avg_swolf']??null,'equivalent_steps'=>$w['equivalent_steps']??null,'steps_active_ms'=>$w['steps_active_ms']??null,'steps_rate'=>$w['steps_rate']??null,'steps_method'=>$w['steps_method']??null,'steps_version'=>$w['steps_version']??null,'device_manufacturer'=>$w['device_manufacturer']??null,'device_model'=>$w['device_model']??null,'source_activity_id'=>$w['source_activity_id']??null,'notes'=>$w['notes']??null);}
+	private static function workout_values($uid,$loc,$w){return array('user_id'=>$uid,'location_id'=>$loc?:null,'workout_type'=>$w['workout_type']??'pool','activity_environment'=>$w['activity_environment']??null,'workout_start'=>$w['workout_start'],'workout_end'=>$w['workout_end']??null,'total_distance_m'=>$w['total_distance_m']??null,'original_distance'=>$w['original_distance']??null,'original_distance_unit'=>$w['original_distance_unit']??null,'elapsed_time_ms'=>$w['elapsed_time_ms']??null,'moving_time_ms'=>$w['moving_time_ms']??null,'total_calories_kcal'=>$w['total_calories_kcal']??null,'average_heart_rate'=>$w['average_heart_rate']??null,'max_heart_rate'=>$w['max_heart_rate']??null,'average_cadence'=>$w['average_cadence']??null,'max_cadence'=>$w['max_cadence']??null,'pool_length_m'=>$w['pool_length_m']??null,'original_pool_length'=>$w['original_pool_length']??null,'pool_length_unit'=>$w['pool_length_unit']??null,'primary_stroke'=>$w['primary_stroke']??null,'avg_swolf'=>$w['avg_swolf']??null,'equivalent_steps'=>$w['equivalent_steps']??null,'steps_active_ms'=>$w['steps_active_ms']??null,'steps_rate'=>$w['steps_rate']??null,'steps_method'=>$w['steps_method']??null,'steps_version'=>$w['steps_version']??null,'device_manufacturer'=>$w['device_manufacturer']??null,'device_model'=>$w['device_model']??null,'source_activity_id'=>$w['source_activity_id']??null,'notes'=>$w['notes']??null);}
 	private static function replace_structure($wid,$p){global $wpdb;$lt=Database::table('laps');$nt=Database::table('lengths');$tt=Database::table('trackpoints');if(Database::write( 'delete', $lt,array('workout_id'=>$wid))===false)return false;if(Database::write( 'delete', $nt,array('workout_id'=>$wid))===false)return false;if(Database::write( 'delete', $tt,array('workout_id'=>$wid))===false)return false;foreach($p['laps'] as $x){$x['workout_id']=$wid;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $lt,$x))return false;}foreach($p['lengths'] as $x){$x['workout_id']=$wid;$x['lap_id']=null;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $nt,$x))return false;}foreach(($p['trackpoints']??array()) as $x){$x['workout_id']=$wid;$x['created_at']=current_time('mysql');if(!Database::write( 'insert', $tt,$x))return false;}return true;}
 }
 

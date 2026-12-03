@@ -63,7 +63,7 @@ Content-Type: application/json
 
 The JSON body requires `grant_type=authorization_code`, `client_id=swimlog_android_api`, the exact redirect URI, the returned `code`, and the original `code_verifier`. Extra fields, including `owner_id`, are rejected. A successful response contains `access_token`, `token_type=Bearer`, and the granted scopes. Send the token only in an HTTPS `Authorization: Bearer` header. It is stored only as a keyed hash and remains active until it is replaced or revoked in **Swim Training → Swimmer Configuration**. When `health_connect:write` is granted, this same token can also upload Health Connect records; older app versions can continue using a separate legacy Health Connect token. REST API Access being turned off also revokes it.
 
-New account connections receive the fixed base scopes below. The initial consent can optionally grant `health:read` and `location:read`; both are unchecked by default. Health Connect upload and manual health entry are not requested during initial account connection. Reauthorizing a new account connection replaces its token. To add Health Connect later without reconnecting, the signed-in app opens the same PKCE browser authorization URL with `scope=health_connect:write`; manual health entry uses `scope=health:write`. The authenticated WordPress browser session must belong to the owner of the existing app token. After consent, the app exchanges the code at `/app-api/token` with its current `Authorization: Bearer <app-token>` header; the server adds only the selected scope to that same token and preserves every previously granted scope. The app does not replace its stored token. If the user cancels, denies the checkbox, the code exchange fails, or owner/PKCE validation fails, the existing app token and permissions remain usable. The app can remove only Health Connect permission with `DELETE /me/health-connect-access` or manual-health permission with `DELETE /me/manual-health-access`; each retains the account token and every other scope. The swimmer may also revoke the entire app token under Swimmer Configuration, and disabling REST API Access revokes it.
+New account connections receive the fixed base scopes below. The initial consent can optionally grant `health:read` and `location:read`; both are unchecked by default. Health Connect upload and manual health entry are not requested during initial account connection. Reauthorizing a new account connection replaces its token. To add Health Connect later without reconnecting, the signed-in app opens the same PKCE browser authorization URL with `scope=health_connect:write`; manual health entry uses `scope=health:write`. Incremental authorization currently does not accept `scope=location:read`, so an existing connection must already have received that optional scope during initial consent to read precise routes. The authenticated WordPress browser session must belong to the owner of the existing app token. After consent, the app exchanges the code at `/app-api/token` with its current `Authorization: Bearer <app-token>` header; the server adds only the selected scope to that same token and preserves every previously granted scope. The app does not replace its stored token. If the user cancels, denies the checkbox, the code exchange fails, or owner/PKCE validation fails, the existing app token and permissions remain usable. The app can remove only Health Connect permission with `DELETE /me/health-connect-access` or manual-health permission with `DELETE /me/manual-health-access`; each retains the account token and every other scope. The swimmer may also revoke the entire app token under Swimmer Configuration, and disabling REST API Access revokes it.
 
 - `read`: the existing owner-scoped workout, calendar, personal-best, event, and analytics read routes, plus `GET /me`.
 - `preferences:write`: `PATCH /me/preferences` only.
@@ -221,7 +221,7 @@ Response fields:
 
 - `workouts[]`: workout rows.
 - `page`, `per_page`, `total`, `pages`: pagination.
-- Each workout row: `id`, `workout_type`, `source_type`, `workout_start`, `workout_end`, `location`, `total_distance_m`, `original_distance`, `original_distance_unit`, `elapsed_time_ms`, `moving_time_ms`, `pool_length_m`, `original_pool_length`, `pool_length_unit`, `primary_stroke`, `average_heart_rate`, `max_heart_rate`, `average_cadence`, `max_cadence`, `device_manufacturer`, `device_model`.
+- Each workout row: `id`, `workout_type`, `source_type`, `activity_environment`, `workout_start`, `workout_end`, `location`, `total_distance_m`, `original_distance`, `original_distance_unit`, `elapsed_time_ms`, `moving_time_ms`, `total_calories_kcal`, `pool_length_m`, `original_pool_length`, `pool_length_unit`, `primary_stroke`, `average_heart_rate`, `max_heart_rate`, `average_cadence`, `max_cadence`, `device_manufacturer`, `device_model`.
 
 Example shape:
 
@@ -235,6 +235,18 @@ Example shape:
 }
 ```
 
+## GET /health-connect/export-workouts
+
+Returns changed, owner-owned swim workouts and, when the swimmer is authorized for land activity data, land workouts for Android to send to Health Connect. This incremental feed uses the ordinary app API `read` scope, returns a UTC `updated_at_gmt` cursor for each item, and excludes workouts whose `source_type` is `health_connect` so an imported Health Connect workout cannot echo back to its source. The client should advance its `(updated_at_gmt, id)` cursor only after handling each item. Historical backfills use the date filters on `GET /workouts` instead.
+
+| Parameter | Required | Values/default | Description |
+| --- | --- | --- | --- |
+| `updated_after` | Yes | UTC `YYYY-MM-DD HH:MM:SS` | Return rows changed strictly after this time, plus same-time IDs greater than `after_id`. |
+| `after_id` | No | integer; default 0 | ID tie-breaker for rows with the same update time. |
+| `limit` | No | 1–100; default 100 | Maximum number of rows. |
+
+The response contains `workouts[]`, each with the normal workout summary plus `updated_at_gmt`, `workout_start_gmt`, and optional `workout_end_gmt`, and `limit`. The GMT timestamps avoid interpreting site-local workout times as the phone's timezone. It is private and `no-store`. Detail should be loaded through the existing owner-scoped `GET /workouts/{id}` route. The feed never exposes notes, routes, raw source IDs, or files and excludes `source_type=health_connect` records so Android does not echo imported Health Connect workouts back to their source.
+
 ## GET /workouts/{id}
 
 Returns one workout owned by the authenticated swimmer. Land activities additionally require the current owner's land-management capability; an authorized cross-user administrator cannot use this endpoint to obtain someone else's land workouts. Unauthorized or missing records return 404.
@@ -244,7 +256,7 @@ curl --user "wordpress_username:APPLICATION_PASSWORD" \
   "https://example.com/wp-json/swimlog/v1/workouts/341"
 ```
 
-The response includes all workout-summary fields plus `laps`. Swimming includes `performances` and either pool `lengths` or open-water `analytics`; land workouts return recorded `laps` and `performances: []` without swimming evaluation. Existing REST API Access opt-in and authenticated owner scoping are unchanged. Both workout endpoints set `Cache-Control: private, no-store`. They do not expose GPS routes, timestamps from trackpoints, Health Connect detail JSON, raw health samples, notes, source IDs or uploaded files.
+The response includes all workout-summary fields plus `updated_at_gmt`, `workout_start_gmt`, optional `workout_end_gmt`, `workout_start_offset_seconds`, optional `workout_end_offset_seconds`, and `laps`. The offsets are the WordPress site's UTC offsets at the stored workout start and end times; Android uses them when creating Health Connect records so the phone's current timezone does not change the displayed workout time. Swimming includes `performances` and either pool `lengths` or open-water `analytics`; land workouts return recorded `laps` and `performances: []` without swimming evaluation. Existing REST API Access opt-in and authenticated owner scoping are unchanged. The workout list, detail, and Health Connect export feed set `Cache-Control: private, no-store`. They do not expose GPS routes, timestamps from trackpoints, Health Connect detail JSON, raw heart-rate samples, notes, source IDs or uploaded files.
 
 ### laps[]
 
@@ -463,6 +475,7 @@ Do not make client logic depend on a particular WordPress-generated authenticati
 | GET | `/me` | Account identity, capabilities, timezone, and preferences. |
 | PATCH | `/me/preferences` | Update only the scoped display preferences. |
 | GET | `/workouts` | Paginated workout summaries. |
+| GET | `/health-connect/export-workouts` | Incremental owner-only pool/open-water workout feed for Android Health Connect export; omits Health Connect sourced records. |
 | GET | `/workouts/{id}` | Owned workout detail. |
 | GET | `/personal-bests` | Current personal bests. |
 | GET | `/progression` | PB progression. |
@@ -492,7 +505,7 @@ All routes in this section require the matching app bearer write scope. They use
 
 `POST /workouts` accepts a manual pool workout document with `workout` and `segments`, or a supported manual land activity with `activity`, local `start` (`YYYY-MM-DDTHH:MM`), optional `distance`, `distance_unit` (`m`, `km`, `mi`), and `duration_minutes`. Swim documents use the existing manual-workout schema and are validated by the same service as the web form.
 
-`POST /workouts/import` accepts `multipart/form-data` with exactly one `file` part and requires the app token's `workouts:write` scope. It calls the existing private workout importer, preserving its per-account allowed-type settings, validation, source preservation, workout matching, and duplicate detection. Supported filename extensions are `.fit`, `.csv`, `.gpx`, `.tcx`, `.zip`, and `.gz`; archives must contain exactly one supported workout file. The uploaded file and expanded archive content may not exceed 10 MB. The original filename and workout payload are not returned. A new import returns HTTP 201 with `status: imported`; a repeated file or already-imported provider activity returns HTTP 200 with `status: duplicate`, so an Android retry after a lost response is safe. A plausible existing-workout match returns HTTP 202 with `status: review_required` and the owner-scoped import ID; the source is preserved for review. Transient import contention or persistence failures return HTTP 503 so the client can retry the same file; existing file-hash duplicate detection makes that retry safe. Successful and duplicate responses are private and no-store.
+`POST /workouts/import` accepts `multipart/form-data` with exactly one `file` part and requires the app token's `workouts:write` scope. It calls the existing private workout importer, preserving its per-account allowed-type settings, validation, source preservation, workout matching, and duplicate detection. Supported filename extensions are `.fit`, `.csv`, `.gpx`, `.tcx`, `.zip`, and `.gz`; archives must contain exactly one supported workout file. The uploaded file and expanded archive content may not exceed 10 MB. The original filename and workout payload are not returned. A new import returns HTTP 201 with `status: imported`; a repeated file or already-imported provider activity returns HTTP 200 with `status: duplicate`. When the exact file hash resolves to one completed workout owned by the authenticated user, the duplicate response also includes that `workout_id`; otherwise the field is omitted. Android may enqueue that existing record for Health Connect export without uploading the file again. A plausible existing-workout match returns HTTP 202 with `status: review_required` and the owner-scoped import ID; the source is preserved for review. Transient import contention or persistence failures return HTTP 503 so the client can retry the same file; existing file-hash duplicate detection makes that retry safe. Successful and duplicate responses are private and no-store.
 
 `GET /workouts/import-reviews` lists the owner's uploads waiting for review. `GET /workouts/import-reviews/{id}` adds a limited incoming-workout summary for comparison. `POST` to that review accepts a `choice` of `attach` or `separate`, with an optional owned `location_id`. These routes require `workouts:write`. They omit raw files and stored paths.
 
@@ -537,6 +550,8 @@ All routes in this section require the matching app bearer write scope. They use
 `GET /me/heart-rate-zones` returns the owner's five zone thresholds in `starts`, or an empty list. `PATCH` requires `preferences:write` and accepts five strictly increasing whole BPM values from 30 to 240, or an empty list to clear them.
 
 `GET /workouts/{id}/heart-rate-zones` returns `configured` and the owned workout's aggregate `analysis`. It uses the same measured time calculation as the WordPress workout view, excludes long sample gaps, and never returns individual samples.
+
+`GET /workouts/{id}/heart-rate-samples` returns only timestamped BPM samples from that workout's own trackpoint source, as `samples[]` with `time_utc` and `beats_per_minute`. It does not include samples stored from Health Connect, preventing an export from echoing imported Health Connect values back to Health Connect. Access is owner-scoped and requires the ordinary app `read` permission.
 
 `GET /planned-workouts/{id}/regenerate-structure` previews the current and proposed documents and returns a `preview_hash`. `POST` requires `planning:write` and accepts that hash. It rechecks the current instructions and linked prescription before saving. Changed previews and prescriptions locked by recorded workout history are rejected with HTTP 409.
 
@@ -591,7 +606,7 @@ Requires `reconciliation:write`. JSON fields: `a`, `b` (distinct positive workou
 
 ### GET /workouts/{id}/route
 
-Requires the optional `location:read` scope and returns only valid latitude/longitude points, plus recorded route distance and sequence number where available. It excludes timestamps, heart rate, cadence, source payloads, and workout notes. The workout must belong to the authenticated swimmer. Precise coordinates may identify home or other sensitive locations, so this permission is presented separately and unchecked by default.
+Requires the optional `location:read` scope and returns only valid latitude/longitude points, their UTC `time_utc` when recorded, and route distance and sequence number when stored. `altitude_m`, `horizontal_accuracy_m`, and `vertical_accuracy_m` are optional metric fields and appear only when the importer retained valid source values. FIT altitude/GPS accuracy, GPX/TCX elevation, and explicit metric accuracy extensions are supported; values such as GPX `hdop` are not converted into meters. Missing route metadata is not estimated. It excludes heart rate, cadence, source payloads, and workout notes. The workout must belong to the authenticated swimmer. Precise coordinates may identify home or other sensitive locations, so this permission is presented separately and unchecked by default.
 
 ## GET /calendar/measurements
 

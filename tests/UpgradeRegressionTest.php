@@ -53,7 +53,7 @@ final class UpgradeRegressionTest extends TestCase {
   $this->assertStringContainsString('UNIQUE KEY completed_workout_id (completed_workout_id)',$db);
   $this->assertStringContainsString('KEY user_planned_date (user_id,planned_date)',$db);
   $this->assertStringContainsString('KEY user_status_date (user_id,status,planned_date)',$db);
-  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.2'",$main);
+  $this->assertStringContainsString("SWIMLOG_EVALUATION_DB_VERSION', '2.4'",$main);
   $this->assertStringContainsString('details_json longtext NULL',$db);
   $this->assertStringContainsString('target_duration_ms bigint(20) unsigned NULL',$db);
   $this->assertStringContainsString('target_count int(10) unsigned NULL',$db);
