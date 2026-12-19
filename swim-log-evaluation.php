@@ -21,8 +21,11 @@ define( 'SWIMLOG_EVALUATION_URL', plugin_dir_url( __FILE__ ) );
 
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-activator.php';
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-plugin.php';
+require_once SWIMLOG_EVALUATION_DIR . 'includes/class-frontend.php';
 
 register_activation_hook( __FILE__, array( 'SwimLogEvaluation\\Activator', 'activate' ) );
+register_activation_hook( __FILE__, array( 'SwimLogEvaluation\\Frontend\\Router', 'activate' ) );
+register_deactivation_hook( __FILE__, array( 'SwimLogEvaluation\\Frontend\\Router', 'deactivate' ) );
 
 register_deactivation_hook( __FILE__, array( 'SwimLogEvaluation\\Garmin_Measurement_Sync', 'deactivate' ) );
 
