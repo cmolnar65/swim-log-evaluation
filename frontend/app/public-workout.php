@@ -1,11 +1,12 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\PublicWorkout as P;
 $labels=array('pool'=>'Pool swim','open_water'=>'Open-water swim','running'=>'Running','walking'=>'Walking','cycling'=>'Cycling','hiking'=>'Hiking','indoor_rowing'=>'Indoor rowing');
 $title=$labels[$public['workout_type']].' · '.$public['date']; ?>
 <!doctype html><html lang="en" data-swimlog-base="<?php echo esc_attr(\SwimLogEvaluation\Frontend\Url::path()); ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,noarchive"><title><?php echo esc_html($title); ?> · Swim Log</title>
-<link rel="stylesheet" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('app.css')); ?>"><link rel="icon" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('brand/icon.png')); ?>"><link rel="canonical" href="<?php echo esc_url($url); ?>">
-<meta property="og:title" content="<?php echo esc_attr($title); ?>"><meta property="og:type" content="website"><meta property="og:url" content="<?php echo esc_url($url); ?>"><meta property="og:description" content="A publicly shared, read-only workout."></head>
+<link rel="icon" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('brand/icon.png')); ?>"><link rel="canonical" href="<?php echo esc_url($url); ?>">
+<meta property="og:title" content="<?php echo esc_attr($title); ?>"><meta property="og:type" content="website"><meta property="og:url" content="<?php echo esc_url($url); ?>"><meta property="og:description" content="A publicly shared, read-only workout."><?php \SwimLogEvaluation\Frontend\Assets::style('app'); \SwimLogEvaluation\Frontend\Assets::printStyles(); ?></head>
 <body><header class="site-header"><a class="nav-link" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path()); ?>">Swim Log</a></header><main class="site-main"><section class="calendar-panel workout-page" aria-labelledby="public-title">
 <p class="eyebrow">SHARED WORKOUT · READ ONLY</p><h1 id="public-title"><?php echo esc_html($title); ?></h1>
 <dl class="workout-metrics"><?php
@@ -20,5 +21,7 @@ $tables=array(
  'performances'=>array('Recorded swim performances',array('distance_value'=>'Distance','course_unit'=>'Course','stroke'=>'Stroke','duration_ms'=>'Duration')));
 foreach($tables as$key=>$definition):if(empty($public[$key]))continue; ?><h2><?php echo esc_html($definition[0]); ?></h2><div class="entry-compare" role="region" tabindex="0" aria-label="<?php echo esc_attr($definition[0]); ?>"><table><thead><tr><?php foreach($definition[1]as$label): ?><th><?php echo esc_html($label); ?></th><?php endforeach; ?></tr></thead><tbody>
 <?php foreach($public[$key]as$row):$row=(array)$row; ?><tr><?php foreach($definition[1]as$field=>$label): ?><td><?php echo esc_html(substr($field,-3)==='_ms'?P::duration($row[$field]??null):($row[$field]??'—')); ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></div><?php endforeach; ?>
-<?php if($public['route']!==null):$geometry=P::geometry($public['route']);if($geometry!==''): ?><h2>Shared route</h2><?php echo $geometry; ?><p>Only approved route geometry is shown. Recording gaps remain separate.</p><?php else: ?><p>No usable public route geometry is available.</p><?php endif;endif; ?>
-<p>Public viewing does not grant editing or management access.</p></section></main><script src="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('public-workout.js')); ?>" defer></script></body></html>
+<?php if($public['route']!==null):$geometry=P::geometry($public['route']);if($geometry!==''): ?><h2>Shared route</h2><?php 
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Reviewed HTML renderer escapes all dynamic values.
+echo $geometry; ?><p>Only approved route geometry is shown. Recording gaps remain separate.</p><?php else: ?><p>No usable public route geometry is available.</p><?php endif;endif; ?>
+<p>Public viewing does not grant editing or management access.</p></section></main><?php \SwimLogEvaluation\Frontend\Assets::script('public-workout.js'); ?><?php \SwimLogEvaluation\Frontend\Assets::printScripts(); ?></body></html>

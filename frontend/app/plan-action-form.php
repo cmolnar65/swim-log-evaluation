@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  $af=$planActionForm;$verb=$af['operation']==='move'?'Move':'Copy'; ?>
 <section class="calendar-panel workout-page" aria-labelledby="plan-action-title"><div class="workout-page-heading"><h2 id="plan-action-title"><?php echo esc_html($verb.' planned workout'); ?></h2><a class="control" href="<?php echo esc_url($af['context']['url']); ?>">Back to calendar</a></div>

@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\PlanEditor as PE; $v=$planForm['values'];$ctx=$planForm['context']; ?>
 <section class="calendar-panel workout-page" aria-labelledby="plan-form-title"><div class="workout-page-heading"><h2 id="plan-form-title"><?php echo $planForm['id']==='new'?'Plan workout':'Edit planned workout'; ?></h2><a class="control" href="<?php echo esc_url($ctx['url']); ?>">Back to calendar</a></div>

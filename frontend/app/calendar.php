@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\CalendarView as CV; ?>
 <section class="calendar-panel" aria-labelledby="calendar-title"<?php if(!is_wp_error($calendar)&&current_user_can('swimlog_manage_own_workouts')): ?> data-plan-calendar data-today="<?php echo esc_attr($calendar['today']->format('Y-m-d')); ?>" data-drag-nonce="<?php echo esc_attr(wp_create_nonce('swimlog_plan_drag')); ?>"<?php endif; ?>>
@@ -28,5 +29,5 @@ if (!defined('ABSPATH')) exit;
 </div><?php endforeach; ?>
 <p class="calendar-note"><?php if(current_user_can('swimlog_manage_own_workouts')): ?>On desktop, drag an unmatched, unlocked plan onto today or a future date to move it. Move and Copy are also available in plan details. <?php endif; ?>Select a session or plan to view details. Plan workouts for today or a future date; events can also be added or edited here.</p>
 <dialog id="calendar-day-dialog" aria-labelledby="calendar-day-title"><div class="workout-dialog-header"><h2 id="calendar-day-title">Day view</h2><button type="button" data-day-close autofocus>Close day ×</button></div><div class="workout-dialog-body"><div data-day-actions></div><div data-day-items></div></div></dialog>
-<script src="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('calendar-day.js')); ?>" defer></script>
+<?php \SwimLogEvaluation\Frontend\Assets::script('calendar-day.js'); ?>
 <?php endif; ?></section>

@@ -22,7 +22,10 @@ final class WorkoutEditor {
         return array('workout'=>$w,'photos'=>$photos,'visibility'=>$visibility,'revision'=>$revision);
     }
     public static function preview($id,$owner){require_once __DIR__.'/StructuredWorkouts.php';$ready=StructuredWorkouts::ready($owner);if(is_wp_error($ready))return $ready;require_once SWIMLOG_EVALUATION_DIR.'includes/class-recorded-workout-structure.php';return Conversion::preview((int)$id,$owner);}
-    public static function posts($id){return get_posts(array('post_type'=>'post','post_status'=>array('draft','pending','future','publish','private'),'posts_per_page'=>2,'meta_key'=>'_swimlog_workout_id','meta_value'=>(string)$id,'suppress_filters'=>false));}
+    public static function posts($id){
+        // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Bounded lookup for the workout's associated post.
+        return get_posts(array('post_type'=>'post','post_status'=>array('draft','pending','future','publish','private'),'posts_per_page'=>2,'meta_key'=>'_swimlog_workout_id','meta_value'=>(string)$id,'suppress_filters'=>false));
+    }
     public static function submit($owner,$input,$files,$origin,$appOrigin){
         $id=$input['workout_id']??null;$item=self::load($owner,$id);if(is_wp_error($item))return $item;
         $op=$input['operation']??null;if(!is_string($op)||!in_array($op,array('metadata','post','rebuild','delete','convert','visibility','adopt'),true))return self::error('Choose a valid workout action.');

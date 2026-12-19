@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 $app=$integrationView['ihealth_app'];$connection=$integrationView['ihealth_connection'];$today=wp_date('Y-m-d');$startDefault=wp_date('Y-m-d',time()-6*DAY_IN_SECONDS);

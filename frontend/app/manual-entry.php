@@ -1,10 +1,11 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\WorkoutEntry as WE;$f=$entryForm;$editing=isset($f['id']);$v=array_map(static function($value){return is_string($value)?$value:'';},$f['values']); ?>
 <section class="calendar-panel workout-page" aria-labelledby="entry-title"><div class="workout-page-heading"><h2 id="entry-title"><?php echo $editing?'Edit Manual Workout':'Add Workout'; ?></h2><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?screen=log'); ?>">Workout Log</a></div>
 <p>Record a completed pool swim in meters or yards. Totals are enough; sets are optional. Leave start time blank to store noon on your selected local date.</p>
 <?php $error=$entryError?:$f['error'];if($error): ?><p role="alert"><?php echo esc_html($error->get_error_message()); ?></p><?php endif; ?>
-<form method="post" action="<?php echo $editing?\SwimLogEvaluation\Frontend\Url::path().'?action=manual_update':\SwimLogEvaluation\Frontend\Url::path().'?action=manual_save'; ?>" class="manual-entry plan-editor" data-manual-entry>
+<form method="post" action="<?php echo esc_url( $editing ? \SwimLogEvaluation\Frontend\Url::path().'?action=manual_update' : \SwimLogEvaluation\Frontend\Url::path().'?action=manual_save' ); ?>" class="manual-entry plan-editor" data-manual-entry>
 <?php if($editing):foreach(array('manual_id'=>$f['id'],'revision'=>$f['revision'],'nonce'=>wp_create_nonce('standalone_manual_edit_'.$f['id']))as$key=>$value): ?><input type="hidden" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($value); ?>"><?php endforeach;else: ?>
 <input type="hidden" name="token" value="<?php echo esc_attr($f['token']); ?>"><input type="hidden" name="nonce" value="<?php echo esc_attr(wp_create_nonce('standalone_entry_manual_'.$f['token'])); ?>">
 <?php endif; ?>
@@ -16,4 +17,4 @@ if (!defined('ABSPATH')) exit;
 <div data-set-list><?php $rows=is_array($f['sets'])?$f['sets']:array(WE::blankSet());foreach(array_slice(array_values($rows),0,100)as$i=>$row):$row=is_array($row)?array_map(static function($value){return is_string($value)?$value:'';},$row):WE::blankSet();$row=array_merge(WE::blankSet(),$row);require __DIR__.'/manual-set.php';endforeach; ?></div>
 <button type="button" class="control" data-add-set>Add set</button><noscript><p>Enable JavaScript to add, remove or reorder multiple sets.</p></noscript></details>
 <input type="hidden" name="payload_complete" value="1"><div class="plan-actions plan-wide"><button>Save workout</button><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?screen=log'); ?>">Cancel</a></div></form>
-<template id="manual-set-template"><?php $i=0;$row=WE::blankSet();require __DIR__.'/manual-set.php'; ?></template><script src="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('manual-entry.js')); ?>" defer></script></section>
+<template id="manual-set-template"><?php $i=0;$row=WE::blankSet();require __DIR__.'/manual-set.php'; ?></template><?php \SwimLogEvaluation\Frontend\Assets::script('manual-entry.js'); ?></section>

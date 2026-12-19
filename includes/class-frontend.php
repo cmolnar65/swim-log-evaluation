@@ -27,6 +27,38 @@ final class Url {
     }
 }
 
+/** Enqueue only the assets used by the embedded application views. */
+final class Assets {
+    private static $styles = array();
+    private static $scripts = array();
+
+    public static function style( $name ) {
+        if ( ! in_array( $name, array( 'app', 'structured' ), true ) ) return;
+        $handle = 'swimlog-frontend-' . $name;
+        $url = $name === 'app' ? Url::asset( 'app.css' ) : Url::structuredAsset( 'css' );
+        wp_enqueue_style( $handle, $url, array(), SWIMLOG_EVALUATION_VERSION );
+        self::$styles[ $handle ] = $handle;
+    }
+
+    public static function script( $name ) {
+        $allowed = array( 'calendar-day.js', 'calendar-drag.js', 'chart-tooltips.js', 'manual-entry.js', 'navigation.js', 'pb-comparison.js', 'public-workout.js', 'sharing.js', 'swim-comparison.js', 'workout-details.js', 'structured' );
+        if ( ! in_array( $name, $allowed, true ) ) return;
+        $handle = 'swimlog-frontend-' . str_replace( '.js', '', $name );
+        $url = $name === 'structured' ? Url::structuredAsset( 'js' ) : Url::asset( $name );
+        wp_enqueue_script( $handle, $url, array(), SWIMLOG_EVALUATION_VERSION, true );
+        wp_script_add_data( $handle, 'strategy', 'defer' );
+        self::$scripts[ $handle ] = $handle;
+    }
+
+    public static function printStyles() {
+        if ( self::$styles ) wp_print_styles( array_values( self::$styles ) );
+    }
+
+    public static function printScripts() {
+        if ( self::$scripts ) wp_print_scripts( array_values( self::$scripts ) );
+    }
+}
+
 /**
  * Request values are unslashed once at the boundary. Each action validates
  * its own fields, owner, capability, and nonce before changing any data.
@@ -178,7 +210,10 @@ final class Router {
             }
             Request::setScreen( $screen );
         }
-        if ( ! defined( 'DONOTCACHEPAGE' ) ) define( 'DONOTCACHEPAGE', true );
+        if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+            // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Standard WordPress cache-control constant.
+            define( 'DONOTCACHEPAGE', true );
+        }
         status_header( 200 );
         require SWIMLOG_EVALUATION_DIR . 'frontend/public/index.php';
         exit;

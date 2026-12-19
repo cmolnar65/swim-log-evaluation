@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\Sharing;$state=$editorItem['visibility']; ?>
 <section class="sharing-controls" aria-labelledby="sharing-title" data-sharing-controls>
@@ -21,4 +22,4 @@ if (!defined('ABSPATH')) exit;
 <?php if($state['effective_public']): ?><div class="plan-field"><label for="public-workout-link">Public workout link</label><input id="public-workout-link" type="url" readonly value="<?php echo esc_attr($publicUrl); ?>" data-public-link><small>Select this link to copy it manually if clipboard access is unavailable.</small></div><?php endif; ?>
 <p role="status" aria-live="polite" data-copy-status></p><p>Copied links are rechecked on every visit. Revocation blocks future app views; copies or previews already retained by social platforms cannot be recalled.</p>
 <?php endif; ?>
-</section><script src="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::asset('sharing.js')); ?>" defer></script>
+</section><?php \SwimLogEvaluation\Frontend\Assets::script('sharing.js'); ?>

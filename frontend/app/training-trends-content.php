@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\AnalyticsReports as AR;use SwimLogEvaluation\Workout; /* Presentation only; calculations stay plugin-owned. */ ?>
             <p><?php echo esc_html( sprintf( /* translators: 1: start of current period, 2: end, 3: start of previous period. */ __('Current: %1$s to %2$s; previous: %3$s up to the current-period start (site timezone).','chriss-swim-training-progress-evaluation'), $data['window']['current_start'], $data['window']['end'], $data['window']['previous_start'] ) ); ?></p>

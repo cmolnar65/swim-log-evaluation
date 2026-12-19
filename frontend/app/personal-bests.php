@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\PersonalBests as PB;use SwimLogEvaluation\Workout;use SwimLogEvaluation\Evaluator; ?>
 <section class="calendar-panel" aria-labelledby="personal-bests-title"><h2 id="personal-bests-title">Personal Bests</h2>

@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 use SwimLogEvaluation\Frontend\Sharing;
@@ -15,5 +16,7 @@ foreach(\SwimLogEvaluation\Frontend\Request::query() as$key=>$value){
 $public=Sharing::publicWorkout(\SwimLogEvaluation\Frontend\Request::query()['public_workout']);
 if(is_wp_error($public)){http_response_code(404);exit('Workout not found.');}
 header('Content-Type: text/html; charset=UTF-8');
-if($method!=='HEAD')echo PublicWorkout::render($public,Sharing::url($config['app_origin'],$public['id']));
+if($method!=='HEAD')
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Reviewed HTML renderer escapes all dynamic values.
+echo PublicWorkout::render($public,Sharing::url($config['app_origin'],$public['id']));
 exit;

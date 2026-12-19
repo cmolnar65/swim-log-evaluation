@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\AnalyticsReports as AR;use SwimLogEvaluation\Workout; /* Presentation only; calculations stay plugin-owned. */ ?>
             <details class="swimlog-metric-help"><summary><?php esc_html_e('What do these metrics mean?','chriss-swim-training-progress-evaluation'); ?></summary><p class="description"><?php esc_html_e( 'Average pace is distance-weighted from recorded length timing. Pace consistency is the coefficient of variation of per-length pace; lower values mean more consistent pacing. SWOLF is elapsed seconds plus recorded strokes for the same length and is pool-length dependent, so compare it only within the same pool length and similar recording conventions.', 'chriss-swim-training-progress-evaluation' ); ?></p><dl>

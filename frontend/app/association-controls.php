@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  if(!empty($association)&&!is_wp_error($association)): ?>
 <section class="association-controls"><h3>Workout associations</h3>

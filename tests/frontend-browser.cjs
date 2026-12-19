@@ -45,10 +45,29 @@ async function runScenario(f, mobile, write) {
     page.on('pageerror',e=>errors.push(e.message));
     page.on('response',r=>{if(r.status()>=400 && ['script','stylesheet'].includes(r.request().resourceType())) errors.push(r.url()+' '+r.status());});
     await signIn(page,f.base,f.names[0],f.password);
-    for (const [slug,title] of [['','Calendar'],['workouts/','Workout Log'],['goals/','Goals'],['events/','Events'],['prescriptions/','Structured Workouts'],['settings/','Settings'],['sync-health/','Synchronization Health']]) {
+    for (const [slug,title] of [
+      ['','Calendar'],['workouts/','Workout Log'],['goals/','Goals'],['events/','Events'],
+      ['prescriptions/','Structured Workouts'],['settings/','Settings'],['sync-health/','Synchronization Health'],
+      ['manual/','Add Workout'],['import/','Import Workout'],['training-pdf/','Import Training Plan PDF'],
+      ['personal-bests/','Personal Bests'],['compare-bests/','Compare Personal Bests'],
+      ['pace/','Pace Consistency'],['repeats/','Repeat-set Analysis'],['efficiency/','Efficiency Trends'],
+      ['training-balance/','Training Balance'],['training-volume/','Training Volume'],
+      ['training-trends/','Training Trends'],['pool-analytics/','Pool Analytics'],
+      ['swim-evaluation/','Swim Evaluation'],['locations/','Settings']
+    ]) {
       const response = await page.goto(f.base+slug);
       assert.equal(response.status(),200,slug);
       assert.match(await page.title(),new RegExp(title),slug);
+      assert.equal(await page.locator('link#swimlog-frontend-app-css').count(),1,'app CSS on '+slug);
+      assert.equal(await page.locator('script#swimlog-frontend-navigation-js').count(),1,'navigation script on '+slug);
+      if (slug==='manual/') assert.equal(await page.locator('script#swimlog-frontend-manual-entry-js').count(),1);
+      if (slug==='prescriptions/' || slug==='training-pdf/') {
+        assert.equal(await page.locator('link#swimlog-frontend-structured-css').count(),1);
+        if (slug==='prescriptions/') {
+          await page.goto(f.base+'prescriptions/?edit_structure=new');
+          assert.equal(await page.locator('script#swimlog-frontend-structured-js').count(),1,'structure editor script');
+        }
+      }
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'horizontal overflow on '+slug);
     }
     if (write) {

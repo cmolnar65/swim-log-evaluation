@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 // Included only after the standard host, HTTPS and WordPress cookie checks.
@@ -10,7 +11,9 @@ if($action==='structured_download') {
     if(!in_array($method,array('GET','HEAD'),true)){http_response_code(405);exit('Read-only download.');}
     $out=SW::download($owner,\SwimLogEvaluation\Frontend\Request::query()['id']??null,\SwimLogEvaluation\Frontend\Request::query()['format']??null,\SwimLogEvaluation\Frontend\Request::query()['nonce']??null);
     if(is_wp_error($out)){http_response_code((int)($out->get_error_data()['status']??422));exit(esc_html($out->get_error_message()));}
-    header('Content-Type: '.$out['type']);header('Content-Disposition: attachment; filename="'.$out['filename'].'"');if($method!=='HEAD')echo $out['bytes'];exit;
+    header('Content-Type: '.$out['type']);header('Content-Disposition: attachment; filename="'.$out['filename'].'"');if($method!=='HEAD')
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Binary download bytes must be emitted unchanged.
+echo $out['bytes'];exit;
 }
 if($action==='structured_write') {
     if($method!=='POST'){http_response_code(405);header('Allow: POST');exit('POST required.');}

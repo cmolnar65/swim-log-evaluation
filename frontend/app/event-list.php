@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\EventList as EL; ?>
 <section class="calendar-panel workout-page" aria-labelledby="events-title"><div class="workout-page-heading"><h2 id="events-title">Events</h2><?php if(current_user_can('swimlog_manage_own_events')): ?><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?edit_event=new'); ?>">Add event</a><?php endif; ?></div>

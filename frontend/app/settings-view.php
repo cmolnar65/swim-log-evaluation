@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\Settings as S;use SwimLogEvaluation\Garmin_Personal_API as API;use SwimLogEvaluation\Garmin_Measurement_Sync as Sync;
 $labels=array('swimmer'=>'Swimmer Configuration','locations'=>'Locations','garmin_setup'=>'Garmin Setup');$settingId='new'; ?>

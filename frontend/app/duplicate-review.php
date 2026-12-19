@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 $review=is_wp_error($duplicateReview??null)?array('pairs'=>array(),'page'=>1,'pages'=>1,'total_workouts'=>0):$duplicateReview;

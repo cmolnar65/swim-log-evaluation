@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 use SwimLogEvaluation\Frontend\StructuredWorkouts as SW;
@@ -17,7 +18,7 @@ $base=SW::url();
 <div class="plan-field"><label for="structure-title">Workout title</label><input id="structure-title" name="title" maxlength="191" required value="<?php echo esc_attr($f['title']); ?>"></div>
 <noscript><p>Enable JavaScript to edit workout sections and steps. Your existing prescription is retained.</p></noscript>
 <?php if(is_array($f['document'])&&isset($f['document']['sections'])&&is_array($f['document']['sections'])): ?><div id="swimlog-structure-editor" data-document="<?php echo esc_attr(wp_json_encode($f['document'])); ?>"></div><?php else: ?><p>The submitted definition could not be opened in the editor. <a href="<?php echo esc_url(SW::url($f['id'],true)); ?>">Reload the editor</a> to recover the last saved prescription.</p><?php endif; ?><input type="hidden" id="swimlog-structure-document" name="document" value="<?php echo esc_attr($f['raw_document']??wp_json_encode($f['document'])); ?>">
-<div class="plan-actions"><button>Save structured workout</button><a class="control" href="<?php echo esc_url($f['id']==='new'?$base:SW::url($f['id'])); ?>">Cancel</a></div></form><script src="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::structuredAsset('js')); ?>" defer></script>
+<div class="plan-actions"><button>Save structured workout</button><a class="control" href="<?php echo esc_url($f['id']==='new'?$base:SW::url($f['id'])); ?>">Cancel</a></div></form><?php \SwimLogEvaluation\Frontend\Assets::script('structured'); ?>
 <?php elseif(isset($structureDetail)): $d=$structureDetail;$text=SE::text($d['title'],$d['document']); ?>
 <h3><?php echo esc_html($d['title']); ?></h3>
 <?php if($d['locked']): ?><p role="status">This prescription is locked because it has recorded-swim history. Duplicate it to edit a new copy.</p><?php endif; ?>

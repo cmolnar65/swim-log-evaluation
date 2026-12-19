@@ -1,3 +1,4 @@
 <nav class="plan-actions" aria-label="Related swimming reports"><?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  foreach(array('volume'=>'Training Volume','trends'=>'Training Trends','pool'=>'Pool Analytics')as$reportScreen=>$label):$args=array('screen'=>$reportScreen,'months'=>$months??$v['months']);if($reportScreen!=='trends'){if(isset($course)&&in_array($course,array('m','yd'),true))$args['course']=$course;if(isset($stroke)&&is_string($stroke)&&$stroke!=='')$args['stroke']=$stroke;} ?><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path().'?'.http_build_query($args)); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></nav>

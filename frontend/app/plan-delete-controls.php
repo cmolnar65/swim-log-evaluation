@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  if(!empty($association)&&!is_wp_error($association)&&!empty($association['deletable'])): ?>
 <section class="association-controls"><h3>Delete Planned Workout</h3><p>Permanently delete this unmatched plan. Recorded workouts and structured prescriptions are kept. Prescriptions with recorded history remain locked.</p>

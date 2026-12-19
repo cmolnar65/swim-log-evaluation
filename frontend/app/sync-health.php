@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
 
 $healthStatuses=array('disabled'=>'Disabled','attention'=>'Needs attention','running'=>'In progress','never_run'=>'Not yet recorded','stale'=>'Last success is old','healthy'=>'Last sync succeeded');

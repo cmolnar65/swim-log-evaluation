@@ -1,4 +1,5 @@
 <article class="workout-content planned-content" data-plan-id="<?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  echo esc_attr($detail['id']); ?>">
 <h3><?php echo esc_html($detail['title']); ?></h3>

@@ -1,4 +1,5 @@
 <article class="workout-content event-content" data-event-id="<?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  echo esc_attr($detail['id']); ?>"><h3><?php echo esc_html($detail['title']); ?></h3>
 <?php if($detail['manage']): ?><div class="plan-actions detail-plan-actions"><a class="control" data-event-action href="<?php echo esc_url($returnUrl.'&edit_event='.$detail['id']); ?>">Edit event</a><a class="control" data-event-action href="<?php echo esc_url($returnUrl.'&event_result='.$detail['id']); ?>">Record race result</a></div><?php endif; ?>

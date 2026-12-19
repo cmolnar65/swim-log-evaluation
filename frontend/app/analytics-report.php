@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\AnalyticsReports as AR;use SwimLogEvaluation\Workout; ?>
 <section class="calendar-panel workout-page" aria-labelledby="analytics-title"><h2 id="analytics-title"><?php echo $screen==='trends'?'Training Trends':'Pool Analytics'; ?></h2>
@@ -12,4 +13,6 @@ $change=static function($value){return null===$value?'New activity':sprintf('%+.
 <div><label for="analytics-stroke">Stroke</label><select id="analytics-stroke" name="stroke"><option value="">All strokes</option><?php foreach($strokes as$key=>$label): ?><option value="<?php echo esc_attr($key); ?>" <?php selected($stroke,$key); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></div>
 <label><input type="checkbox" name="additional_metrics" value="1" <?php checked($additional); ?>> Show additional metrics</label><?php endif; ?><button>Apply filters</button></form>
 <?php require __DIR__.'/report-links.php'; ?>
-<?php if($screen==='trends'):echo AR::chart($data['weekly']); ?><p class="detail-caption">Bars show recorded weeks only; unrecorded weeks are not filled or estimated. Exact values and rolling averages appear below.</p><?php require __DIR__.'/training-trends-content.php';else:require __DIR__.'/pool-analytics-content.php';endif;endif; ?></section>
+<?php if($screen==='trends'):
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Reviewed HTML renderer escapes all dynamic values.
+echo AR::chart($data['weekly']); ?><p class="detail-caption">Bars show recorded weeks only; unrecorded weeks are not filled or estimated. Exact values and rolling averages appear below.</p><?php require __DIR__.'/training-trends-content.php';else:require __DIR__.'/pool-analytics-content.php';endif;endif; ?></section>

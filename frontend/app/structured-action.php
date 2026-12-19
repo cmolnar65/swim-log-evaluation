@@ -1,4 +1,5 @@
 <form method="post" action="<?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?action=structured_write'); ?>" class="structure-action">
 <?php foreach(array('structure_id'=>$id,'operation'=>$op,'nonce'=>wp_create_nonce('standalone_structure_'.$op.'_'.$id),'revision'=>$d['revision'])as$key=>$value): ?><input type="hidden" name="<?php echo esc_attr($key); ?>" value="<?php echo esc_attr($value); ?>"><?php endforeach; ?>

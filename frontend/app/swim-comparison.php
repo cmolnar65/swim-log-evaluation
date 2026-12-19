@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included in Router::dispatch() method scope; these are local view variables.
 if (!defined('ABSPATH')) exit;
  use SwimLogEvaluation\Frontend\SwimComparison as SC;use SwimLogEvaluation\Workout; ?>
 <section class="calendar-panel workout-page" aria-labelledby="comparison-title"><div class="workout-page-heading"><h2 id="comparison-title">Compare Swims</h2><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?screen=log'); ?>">Workout Log</a></div>
@@ -15,5 +16,7 @@ if (!defined('ABSPATH')) exit;
 <?php endforeach; ?>
 <tr><th scope="row">Matching active distance</th><?php foreach(array($a,$b)as$i=>$g): ?><td><?php echo esc_html(isset($g['distance_native'])?number_format_i18n($g['distance_native'],2).' '.$m['swims'][$i]['course']:'—'); ?></td><?php endforeach; ?><td>Recorded workload context</td></tr>
 </tbody></table></div>
-<div class="comparison-graphics"><?php foreach(array('avg_pace_100_ms'=>'Pace per 100','avg_swolf'=>'SWOLF','avg_stroke_count'=>'Strokes per length')as$key=>$title): ?><section><h4><?php echo esc_html($title); ?></h4><?php if($both&&($key==='avg_pace_100_ms'?$m['same_course']:$m['same_pool'])):echo SC::chart($a[$key],$b[$key],$key,$stroke.' · '.$title.' · A blue, B brown; exact values above');else: ?><p>Paired chart unavailable for these courses, pool lengths or stroke samples.</p><?php endif; ?></section><?php endforeach; ?></div></section>
+<div class="comparison-graphics"><?php foreach(array('avg_pace_100_ms'=>'Pace per 100','avg_swolf'=>'SWOLF','avg_stroke_count'=>'Strokes per length')as$key=>$title): ?><section><h4><?php echo esc_html($title); ?></h4><?php if($both&&($key==='avg_pace_100_ms'?$m['same_course']:$m['same_pool'])):
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Reviewed HTML renderer escapes all dynamic values.
+echo SC::chart($a[$key],$b[$key],$key,$stroke.' · '.$title.' · A blue, B brown; exact values above');else: ?><p>Paired chart unavailable for these courses, pool lengths or stroke samples.</p><?php endif; ?></section><?php endforeach; ?></div></section>
 <?php endforeach;endif; ?></section>
