@@ -2,6 +2,8 @@
 // Synthetic WordPress integration: goals, normalized swim totals, owner scoping and calendar boundaries.
 use SwimLogEvaluation\{Admin_Goals, Database, Swim_Goals};
 
+global $wpdb;
+
 require_once SWIMLOG_EVALUATION_DIR . 'includes/class-swim-goals.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-goals.php';
@@ -51,7 +53,6 @@ try {
 	$verify( 5000.0 === $single_workout_goal['progress_meters'] && 100.0 === $single_workout_goal['progress_percent'] && $past_later === $single_workout_goal['completion_date'] && 'achieved' === $single_workout_goal['status'], 'Single-workout goal uses the first qualifying swim, caps progress, and ignores the larger later workout.' );
 	$timed_distance = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::SINGLE_WORKOUT, 'course_unit' => 'm', 'target_distance' => '5000', 'target_duration_ms' => '5400000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic timed distance' ) );
 	$verify( ! is_wp_error( $timed_distance ) && $past_later === $timed_distance['completion_date'] && 5400000 === (int) $timed_distance['result_duration_ms'], 'A distance-and-time goal requires one swim to meet both limits and retains its recorded time.' ); $created_goals[] = $timed_distance['id'];
-	global $wpdb;
 	$timed_history = Database::read( 'get_row', $wpdb->prepare( 'SELECT workout_id,result_duration_ms FROM %i WHERE goal_id = %d AND user_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $timed_distance['id'], $owner, 'legacy' ) );
 	$verify( $timed_history && 5400000 === (int) $timed_history->result_duration_ms && (int) $timed_distance['completion_workout_id'] === (int) $timed_history->workout_id, 'Timed single-workout goals preserve the qualifying workout and elapsed time in immutable achievement history.' );
 	$duration_total = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD_DURATION, 'course_unit' => 'm', 'target_duration_ms' => '18000000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic five hours' ) );
