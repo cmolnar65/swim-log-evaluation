@@ -39,6 +39,13 @@ try {
 	$period = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD, 'course_unit' => 'm', 'target_distance' => '2000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic all-swimming period' ) );
 	$verify( ! is_wp_error( $period ), 'Create date-range goal.' ); $created_goals[] = $period['id'];
 	$verify( abs( $period['progress_meters'] - 2000 ) < 0.001 && 100.0 === $period['progress_percent'] && $crossing_day === $period['completion_date'] && 'achieved' === $period['status'], 'Date-range progress caps at its target on the first crossing day and excludes later in-range swims, land and out-of-range distance.' );
+	// Test migration before adding later fixtures within the same date range.
+	$legacy_snapshot = Swim_Goals::get_for_user( $period['id'], $owner );
+	Database::write( 'delete', Database::table( 'goal_achievements' ), array( 'user_id' => $owner, 'goal_id' => $period['id'], 'period_key' => 'legacy' ) );
+	$verify( Swim_Goals::migrate_legacy_achievements(), 'Idempotent legacy achievement migration succeeds.' );
+	$restored_snapshot = Database::read( 'get_row', $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND goal_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $owner, $period['id'], 'legacy' ) );
+	$legacy_goal_row = Database::read( 'get_row', $wpdb->prepare( 'SELECT title,updated_at FROM %i WHERE user_id = %d AND id = %d', Database::table( 'goals' ), $owner, $period['id'] ) );
+	$verify( $restored_snapshot && $legacy_snapshot['completion_date'] === $restored_snapshot->achievement_date && 'Synthetic all-swimming period' === $legacy_goal_row->title && $legacy_snapshot['updated_at'] === $legacy_goal_row->updated_at, 'Legacy migration snapshots completed history without rewriting its goal record.' );
 	$single_workout_goal = Swim_Goals::create( $owner, array( 'goal_type' => Swim_Goals::PERIOD, 'single_workout' => '1', 'course_unit' => 'm', 'target_distance' => '5000', 'start_date' => $past_start, 'end_date' => $past_end, 'title' => 'Synthetic 5K single workout' ) );
 	$verify( ! is_wp_error( $single_workout_goal ), 'Create single-workout date-range goal.' ); $created_goals[] = $single_workout_goal['id'];
 	$verify( 5000.0 === $single_workout_goal['progress_meters'] && 100.0 === $single_workout_goal['progress_percent'] && $past_later === $single_workout_goal['completion_date'] && 'achieved' === $single_workout_goal['status'], 'Single-workout goal uses the first qualifying swim, caps progress, and ignores the larger later workout.' );
@@ -98,12 +105,6 @@ try {
 	$frequency_markers = Swim_Goals::calendar_markers( $owner, $week_start->format( 'Y-m-d' ), $week_end->format( 'Y-m-d' ) );
 	$pb_markers = Swim_Goals::calendar_markers( $owner, $today, $due );
 	$verify( ! empty( array_filter( $monthly_markers, static function ( $marker ) use ( $monthly ) { return $marker['id'] === $monthly['id']; } ) ) && ! empty( array_filter( $frequency_markers, static function ( $marker ) use ( $frequency ) { return $marker['id'] === $frequency['id']; } ) ) && ! empty( array_filter( $pb_markers, static function ( $marker ) use ( $pb ) { return $marker['id'] === $pb['id'] && 'goal_due' === $marker['marker']; } ) ), 'Calendar exposes private monthly, weekly and PB goal markers in their date ranges.' );
-	$legacy_snapshot = Swim_Goals::get_for_user( $period['id'], $owner );
-	Database::write( 'delete', Database::table( 'goal_achievements' ), array( 'user_id' => $owner, 'goal_id' => $period['id'], 'period_key' => 'legacy' ) );
-	$verify( Swim_Goals::migrate_legacy_achievements(), 'Idempotent legacy achievement migration succeeds.' );
-	$restored_snapshot = Database::read( 'get_row', $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d AND goal_id = %d AND period_key = %s', Database::table( 'goal_achievements' ), $owner, $period['id'], 'legacy' ) );
-	$legacy_goal_row = Database::read( 'get_row', $wpdb->prepare( 'SELECT title,updated_at FROM %i WHERE user_id = %d AND id = %d', Database::table( 'goals' ), $owner, $period['id'] ) );
-	$verify( $restored_snapshot && $legacy_snapshot['completion_date'] === $restored_snapshot->achievement_date && 'Synthetic all-swimming period' === $legacy_goal_row->title, 'Legacy migration snapshots completed history without rewriting its goal record.' );
 	Database::write( 'delete', Database::table( 'workouts' ), array( 'user_id' => $owner, 'id' => $crossing_workout_id ) );
 	$period_after_correction = Swim_Goals::get_for_user( $period['id'], $owner );
 	$monthly_after_correction = Swim_Goals::get_for_user( $monthly['id'], $owner );
