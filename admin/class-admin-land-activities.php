@@ -30,7 +30,7 @@ final class Admin_Land_Activities {
         <p class="description"><?php esc_html_e( 'Source detail is kept separate from normalized swim lengths and personal-best calculations.', 'chriss-swim-training-progress-evaluation' ); ?></p></section><?php
     }
 
-    public static function render( $workout, $owner ) {
+    public static function render( $workout, $owner, $error = null, $values = null ) {
         if ( (int) $owner !== (int) get_current_user_id() || (int) $workout->user_id !== (int) $owner || ! current_user_can( 'swimlog_view_own_results' ) || ! current_user_can( 'swimlog_manage_own_workouts' ) ) wp_die( esc_html__( 'Activity not found.', 'chriss-swim-training-progress-evaluation' ) );
         $points = Workout::trackpoints( (int) $workout->id, $owner );
         $laps = Workout::laps( (int) $workout->id, $owner );
@@ -77,6 +77,28 @@ final class Admin_Land_Activities {
         <p><a href="<?php echo esc_url( Admin_UI::url( array( 'page' => 'swimlog-workouts' ), $owner ) ); ?>">&larr; <?php esc_html_e( 'Back to Workouts', 'chriss-swim-training-progress-evaluation' ); ?></a></p>
         <h2><?php esc_html_e( 'Workout Overview', 'chriss-swim-training-progress-evaluation' ); ?></h2>
         <?php Admin_Workout_Detail_Presentation::render_fields( $fields ); ?>
+        <?php if ( 'indoor_rowing' === $workout->workout_type ) :
+            require_once dirname( __DIR__ ) . '/includes/class-rowing-distance.php';
+            $distance = is_array( $values ) ? $values['distance'] : Rowing_Distance::input_value( $workout->total_distance_m );
+            $unit = is_array( $values ) ? $values['distance_unit'] : 'm'; ?>
+        <h2><?php esc_html_e( 'Edit Rowing Distance', 'chriss-swim-training-progress-evaluation' ); ?></h2>
+        <?php if ( $error ) : ?><div class="notice notice-error"><p><?php echo esc_html( $error ); ?></p></div><?php endif; ?>
+        <?php // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only success notice. ?>
+        <?php if ( isset( $_GET['rowing_distance_saved'] ) ) : ?><div class="notice notice-success"><p><?php esc_html_e( 'Rowing distance saved.', 'chriss-swim-training-progress-evaluation' ); ?></p></div><?php endif; ?>
+        <form method="post">
+            <?php wp_nonce_field( 'swimlog_rowing_distance_' . (int) $workout->id ); ?>
+            <input type="hidden" name="swimlog_workout_action" value="save_rowing_distance">
+            <label for="swimlog-rowing-distance"><?php esc_html_e( 'Distance', 'chriss-swim-training-progress-evaluation' ); ?></label>
+            <input id="swimlog-rowing-distance" name="distance" type="number" min="0" step="any" required value="<?php echo esc_attr( $distance ); ?>">
+            <select name="distance_unit" aria-label="<?php esc_attr_e( 'Distance unit', 'chriss-swim-training-progress-evaluation' ); ?>">
+                <?php foreach ( array( 'm' => __( 'Meters', 'chriss-swim-training-progress-evaluation' ), 'km' => __( 'Kilometers', 'chriss-swim-training-progress-evaluation' ), 'mi' => __( 'Miles', 'chriss-swim-training-progress-evaluation' ) ) as $key => $label ) : ?>
+                <option value="<?php echo esc_attr( $key ); ?>" <?php selected( $unit, $key ); ?>><?php echo esc_html( $label ); ?></option>
+                <?php endforeach; ?>
+            </select>
+            <p class="description"><?php esc_html_e( 'Corrects the workout total. The original source and recorded laps remain unchanged.', 'chriss-swim-training-progress-evaluation' ); ?></p>
+            <button type="submit" class="button button-primary"><?php esc_html_e( 'Save Rowing Distance', 'chriss-swim-training-progress-evaluation' ); ?></button>
+        </form>
+        <?php endif; ?>
         <?php Admin_Workout_Heart_Rate_Presentation::render( $workout, $owner ); ?>
         <?php require_once __DIR__ . '/class-admin-workout-import-diagnostics.php'; Admin_Workout_Import_Diagnostics::render( $owner, (int) $workout->id ); ?>
         <h2><?php esc_html_e( 'GPS Route', 'chriss-swim-training-progress-evaluation' ); ?></h2>

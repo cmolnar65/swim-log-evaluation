@@ -5,7 +5,21 @@ if (!defined('ABSPATH')) exit;
 <section class="calendar-panel workout-page" aria-labelledby="workout-edit-title"><div class="workout-page-heading"><h2 id="workout-edit-title">Edit Workout #<?php echo esc_html($w->id); ?></h2><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path() . '?screen=log'); ?>">Back to Workout Log</a><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path().'?workout='.(int)$w->id); ?>">View workout</a></div>
 <?php if($editorError): ?><p role="alert"><?php echo esc_html($editorError->get_error_message()); ?></p><?php endif;if(isset(\SwimLogEvaluation\Frontend\Request::query()['workout_saved'])): ?><p role="status">Workout action completed.</p><?php endif; ?>
 <?php if($editorError&&(int)($editorError->get_error_data()['status']??0)===409): ?><p><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path().'?edit_workout='.(int)$w->id); ?>">Reload workout and review current settings</a></p></section><?php return;endif; ?>
-<?php require __DIR__.'/sharing-controls.php';if(in_array($w->workout_type,array('pool','open_water'),true)):$operation='metadata';require __DIR__.'/workout-editor-form.php'; ?>
+<?php require __DIR__.'/sharing-controls.php'; ?>
+<?php if($w->workout_type==='indoor_rowing'):
+    require_once SWIMLOG_EVALUATION_DIR.'includes/class-rowing-distance.php';
+    $submitted=\SwimLogEvaluation\Frontend\Request::form();
+    $restore=$editorError && ($submitted['operation']??'')==='rowing_distance';
+    $distance=$restore && is_string($submitted['distance']??null)?$submitted['distance']:\SwimLogEvaluation\Rowing_Distance::input_value($w->total_distance_m);
+    $unit=$restore && is_string($submitted['distance_unit']??null)?$submitted['distance_unit']:'m';
+    $operation='rowing_distance';require __DIR__.'/workout-editor-form.php'; ?>
+<h3>Edit Rowing Distance</h3>
+<div class="plan-field"><label for="edit-rowing-distance">Distance</label><input id="edit-rowing-distance" name="distance" type="number" min="0" step="any" required value="<?php echo esc_attr($distance); ?>"></div>
+<div class="plan-field"><label for="edit-rowing-unit">Distance unit</label><select id="edit-rowing-unit" name="distance_unit"><?php foreach(array('m'=>'Meters','km'=>'Kilometers','mi'=>'Miles') as $key=>$label): ?><option value="<?php echo esc_attr($key); ?>" <?php selected($unit,$key); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></div>
+<p>Corrects the workout total. The original source and recorded laps remain unchanged.</p>
+<button>Save Rowing Distance</button><a class="control" href="<?php echo esc_url(\SwimLogEvaluation\Frontend\Url::path().'?workout='.(int)$w->id); ?>">Cancel</a></form>
+<?php endif; ?>
+<?php if(in_array($w->workout_type,array('pool','open_water'),true)):$operation='metadata';require __DIR__.'/workout-editor-form.php'; ?>
 <div class="plan-field"><label for="edit-workout-location">Location</label><select id="edit-workout-location" name="location_id"><option value="0">No location selected</option><?php foreach(Location::all_for_user($owner)as$loc): ?><option value="<?php echo esc_attr($loc->id); ?>" <?php selected((int)$w->location_id,(int)$loc->id); ?>><?php echo esc_html($loc->name); ?></option><?php endforeach; ?></select><small>Changing location preserves the recorded pool length/course, distance and GPS data.</small></div>
 <div class="plan-field"><label for="edit-workout-notes">Notes</label><textarea id="edit-workout-notes" name="notes" rows="6" maxlength="12000"><?php echo esc_textarea($editorError&&isset(\SwimLogEvaluation\Frontend\Request::form()['notes'])&&is_string(\SwimLogEvaluation\Frontend\Request::form()['notes'])?wp_unslash(\SwimLogEvaluation\Frontend\Request::form()['notes']):($w->notes??'')); ?></textarea></div>
 <fieldset><legend>Workout Photos</legend><p>Up to three JPEG, PNG, GIF or WebP photos, stored through the existing WordPress media system. Removing or replacing a photo deletes its WordPress attachment. Reselect files after a failed submission.</p>

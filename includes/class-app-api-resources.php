@@ -574,10 +574,14 @@ final class App_API_Resources {
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
 		$workout = Workout::get_for_user( absint( $request['id'] ), self::owner() );
 		if ( ! $workout ) return self::error( 'swimlog_workout_not_found', __( 'Workout not found.', 'chriss-swim-training-progress-evaluation' ), 404 );
-		return self::response( array(
+		$data = array(
 			'notes' => (string) ( $workout->notes ?? '' ),
 			'location_id' => empty( $workout->location_id ) ? null : (int) $workout->location_id,
-		) );
+		);
+		if ( 'indoor_rowing' === $workout->workout_type ) {
+			$data['distance_m'] = null === $workout->total_distance_m ? null : (float) $workout->total_distance_m;
+		}
+		return self::response( $data );
 	}
 
 	public static function workout_rebuild_status( $request ) {
@@ -748,7 +752,16 @@ final class App_API_Resources {
 			if ( is_wp_error( $result ) ) return self::service_error( $result );
 			return self::response( array( 'workout_id' => $id, 'updated' => true ) );
 		}
-		if ( array_diff( array_keys( $payload ), array( 'location_id', 'notes' ) ) ) return self::error( 'swimlog_api_payload_fields', __( 'Only location_id and notes can be changed without a manual pool document.', 'chriss-swim-training-progress-evaluation' ), 400 );
+		if ( array_key_exists( 'distance_m', $payload ) ) {
+			if ( 1 !== count( $payload ) || ( ! is_int( $payload['distance_m'] ) && ! is_float( $payload['distance_m'] ) ) ) {
+				return self::error( 'swimlog_api_distance', __( 'Provide a numeric distance_m by itself for an indoor rowing workout.', 'chriss-swim-training-progress-evaluation' ), 400 );
+			}
+			require_once SWIMLOG_EVALUATION_DIR . 'includes/class-rowing-distance.php';
+			$result = Rowing_Distance::save( $id, $owner, $payload['distance_m'], 'm' );
+			if ( is_wp_error( $result ) ) return self::service_error( $result );
+			return self::response( array( 'workout_id' => $id, 'updated' => true ) );
+		}
+		if ( array_diff( array_keys( $payload ), array( 'location_id', 'notes' ) ) ) return self::error( 'swimlog_api_payload_fields', __( 'Only location_id and notes can be changed without a manual pool document or rowing distance.', 'chriss-swim-training-progress-evaluation' ), 400 );
 		$location_id = $workout->location_id ?? 0;
 		$notes = $workout->notes ?? '';
 		if ( array_key_exists( 'location_id', $payload ) ) {

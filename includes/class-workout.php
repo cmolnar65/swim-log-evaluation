@@ -414,6 +414,8 @@ final class Workout {
 			return new \WP_Error( 'swimlog_workout_delete', __( 'The workout could not be deleted. No workout data was changed.', 'chriss-swim-training-progress-evaluation' ) );
 		}
 
+		require_once __DIR__ . '/class-rowing-distance.php';
+        Rowing_Distance::forget( $user_id, $workout_id );
 		delete_user_meta( $user_id, '_swimlog_workout_photos_' . $workout_id );
         delete_user_meta($user_id,'_standalone_workout_public_'.$workout_id);
 		foreach ( $photo_ids as $photo_id ) wp_delete_attachment( $photo_id, true );

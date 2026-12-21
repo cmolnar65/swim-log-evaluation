@@ -8,6 +8,7 @@ require_once SWIMLOG_EVALUATION_DIR . 'admin/class-admin-ui.php';
 /** Workout listing/detail, uploads, metadata actions, photos, and workout presentation. */
 final class Admin_Workouts {
 	private static $workout_action_error = null;
+    private static $rowing_distance_values = null;
 
 	private static function linked_post_ids( $workout_id ) {
         global $wpdb;
@@ -122,7 +123,7 @@ final class Admin_Workouts {
 			$w=Workout::get_for_user($detail,$user_id);
 			if(!$w) wp_die(esc_html__('Workout not found.','chriss-swim-training-progress-evaluation'));
             require_once __DIR__ . '/class-admin-land-activities.php';
-            if ( Land_Activity::is_land( $w->workout_type ?? '' ) ) { Admin_Land_Activities::render( $w, $user_id ); return; }
+            if ( Land_Activity::is_land( $w->workout_type ?? '' ) ) { Admin_Land_Activities::render( $w, $user_id, self::$workout_action_error, self::$rowing_distance_values ); return; }
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only workout edit-mode selector.
 			$edit=isset($_GET['edit'])&&'1'===sanitize_text_field(wp_unslash($_GET['edit'])); $metadata_error=self::$workout_action_error;
 			if($metadata_error)$edit=true;
@@ -357,7 +358,7 @@ final class Admin_Workouts {
 		if ( empty( $_GET['page'] ) || 'swimlog-workouts' !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) return;
 		if ( empty( $_POST['swimlog_workout_action'] ) ) return;
 		$action = sanitize_key( wp_unslash( $_POST['swimlog_workout_action'] ) );
-		if ( ! in_array( $action, array( 'save_metadata', 'rebuild', 'delete', 'create_post', 'visibility', 'unlink_planned_workout', 'unlink_structured_workout', 'create_manual_activity', 'duplicate_review' ), true ) ) return;
+		if ( ! in_array( $action, array( 'save_metadata', 'rebuild', 'delete', 'create_post', 'visibility', 'unlink_planned_workout', 'unlink_structured_workout', 'create_manual_activity', 'duplicate_review', 'save_rowing_distance' ), true ) ) return;
 
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-database.php';
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
@@ -419,6 +420,21 @@ final class Admin_Workouts {
             }
             if ( is_wp_error( $result ) ) { self::$workout_action_error = $result->get_error_message(); return; }
             wp_safe_redirect( Admin_UI::url( array( 'page' => 'swimlog-workouts', 'workout_id' => $detail, 'association_unlinked' => '1' ), $user_id ) );
+            exit;
+        }
+
+        if ( 'save_rowing_distance' === $action ) {
+            check_admin_referer( 'swimlog_rowing_distance_' . $detail );
+            require_once SWIMLOG_EVALUATION_DIR . 'includes/class-rowing-distance.php';
+            $distance = isset( $_POST['distance'] ) && is_string( $_POST['distance'] ) ? sanitize_text_field( wp_unslash( $_POST['distance'] ) ) : '';
+            $unit = isset( $_POST['distance_unit'] ) && is_string( $_POST['distance_unit'] ) ? sanitize_key( wp_unslash( $_POST['distance_unit'] ) ) : '';
+            $result = Rowing_Distance::save( $detail, $user_id, $distance, $unit );
+            if ( is_wp_error( $result ) ) {
+                self::$workout_action_error = $result->get_error_message();
+                self::$rowing_distance_values = array( 'distance' => $distance, 'distance_unit' => $unit );
+                return;
+            }
+            wp_safe_redirect( Admin_UI::url( array( 'page' => 'swimlog-workouts', 'workout_id' => $detail, 'rowing_distance_saved' => 1 ), $user_id ) );
             exit;
         }
 

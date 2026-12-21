@@ -200,6 +200,67 @@ try{
  wp_set_current_user($owner);
  $hc_revoked=\SwimLogEvaluation\Workout_Visibility::set_for_owner($manual_cycle,array('visibility'=>'private','route_public'=>false),wp_create_nonce('swimlog_workout_visibility_'.$manual_cycle),$hc_grant['revision']);
  $verify(!is_wp_error($hc_revoked)&&!$hc_revoked['effective_public'],'Health Connect cycling sharing can be revoked');
+ // Rowing distance corrections apply to manual and imported summaries without altering sources.
+ require_once SWIMLOG_EVALUATION_DIR.'includes/class-rowing-distance.php';
+ require_once SWIMLOG_EVALUATION_DIR.'includes/class-app-api-resources.php';
+ require_once SWIMLOG_EVALUATION_DIR.'includes/class-frontend.php';
+ require_once SWIMLOG_EVALUATION_DIR.'frontend/app/Auth.php';
+ require_once SWIMLOG_EVALUATION_DIR.'frontend/app/WorkoutEditor.php';
+ $rowing_id=(int)$rowing_fit['workout_id'];
+ $original_distance=$rowing_fit_row->original_distance;
+ $original_unit=$rowing_fit_row->original_distance_unit;
+ $source_path=Database::read('get_var',$wpdb->prepare('SELECT stored_path FROM %i WHERE workout_id=%d AND user_id=%d ORDER BY id ASC LIMIT 1',Database::table('imports'),$rowing_id,$owner));
+ $verify(is_string($source_path)&&is_file($source_path),'Imported rowing source is preserved');
+ $source_hash=hash_file('sha256',$source_path);
+ $laps_before=Workout::laps($rowing_id,$owner);
+ $verify(!is_wp_error(\SwimLogEvaluation\Rowing_Distance::save($rowing_id,$owner,'6.2','km')),'Correct imported rowing distance');
+ $corrected=Workout::get_for_user($rowing_id,$owner);
+ $verify(6200.0===(float)$corrected->total_distance_m&&$original_distance===$corrected->original_distance&&$original_unit===$corrected->original_distance_unit&&$laps_before==Workout::laps($rowing_id,$owner),'Correction preserves original distance metadata and laps');
+ $rebuilt=Importer::rebuild_workout($rowing_id,$owner);
+ $corrected=Workout::get_for_user($rowing_id,$owner);
+ $verify(!is_wp_error($rebuilt)&&6200.0===(float)$corrected->total_distance_m&&$source_hash===hash_file('sha256',$source_path),'Rebuild retains correction and original FIT');
+ $verify(is_wp_error(\SwimLogEvaluation\Rowing_Distance::save($w->id,$owner,'1000','m')),'Reject non-rowing correction');
+ $verify(is_wp_error(\SwimLogEvaluation\Rowing_Distance::save($rowing_id,$owner,'-1','m')),'Reject invalid correction');
+ wp_set_current_user($users['other']);
+ $verify(is_wp_error(\SwimLogEvaluation\Rowing_Distance::save($rowing_id,$owner,'1000','m'))&&is_wp_error(\SwimLogEvaluation\Rowing_Distance::save($rowing_id,$users['other'],'1000','m')),'Other users cannot correct the rowing workout');
+ wp_set_current_user($owner);
+ $api_request=static function($id,$payload){
+     $request=new WP_REST_Request('PATCH');
+     $request->set_param('id',$id);
+     $request->set_header('content-type','application/json');
+     $request->set_body(wp_json_encode($payload));
+     return $request;
+ };
+ $api=\SwimLogEvaluation\App_API_Resources::update_workout($api_request($rowing_id,array('distance_m'=>6250)));
+ $verify(!is_wp_error($api)&&6250.0===(float)Workout::get_for_user($rowing_id,$owner)->total_distance_m,'App API updates rowing distance');
+ $metadata=new WP_REST_Request('GET');$metadata->set_param('id',$rowing_id);
+ $metadata=\SwimLogEvaluation\App_API_Resources::workout_edit_metadata($metadata);
+ $verify(6250.0===$metadata->get_data()['distance_m'],'App edit metadata includes corrected rowing distance');
+ $verify(is_wp_error(\SwimLogEvaluation\App_API_Resources::update_workout($api_request($rowing_id,array('distance_m'=>'6250'))))&&
+     is_wp_error(\SwimLogEvaluation\App_API_Resources::update_workout($api_request($rowing_id,array('distance_m'=>6200,'notes'=>'extra'))))&&
+     is_wp_error(\SwimLogEvaluation\App_API_Resources::update_workout($api_request((int)$w->id,array('distance_m'=>6200)))),'App API rejects invalid, mixed and non-rowing distance edits');
+ ob_start();Admin_Land_Activities::render(Workout::get_for_user($rowing_id,$owner),$owner);$rowing_html=ob_get_clean();
+ $verify(false!==strpos($rowing_html,'name="distance"')&&false!==strpos($rowing_html,'save_rowing_distance'),'WordPress workout detail offers a rowing distance form');
+ ob_start();Admin_Land_Activities::render(Workout::get_for_user((int)$w->id,$owner),$owner);$run_html=ob_get_clean();
+ $verify(false===strpos($run_html,'save_rowing_distance'),'Other activity forms remain unchanged');
+ $old_cookie=$_COOKIE[LOGGED_IN_COOKIE]??null;
+ try{
+     $_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($owner,time()+3600,'logged_in');
+     $editorItem=\SwimLogEvaluation\Frontend\WorkoutEditor::load($owner,(string)$rowing);
+     $verify(!is_wp_error($editorItem),'Frontend loads manual rowing workout');
+     $editorError=null;$conversionPreview=null;
+     ob_start();require SWIMLOG_EVALUATION_DIR.'frontend/app/workout-editor.php';$editor_html=ob_get_clean();
+     $verify(false!==strpos($editor_html,'name="distance"')&&false!==strpos($editor_html,'value="rowing_distance"'),'Swim Log editor offers a rowing distance form');
+     $origin=\SwimLogEvaluation\Frontend\Url::origin();
+     $input=array('workout_id'=>(string)$rowing,'operation'=>'rowing_distance','nonce'=>wp_create_nonce('standalone_workout_rowing_distance_'.$rowing),
+         'revision'=>$editorItem['revision'],'distance'=>'3','distance_unit'=>'mi');
+     $saved=\SwimLogEvaluation\Frontend\WorkoutEditor::submit($owner,$input,array(),$origin,$origin);
+     $verify(!is_wp_error($saved)&&abs((float)Workout::get_for_user($rowing,$owner)->total_distance_m-4828.032)<0.001,'Frontend saves manual rowing distance in miles');
+     $verify(is_wp_error(\SwimLogEvaluation\Frontend\WorkoutEditor::submit($owner,$input,array(),$origin,$origin)),'Frontend rejects a stale rowing edit');
+ }finally{
+     if(null===$old_cookie)unset($_COOKIE[LOGGED_IN_COOKIE]);else $_COOKIE[LOGGED_IN_COOKIE]=$old_cookie;
+ }
+ $verify(!is_wp_error(Workout::delete($rowing,$owner))&&null===\SwimLogEvaluation\Rowing_Distance::override_m($owner,$rowing),'Deleting a workout clears its correction');
  WP_CLI::success('Running/walking foundation passed '.$checks.' assertions: gated import, owner persistence, sport-safe duplicates, rebuild, discovery/history, map gaps and privacy.');
 }finally{
  remove_filter('swimlog_land_activity_imports_enabled',$disable);remove_filter('swimlog_land_activity_imports_enabled',$enable);if($http)remove_filter('pre_http_request',$http,10);if($die)remove_filter('wp_die_handler',$die);

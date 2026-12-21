@@ -28,9 +28,9 @@ final class WorkoutEditor {
     }
     public static function submit($owner,$input,$files,$origin,$appOrigin){
         $id=$input['workout_id']??null;$item=self::load($owner,$id);if(is_wp_error($item))return $item;
-        $op=$input['operation']??null;if(!is_string($op)||!in_array($op,array('metadata','post','rebuild','delete','convert','visibility','adopt'),true))return self::error('Choose a valid workout action.');
+        $op=$input['operation']??null;if(!is_string($op)||!in_array($op,array('metadata','post','rebuild','delete','convert','visibility','adopt','rowing_distance'),true))return self::error('Choose a valid workout action.');
         if($origin!==$appOrigin||!is_string($input['nonce']??null)||!wp_verify_nonce($input['nonce'],'standalone_workout_'.$op.'_'.$id))return self::error('This workout request expired or is invalid. Reload the workout.',403);
-        $extra=array('metadata'=>array('location_id','notes','delete_photo'),'convert'=>array('source_hash','title','planned_date','confirm'),'rebuild'=>array('confirm'),'delete'=>array('confirm'),'post'=>array(),'visibility'=>array('visibility_nonce','visibility_revision','make_public','share_route'),'adopt'=>array('visibility_nonce','visibility_revision'))[$op];
+        $extra=array('rowing_distance'=>array('distance','distance_unit'),'metadata'=>array('location_id','notes','delete_photo'),'convert'=>array('source_hash','title','planned_date','confirm'),'rebuild'=>array('confirm'),'delete'=>array('confirm'),'post'=>array(),'visibility'=>array('visibility_nonce','visibility_revision','make_public','share_route'),'adopt'=>array('visibility_nonce','visibility_revision'))[$op];
         if(array_diff(array_keys($input),array_merge(array('workout_id','operation','nonce','revision'),$extra)))return self::error('This form cannot change ownership, recorded metrics or unrelated fields.');
         foreach($input as$key=>$value){if($key==='delete_photo'){if(!is_array($value)||count($value)>3||count(array_filter($value,static function($slot){return is_string($slot)&&in_array($slot,array('0','1','2'),true);}))!==count($value))return self::error('Choose valid photo slots.');}elseif(!is_string($value)||strlen($value)>12000)return self::error('Invalid workout field.');}
         if($op!=='metadata'&&$files)return self::error('Files are accepted only by the workout editor.');
@@ -44,6 +44,12 @@ final class WorkoutEditor {
                 if(is_wp_error($result))return $result;
                 // PRG reloads the current owner state; never enable copying from submitted fields.
                 return array('url'=>$url.'&workout_saved=visibility');
+            }
+            if($op==='rowing_distance'){
+                require_once SWIMLOG_EVALUATION_DIR.'includes/class-rowing-distance.php';
+                $result=\SwimLogEvaluation\Rowing_Distance::save((int)$id,$owner,$input['distance']??'',$input['distance_unit']??'');
+                if(is_wp_error($result))return $result;
+                return array('url'=>$url.'&workout_saved=distance');
             }
             if(!in_array($w->workout_type,array('pool','open_water'),true))return self::error('Only sharing controls are available here for land activities.',403);
 
