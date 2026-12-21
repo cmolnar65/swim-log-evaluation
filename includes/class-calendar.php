@@ -122,7 +122,7 @@ final class Calendar {
 			}
 		}
 		foreach ( $workout_rows as &$workout_row ) {
-			$workout_row['matched_to_plan'] = in_array( $workout_row['workout_type'], array( 'pool', 'open_water' ), true ) && isset( $matched_workout_ids[ $workout_row['id'] ] );
+			$workout_row['matched_to_plan'] = in_array( $workout_row['workout_type'], array( 'pool', 'open_water', 'indoor_rowing' ), true ) && isset( $matched_workout_ids[ $workout_row['id'] ] );
 		}
 		unset( $workout_row );
 
@@ -220,7 +220,7 @@ final class Calendar {
 	}
 
 	private static function planned_actual_comparison( $plan, $workout ) {
-		if ( ! $workout || ! in_array( $workout->workout_type ?? 'pool', array( 'pool', 'open_water' ), true ) || ( $workout->workout_type ?? 'pool' ) !== ( $plan->workout_type ?? 'pool' ) ) return null;
+		if ( ! $workout || ! in_array( $workout->workout_type ?? 'pool', array( 'pool', 'open_water', 'indoor_rowing' ), true ) || ( $workout->workout_type ?? 'pool' ) !== ( $plan->workout_type ?? 'pool' ) ) return null;
 		$actual_distance = null !== ( $workout->total_distance_m ?? null ) ? (float) $workout->total_distance_m : null;
 		$planned_distance = null !== ( $plan->planned_distance_m ?? null ) ? (float) $plan->planned_distance_m : null;
 		$actual_moving_duration = null !== ( $workout->moving_time_ms ?? null ) && (int) $workout->moving_time_ms > 0 ? (int) $workout->moving_time_ms : null;
@@ -352,7 +352,7 @@ final class Calendar {
 			'planned_date' => (string) ( $plan->planned_date ?? '' ),
 			'planned_start_time' => null !== ( $plan->planned_start_time ?? null ) ? (string) $plan->planned_start_time : null,
 			'title' => (string) ( $plan->title ?? '' ),
-			'workout_type' => 'open_water' === (string) ( $plan->workout_type ?? 'pool' ) ? 'open_water' : 'pool',
+			'workout_type' => in_array( $plan->workout_type ?? '', array( 'pool', 'open_water', 'indoor_rowing' ), true ) ? (string) $plan->workout_type : 'pool',
 			'planned_distance_m' => null !== ( $plan->planned_distance_m ?? null ) ? (float) $plan->planned_distance_m : null,
 			'planned_duration_ms' => null !== ( $plan->planned_duration_ms ?? null ) ? (int) $plan->planned_duration_ms : null,
 			'pool_length_m' => null !== ( $plan->pool_length_m ?? null ) ? (float) $plan->pool_length_m : null,

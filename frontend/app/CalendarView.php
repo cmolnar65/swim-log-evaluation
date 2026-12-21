@@ -31,7 +31,7 @@ final class CalendarView {
         $matched=array();
         if(!empty($data['workouts'])) {
             foreach(\SwimLogEvaluation\Planned_Workout::all_for_user($owner)as$plan)if(!empty($plan->completed_workout_id))$matched[(int)$plan->completed_workout_id]=true;
-            foreach($data['workouts']as&$row)if(in_array($row['workout_type'],array('pool','open_water'),true)&&isset($matched[(int)$row['id']]))$row['matched_to_plan']=true;
+            foreach($data['workouts']as&$row)if(in_array($row['workout_type'],array('pool','open_water','indoor_rowing'),true)&&isset($matched[(int)$row['id']]))$row['matched_to_plan']=true;
             unset($row);
         }
         $days = array();
@@ -92,6 +92,6 @@ final class CalendarView {
             $distance=isset($row['original_distance'])&&!empty($row['original_distance_unit'])?self::distance($row['original_distance'],$row['original_distance_unit']):self::distance($row['total_distance_m']);
         }
         $duration = $plan ? $row['planned_duration_ms'] : $row['elapsed_time_ms'];
-        return array('id'=>(int)$row['id'],'recorded'=>!$plan,'move_candidate'=>$plan&&($row['status']??'')==='planned'&&empty($row['completed_workout_id']),'label'=>$plan ? ($row['title'] ?: 'Planned swim') : ($labels[$type] ?? 'Workout'), 'type'=>$plan ? 'plan' : $type, 'distance'=>$distance, 'time'=>$duration !== null ? \SwimLogEvaluation\Workout::format_duration($duration) : null, 'location'=>$plan ? null : $row['location'], 'pb'=>!empty($row['has_personal_best']), 'matched'=>!empty($row['matched_to_plan']), 'status'=>$plan ? ucfirst($row['status']) : 'Recorded', 'instructions'=>$plan ? $row['workout_instructions'] : '');
+        return array('id'=>(int)$row['id'],'recorded'=>!$plan,'move_candidate'=>$plan&&($row['status']??'')==='planned'&&empty($row['completed_workout_id']),'label'=>$plan ? ($row['title'] ?: 'Planned workout') : ($labels[$type] ?? 'Workout'), 'type'=>$plan ? 'plan' : $type, 'distance'=>$distance, 'time'=>$duration !== null ? \SwimLogEvaluation\Workout::format_duration($duration) : null, 'location'=>$plan ? null : $row['location'], 'pb'=>!empty($row['has_personal_best']), 'matched'=>!empty($row['matched_to_plan']), 'status'=>$plan ? ucfirst($row['status']) : 'Recorded', 'instructions'=>$plan ? $row['workout_instructions'] : '');
     }
 }

@@ -545,6 +545,8 @@ All routes in this section require the matching app bearer write scope. They use
 
 ### Planned workouts and structured workouts
 
+Plans support `pool`, `open_water`, and `indoor_rowing` workout types. Indoor rowing accepts timed section instructions with M:SS steps, SPM and RPE targets, optional rounds, and a total time. The service validates the section and total times and calculates `planned_duration_ms` when omitted. Pool length, course, and swimming stroke must be empty for rowing. Use `notes` for private technique cues. No distance is inferred. A rowing plan can be matched to an owned recorded indoor rowing workout. Swimming prescriptions cannot be linked to rowing plans.
+
 `GET /planned-workouts?start=YYYY-MM-DD&end=YYYY-MM-DD` uses an inclusive start and exclusive end, limited to 366 days per request. `POST /planned-workouts` creates a plan. `PATCH /planned-workouts/{id}` updates supplied plan fields and retains omitted fields. `DELETE` uses the existing structure-history preservation rule.
 
 `GET /me/heart-rate-zones` returns the owner's five zone thresholds in `starts`, or an empty list. `PATCH` requires `preferences:write` and accepts five strictly increasing whole BPM values from 30 to 240, or an empty list to clear them.

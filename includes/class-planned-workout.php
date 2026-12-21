@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /** Owner-scoped persistence and lifecycle service for planned swim workouts. */
 final class Planned_Workout {
 	const STATUSES = array( 'planned', 'completed', 'skipped', 'cancelled' );
-	const WORKOUT_TYPES = array( 'pool', 'open_water' );
+	const WORKOUT_TYPES = array( 'pool', 'open_water', 'indoor_rowing' );
 	const STROKES = array( 'FR', 'BR', 'BACK', 'FLY', 'MIXED', 'IM' );
 	const INSTRUCTIONS_MAX_BYTES = 20000;
 	const NOTES_MAX_BYTES = 5000;
@@ -95,6 +95,17 @@ final class Planned_Workout {
 
 		$validated = self::validate( $data );
 		if ( is_wp_error( $validated ) ) return $validated;
+		if ( $existing && $existing->workout_type !== $validated['workout_type'] &&
+			( 'indoor_rowing' === $existing->workout_type || 'indoor_rowing' === $validated['workout_type'] ) ) {
+			if ( ! empty( $existing->completed_workout_id ) ) {
+				return new \WP_Error( 'swimlog_planned_workout_type_linked', __( 'Unlink the recorded workout before changing its activity type.', 'chriss-swim-training-progress-evaluation' ) );
+			}
+			require_once __DIR__ . '/class-structured-workout-store.php';
+			require_once __DIR__ . '/class-planned-structure-link.php';
+			$linked = Planned_Structure_Link::for_plan( $id, $user_id );
+			if ( is_wp_error( $linked ) ) return $linked;
+			if ( $linked ) return new \WP_Error( 'swimlog_planned_workout_type_linked', __( 'Unlink the swimming prescription before changing the activity type.', 'chriss-swim-training-progress-evaluation' ) );
+		}
 		if ( $validated['planned_date'] < wp_date( 'Y-m-d', null, wp_timezone() ) && ( ! $existing || $validated['planned_date'] !== $existing->planned_date ) ) {
 			return new \WP_Error( 'swimlog_planned_workout_past_date', __( 'New planned workouts must be scheduled for today or a future date.', 'chriss-swim-training-progress-evaluation' ) );
 		}
@@ -280,7 +291,10 @@ final class Planned_Workout {
 		$plan = self::get_for_user( $id, $user_id );
 		if ( ! $plan ) return new \WP_Error( 'swimlog_planned_workout_not_found', __( 'Planned workout not found.', 'chriss-swim-training-progress-evaluation' ) );
 		require_once SWIMLOG_EVALUATION_DIR . 'includes/class-workout.php';
-		$rows = Workout::range_for_user( $user_id, $plan->planned_date . ' 00:00:00', $plan->planned_date . ' 23:59:59.999999' );
+		if ( 'indoor_rowing' === $plan->workout_type && ! Land_Activity::authorized( $user_id ) ) {
+			return new \WP_Error( 'swimlog_plan_type_permission', __( 'Indoor rowing history is private to its owner.', 'chriss-swim-training-progress-evaluation' ) );
+		}
+		$rows = Workout::range_for_user( $user_id, $plan->planned_date . ' 00:00:00', $plan->planned_date . ' 23:59:59.999999', 'indoor_rowing' === $plan->workout_type );
 		$candidates = array();
 		foreach ( (array) $rows as $workout ) {
 			if ( (string) $workout->workout_type !== (string) $plan->workout_type ) continue;
@@ -306,7 +320,7 @@ final class Planned_Workout {
 		if ( ! $workout_id || ! Workout::get_for_user( $workout_id, $user_id ) ) return new \WP_Error( 'swimlog_planned_workout_recorded_workout', __( 'Select a recorded workout owned by this swimmer.', 'chriss-swim-training-progress-evaluation' ) );
 
         $plan = self::get_for_user( $id, $user_id ); $recorded = Workout::get_for_user( $workout_id, $user_id );
-        if ( ! $recorded || ! in_array( $recorded->workout_type ?? 'pool', self::WORKOUT_TYPES, true ) || $recorded->workout_type !== $plan->workout_type ) return new \WP_Error( 'swimlog_plan_type', __( 'A swim plan can only match a recorded swim of the same type.', 'chriss-swim-training-progress-evaluation' ) );
+        if ( ! $recorded || ! in_array( $recorded->workout_type ?? 'pool', self::WORKOUT_TYPES, true ) || $recorded->workout_type !== $plan->workout_type ) return new \WP_Error( 'swimlog_plan_type', __( 'A plan can only match a recorded workout of the same type.', 'chriss-swim-training-progress-evaluation' ) );
 		$table = Database::table( 'planned_workouts' );
 		$existing = (int) Database::read( 'get_var', 
 			$wpdb->prepare(
@@ -377,7 +391,7 @@ final class Planned_Workout {
 		$d = \DateTimeImmutable::createFromFormat( '!Y-m-d', $date );
 		if ( ! $d || $d->format( 'Y-m-d' ) !== $date ) return new \WP_Error( 'swimlog_planned_workout_date', __( 'Enter a valid planned date.', 'chriss-swim-training-progress-evaluation' ) );
 		if ( '' !== $time && ! preg_match( '/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $time ) ) return new \WP_Error( 'swimlog_planned_workout_time', __( 'Enter a valid planned start time.', 'chriss-swim-training-progress-evaluation' ) );
-		if ( ! in_array( $type, self::WORKOUT_TYPES, true ) ) return new \WP_Error( 'swimlog_planned_workout_type', __( 'Select pool or open water.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( ! in_array( $type, self::WORKOUT_TYPES, true ) ) return new \WP_Error( 'swimlog_planned_workout_type', __( 'Select pool swim, open-water swim or indoor rowing.', 'chriss-swim-training-progress-evaluation' ) );
 		if ( '' !== $course && ! in_array( $course, array( 'm', 'yd' ), true ) ) return new \WP_Error( 'swimlog_planned_workout_course', __( 'Select meters or yards for the pool course.', 'chriss-swim-training-progress-evaluation' ) );
 		if ( '' !== $stroke && ! in_array( $stroke, self::STROKES, true ) ) return new \WP_Error( 'swimlog_planned_workout_stroke', __( 'Select a supported stroke.', 'chriss-swim-training-progress-evaluation' ) );
 		if ( strlen( $instructions ) > self::INSTRUCTIONS_MAX_BYTES ) return new \WP_Error( 'swimlog_planned_workout_instructions_length', __( 'Workout instructions are too long.', 'chriss-swim-training-progress-evaluation' ) );
@@ -389,7 +403,19 @@ final class Planned_Workout {
 		if ( is_wp_error( $duration ) ) return new \WP_Error( 'swimlog_planned_workout_duration', __( 'Planned duration must be greater than zero.', 'chriss-swim-training-progress-evaluation' ) );
 		$pool_length = self::optional_positive_number( isset( $data['pool_length_m'] ) ? $data['pool_length_m'] : null );
 		if ( is_wp_error( $pool_length ) ) return new \WP_Error( 'swimlog_planned_workout_pool_length', __( 'Pool length must be greater than zero.', 'chriss-swim-training-progress-evaluation' ) );
-		if ( 'open_water' === $type && ( null !== $pool_length || '' !== $course ) ) return new \WP_Error( 'swimlog_planned_workout_pool_fields', __( 'Pool length and course apply only to pool workouts.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( in_array( $type, array( 'open_water', 'indoor_rowing' ), true ) && ( null !== $pool_length || '' !== $course ) ) return new \WP_Error( 'swimlog_planned_workout_pool_fields', __( 'Pool length and course apply only to pool workouts.', 'chriss-swim-training-progress-evaluation' ) );
+		if ( 'indoor_rowing' === $type ) {
+			if ( '' !== $stroke ) return new \WP_Error( 'swimlog_planned_workout_stroke', __( 'Clear the swimming stroke for an indoor rowing plan.', 'chriss-swim-training-progress-evaluation' ) );
+			require_once __DIR__ . '/class-rowing-plan.php';
+			$rowing = Rowing_Plan::parse( $instructions );
+			if ( is_wp_error( $rowing ) ) return $rowing;
+			if ( $rowing ) {
+				if ( null !== $duration && $duration !== $rowing['duration_ms'] ) {
+					return new \WP_Error( 'swimlog_planned_workout_duration', __( 'Planned duration differs from the rowing sections. Correct it or leave it blank to calculate it.', 'chriss-swim-training-progress-evaluation' ) );
+				}
+				$duration = $rowing['duration_ms'];
+			}
+		}
 
 		return array(
 			'planned_date' => $date,

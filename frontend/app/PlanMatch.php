@@ -39,14 +39,14 @@ final class PlanMatch {
         $suggestions=Planned_Workout::completion_candidates((int)$id,$owner,20);
         if(is_wp_error($suggestions))return self::error('Recorded swim suggestions are unavailable.',503);
         $suggested=array_column($suggestions,null,'id');
-        $filters=array('workout_type'=>$plan->workout_type,'swim_only'=>true,'date_from'=>$recordedDate,'date_to'=>$recordedDate);
+        $filters=array('workout_type'=>$plan->workout_type,'swim_only'=>$plan->workout_type!=='indoor_rowing','date_from'=>$recordedDate,'date_to'=>$recordedDate);
         $result=Workout::query_for_user($owner,$filters,1,20);$pages=max(1,(int)$result['pages']);$page=min((int)$page,$pages);
         if($page!==1)$result=Workout::query_for_user($owner,$filters,$page,20);
         $candidates=array();
         foreach($result['rows']as$row) {
-            if(isset($used[(int)$row->id])||$row->workout_type!==$plan->workout_type||!in_array($row->workout_type,array('pool','open_water'),true))continue;
+            if(isset($used[(int)$row->id])||$row->workout_type!==$plan->workout_type||!in_array($row->workout_type,Planned_Workout::WORKOUT_TYPES,true))continue;
             $token=hash_hmac('sha256',serialize($row),wp_salt('nonce'));
-            $candidates[]=array('id'=>(int)$row->id,'choice'=>$row->id.':'.$token,'start'=>$row->workout_start,'distance'=>isset($row->original_distance)&&!empty($row->original_distance_unit)?CalendarView::distance($row->original_distance,$row->original_distance_unit):CalendarView::distance($row->total_distance_m),'elapsed'=>Workout::format_duration($row->elapsed_time_ms),'moving'=>Workout::format_duration($row->moving_time_ms),'suggested'=>isset($suggested[(int)$row->id]));
+            $candidates[]=array('id'=>(int)$row->id,'choice'=>$row->id.':'.$token,'start'=>$row->workout_start,'distance'=>$row->workout_type==='indoor_rowing'?CalendarView::distance($row->total_distance_m):(isset($row->original_distance)&&!empty($row->original_distance_unit)?CalendarView::distance($row->original_distance,$row->original_distance_unit):CalendarView::distance($row->total_distance_m)),'elapsed'=>Workout::format_duration($row->elapsed_time_ms),'moving'=>Workout::format_duration($row->moving_time_ms),'suggested'=>isset($suggested[(int)$row->id]));
         }
         return array('id'=>(int)$id,'title'=>$plan->title,'planned_date'=>$plan->planned_date,'type'=>$plan->workout_type,'planned_distance'=>CalendarView::distance($plan->planned_distance_m),'context'=>$context,'recorded_date'=>$recordedDate,'page'=>$page,'pages'=>$pages,'candidates'=>$candidates,'revision'=>hash_hmac('sha256',serialize(array($plan,$linked,$locked)),wp_salt('nonce')),'choice'=>'','error'=>null);
     }

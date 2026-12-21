@@ -39,13 +39,14 @@ final class PlanEditor {
         if(is_wp_error($linked))return self::error('The linked prescription needs review in WordPress tools before this plan can be edited.',409);
         $locked=$linked?Structured_Workout_Store::is_locked($linked['id'],$owner):false;
         if(($prior&&!empty($prior->completed_workout_id))||is_wp_error($locked)||$locked)return self::error('Matched plans and recorded-swim prescriptions are read-only here. Use WordPress tools to review their history.',409);
-        $values=array('title'=>'','planned_date'=>wp_date('Y-m-d'),'planned_start_time'=>'','workout_type'=>'pool','planned_distance'=>'','planned_distance_unit'=>'m','planned_duration'=>'','pool_length_native'=>'','pool_course'=>'','primary_stroke'=>'','workout_instructions'=>'');
+        $values=array('title'=>'','planned_date'=>wp_date('Y-m-d'),'planned_start_time'=>'','workout_type'=>'pool','planned_distance'=>'','planned_distance_unit'=>'m','planned_duration'=>'','pool_length_native'=>'','pool_course'=>'','primary_stroke'=>'','workout_instructions'=>'','rowing_notes'=>'');
         if($prior) {
             foreach(array('title','planned_date','planned_start_time','workout_type','pool_course','primary_stroke','workout_instructions')as$key)$values[$key]=(string)$prior->$key;
             $values['planned_distance_unit']=$prior->pool_course==='yd'?'yd':'m';
             $values['planned_distance']=PlanFormValues::nativeDistance($prior->planned_distance_m,$values['planned_distance_unit']);
             $values['pool_length_native']=PlanFormValues::nativeDistance($prior->pool_length_m,$prior->pool_course);
             $values['planned_duration']=PlanFormValues::durationText($prior->planned_duration_ms);
+            if($prior->workout_type==='indoor_rowing')$values['rowing_notes']=(string)$prior->notes;
         } elseif(isset($query['planned_date'])) {
             $target=self::context(array('date'=>$query['planned_date']));
             if(is_wp_error($target)||$query['planned_date']<wp_date('Y-m-d'))return self::error('New planned workouts must be scheduled for today or a future date.');
@@ -65,6 +66,10 @@ final class PlanEditor {
             else $form['values'][$key]=$input[$key];
         }
         foreach(array('user_id','status','completed_workout_id','notes','structure_id','planned_distance_m','planned_duration_ms','pool_length_m')as$key)if(array_key_exists($key,$input))$form['error']=self::error('This form cannot change ownership, history, private notes or structure links.',422);
+        if(array_key_exists('rowing_notes',$input)){
+            if(!is_string($input['rowing_notes'])||strlen($input['rowing_notes'])>5000)$form['error']=self::error('Private rowing notes must be text within 5,000 bytes.',422);
+            else $form['values']['rowing_notes']=$input['rowing_notes'];
+        }
         if(!is_string($input['revision']??null)||!hash_equals($form['revision'],$input['revision'])) {
             $form['error']=self::error('This plan changed after the form was opened. Reload the form to review the latest version.',409);
             $form['revision']=is_string($input['revision']??null)?$input['revision']:'';
@@ -85,7 +90,16 @@ final class PlanEditor {
             if($v['planned_distance_unit']===$unit&&$v['planned_distance']===PlanFormValues::nativeDistance($p->planned_distance_m,$unit))$data['planned_distance_m']=$p->planned_distance_m;
             if($v['pool_course']===(string)$p->pool_course&&$v['pool_length_native']===PlanFormValues::nativeDistance($p->pool_length_m,$p->pool_course))$data['pool_length_m']=$p->pool_length_m;
         }
-        $data['notes']=$form['prior']?$form['prior']->notes:''; // Never accept notes from the browser.
+        $data['notes']=$form['prior']?(string)$form['prior']->notes:'';
+        if($v['workout_type']==='indoor_rowing'&&array_key_exists('rowing_notes',$input)){
+            // A type change must never overwrite private notes from a different activity.
+            if($form['prior']&&$form['prior']->workout_type!=='indoor_rowing'&&$data['notes']!==''&&$v['rowing_notes']!==''){
+                $form['error']=self::error('Save the activity type first to review its existing private notes.',422);return array('form'=>$form);
+            }
+            if(!$form['prior']||$form['prior']->workout_type==='indoor_rowing'||$v['rowing_notes']!=='')$data['notes']=$v['rowing_notes'];
+        }elseif(!empty($v['rowing_notes'])&&(!$form['prior']||$form['prior']->workout_type!=='indoor_rowing')){
+            $form['error']=self::error('Private rowing notes apply to indoor rowing plans.',422);return array('form'=>$form);
+        }
         $result=Planned_Workout::save($owner,$data,$id==='new'?0:(int)$id);
         if(is_wp_error($result)) { $form['error']=$result;return array('form'=>$form); }
         return array('id'=>(int)$result,'url'=>$form['context']['url'].'&plan='.(int)$result.'&saved=1','review'=>(bool)$form['linked']);

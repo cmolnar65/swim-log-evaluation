@@ -6,7 +6,7 @@ defined('ABSPATH') || exit;
 use SwimLogEvaluation\Planned_Workout;
 use SwimLogEvaluation\Workout;
 
-/** Read-only owner-scoped plan view. No notes or raw documents leave this adapter. */
+/** Owner-scoped plan view. Private rowing notes require workout-management access. */
 final class PlannedDetails {
     public static function load($owner,$id) {
         if(!Auth::requireCapability($owner)||Auth::cookieUser()!==$owner) return new \WP_Error('plan_forbidden','Planned workout access denied.',array('status'=>403));
@@ -18,7 +18,7 @@ final class PlannedDetails {
         require_once __DIR__.'/WorkoutDetails.php';
         $plan=Planned_Workout::get_for_user((int)$id,$owner);
         if(!$plan) return new \WP_Error('plan_missing','Planned workout not found.',array('status'=>404));
-        $summary=array('Planned date'=>$plan->planned_date,'Start time'=>$plan->planned_start_time?:'Not set','Activity'=>$plan->workout_type==='open_water'?'Open-water swim':'Pool swim','Status'=>ucfirst($plan->status),'Planned distance'=>CalendarView::distance($plan->planned_distance_m),'Planned duration'=>Workout::format_duration($plan->planned_duration_ms));
+        $summary=array('Planned date'=>$plan->planned_date,'Start time'=>$plan->planned_start_time?:'Not set','Activity'=>$plan->workout_type==='indoor_rowing'?'Indoor rowing':($plan->workout_type==='open_water'?'Open-water swim':'Pool swim'),'Status'=>ucfirst($plan->status),'Planned distance'=>CalendarView::distance($plan->planned_distance_m),'Planned duration'=>Workout::format_duration($plan->planned_duration_ms));
         if($plan->workout_type==='pool') {
             $summary['Pool length']=CalendarView::distance($plan->pool_length_m);
             $summary['Pool course']=$plan->pool_course==='yd'?'Yards':($plan->pool_course==='m'?'Meters':'Not set');
@@ -27,11 +27,14 @@ final class PlannedDetails {
         $match=null;
         if(!empty($plan->completed_workout_id)) {
             $recorded=Workout::get_for_user((int)$plan->completed_workout_id,$owner);
-            if($recorded&&in_array($recorded->workout_type,array('pool','open_water'),true)&&$recorded->workout_type===$plan->workout_type) $match=array('id'=>(int)$recorded->id,'start'=>$recorded->workout_start,'distance'=>CalendarView::distance($recorded->total_distance_m));
+            if($recorded&&in_array($recorded->workout_type,Planned_Workout::WORKOUT_TYPES,true)&&$recorded->workout_type===$plan->workout_type) $match=array('id'=>(int)$recorded->id,'start'=>$recorded->workout_start,'distance'=>CalendarView::distance($recorded->total_distance_m));
         }
         $editable=false;
         $structure=null; $structureMessage='No structured workout is linked.';
-        if(current_user_can('swimlog_manage_own_workouts')) {
+        if(current_user_can('swimlog_manage_own_workouts')&&$plan->workout_type==='indoor_rowing'){
+            $editable=empty($plan->completed_workout_id);
+            $structureMessage='Swimming prescriptions are unavailable for indoor rowing.';
+        }elseif(current_user_can('swimlog_manage_own_workouts')) {
             foreach(array('structured-workout','structured-workout-store','planned-structure-link','structured-workout-export') as $file) require_once SWIMLOG_EVALUATION_DIR.'includes/class-'.$file.'.php';
             $linked=\SwimLogEvaluation\Planned_Structure_Link::for_plan((int)$id,$owner);
             if(!is_wp_error($linked)&&empty($plan->completed_workout_id)) {
@@ -48,7 +51,7 @@ final class PlannedDetails {
         } else $structureMessage='Workout-management access is required to view structured prescriptions.';
         require_once __DIR__.'/WorkoutAssociations.php';
         $association=current_user_can('swimlog_manage_own_workouts')?WorkoutAssociations::forPlan($owner,(int)$id):null;
-        return array('association'=>$association,'id'=>(int)$id,'title'=>$plan->title?:'Planned swim','date'=>$plan->planned_date,'summary'=>$summary,'editable'=>$editable,'matchable'=>$editable&&$plan->status==='planned'&&is_callable(array('SwimLogEvaluation\\Planned_Workout','associate_completed_workout')),'movable'=>$editable&&$plan->status==='planned'&&is_callable(array('SwimLogEvaluation\\Planned_Workout','move')),'copyable'=>current_user_can('swimlog_manage_own_workouts')&&!is_wp_error($linked??null)&&is_callable(array('SwimLogEvaluation\\Planned_Workout','duplicate')),'instructions'=>(string)$plan->workout_instructions,'match'=>$match,'match_missing'=>!empty($plan->completed_workout_id)&&!$match,'structure'=>$structure,'structure_message'=>$structureMessage);
+        return array('association'=>$association,'id'=>(int)$id,'title'=>$plan->title?:'Planned workout','date'=>$plan->planned_date,'summary'=>$summary,'editable'=>$editable,'matchable'=>$editable&&$plan->status==='planned'&&is_callable(array('SwimLogEvaluation\\Planned_Workout','associate_completed_workout')),'movable'=>$editable&&$plan->status==='planned'&&is_callable(array('SwimLogEvaluation\\Planned_Workout','move')),'copyable'=>current_user_can('swimlog_manage_own_workouts')&&!is_wp_error($linked??null)&&is_callable(array('SwimLogEvaluation\\Planned_Workout','duplicate')),'instructions'=>(string)$plan->workout_instructions,'rowing_notes'=>$plan->workout_type==='indoor_rowing'&&current_user_can('swimlog_manage_own_workouts')?(string)$plan->notes:'','type'=>$plan->workout_type,'match'=>$match,'match_missing'=>!empty($plan->completed_workout_id)&&!$match,'structure'=>$structure,'structure_message'=>$structureMessage);
     }
     public static function render($detail,$returnUrl=null) {
         if($returnUrl===null) $returnUrl=CalendarView::url(new \DateTimeImmutable($detail['date'],wp_timezone()),'month');

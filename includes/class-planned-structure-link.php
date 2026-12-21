@@ -37,8 +37,12 @@ final class Planned_Structure_Link {
         if ( ! $owner_id || ! user_can( $owner_id, 'swimlog_manage_own_workouts' ) ) {
             return new \WP_Error( 'swimlog_link_permission', 'Permission denied.' );
         }
-        if ( ! Planned_Workout::get_for_user( $plan_id, $owner_id ) ) {
+        $plan = Planned_Workout::get_for_user( $plan_id, $owner_id );
+        if ( ! $plan ) {
             return new \WP_Error( 'swimlog_link_plan', 'Planned workout not found.' );
+        }
+        if ( 'indoor_rowing' === $plan->workout_type ) {
+            return new \WP_Error( 'swimlog_link_type', __( 'Swimming prescriptions cannot be linked to indoor rowing plans.', 'chriss-swim-training-progress-evaluation' ) );
         }
         $structure = Structured_Workout_Store::get( $structure_id, $owner_id );
         if ( is_wp_error( $structure ) ) return $structure;
