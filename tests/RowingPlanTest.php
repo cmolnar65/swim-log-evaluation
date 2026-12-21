@@ -100,7 +100,7 @@ NOTES,
             array('planned_duration_ms' => 1200000, 'code' => 'swimlog_planned_workout_duration'),
             array('pool_length_m' => 25, 'code' => 'swimlog_planned_workout_pool_fields'),
             array('pool_course' => 'm', 'code' => 'swimlog_planned_workout_pool_fields'),
-            array('primary_stroke' => 'FR', 'code' => 'swimlog_planned_workout_stroke'),
+            array('primary_stroke' => 'fr', 'code' => 'swimlog_planned_workout_stroke'),
         ) as $case) {
             $code = $case['code'];
             unset($case['code']);

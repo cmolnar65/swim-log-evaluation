@@ -91,7 +91,7 @@ try {
     $verify((int)$admin_plan->planned_duration_ms === 1800000 && $admin_plan->notes === $notes,'Admin stores duration and private notes');
     $_GET = array('page'=>'swimlog-planned-workouts','edit'=>(string)$admin_id);
     ob_start(); Admin::page(); $html = ob_get_clean();
-    $verify(false !== strpos($html,'value="indoor_rowing" selected') && false !== strpos($html,'Beginner endurance and technique workout.'),'Admin edit restores rowing and notes');
+    $verify(1 === preg_match('/value="indoor_rowing"\s+selected(?:=|\s|>)/',$html) && false !== strpos($html,'Beginner endurance and technique workout.'),'Admin edit restores rowing and notes');
     $origin = Url::origin();
     $form = PlanEditor::open($owner,'new',array('date'=>$today));
     $verify(!is_wp_error($form),'Open Swim Log plan form');
