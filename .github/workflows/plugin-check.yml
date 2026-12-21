@@ -15,6 +15,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Verify plugin build naming and package boundaries
+        run: |
+          command -v pwsh
+          bash tests/build-plugin-test.sh
+
       - name: Stage production plugin without distribution archive
         run: |
           set -euo pipefail
@@ -32,7 +37,7 @@ jobs:
             test -f "$ROOT/blocks/calendar/$script"
           done
           test -f "$ROOT/assets/css/calendar.css"
-          for excluded in .git .github tests wordpress-org-assets assets/wordpress-org-assets composer.lock phpunit.xml.dist build-release.sh build-release.ps1 PLUGIN-CHECK.md docs REST-API.md; do
+          for excluded in .git .github tests wordpress-org-assets assets/wordpress-org-assets composer.lock phpunit.xml.dist build-release.sh build-release.ps1 PLUGIN-CHECK.md docs REST-API.md scripts dist build; do
             test ! -e "$ROOT/$excluded"
           done
           test -z "$(find "$ROOT" -type f -iname '*.pdf' -print -quit)"

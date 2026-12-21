@@ -327,6 +327,9 @@ Do not move the source directory under `public_html`, `htdocs`, the WordPress in
 
 ## Development and Release Checks
 
+Build a local development ZIP from the repository root with `bash scripts/build-plugin.sh`. The output is `dist/chriss-swim-training-progress-evaluation-<commit>.zip`, with a `-dirty` suffix when the checkout has changes. The ignored `dist/` directory is never packaged. Use `-release MAJOR.MINOR.PATCH` for a version-named ZIP or pass an explicit output path. Composer, zip and unzip are required. The existing `bash build-release.sh --stage-only DIRECTORY` interface remains available for staging. See [build instructions](docs/plugin-build.md).
+
+
 Development and release-candidate builds are checked with WordPress Plugin Check. See [PLUGIN-CHECK.md](PLUGIN-CHECK.md) for the reviewed Plugin Check baseline and the project's handling of expected custom-table database warnings.
 
 

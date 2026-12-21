@@ -1,18 +1,35 @@
 param(
-    [string]$Output = ""
+    [string]$Output = "",
+    [string]$Release = ""
 )
 
 $ErrorActionPreference = "Stop"
 
 $PluginSlug = "chriss-swim-training-progress-evaluation"
 $RepoRoot = (Resolve-Path $PSScriptRoot).Path
-$BuildDir = Join-Path $RepoRoot "build"
+$DistDir = Join-Path $RepoRoot "dist"
+if ($Release -and $Release -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+    throw "Release must use MAJOR.MINOR.PATCH."
+}
 if ([string]::IsNullOrWhiteSpace($Output)) {
-    $Output = Join-Path $BuildDir "chriss-swim-training-progress-evaluation.zip"
+    if ($Release) {
+        $Revision = $Release
+    } else {
+        $Revision = git -C $RepoRoot rev-parse --short=12 --verify HEAD
+        if ($LASTEXITCODE -ne 0) { throw "A Git checkout or -Release is required." }
+        $Changes = git -C $RepoRoot status --porcelain --untracked-files=normal -- . ':(exclude)dist' ':(exclude)build'
+        if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git status." }
+        if ($Changes) { $Revision = "$Revision-dirty" }
+    }
+    $Output = Join-Path $DistDir "$PluginSlug-$Revision.zip"
 }
 $TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("swimlog-release-" + [guid]::NewGuid().ToString("N"))
 $StageDir = Join-Path $TempRoot $PluginSlug
-$OutputPath = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $Output))
+$OutputPath = if ([System.IO.Path]::IsPathRooted($Output)) {
+    [System.IO.Path]::GetFullPath($Output)
+} else {
+    [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $Output))
+}
 
 # Development/repository files that must not ship in the WordPress release package.
 $ExcludeTopLevel = @(
@@ -29,7 +46,9 @@ $ExcludeTopLevel = @(
     "wordpress-org-assets",
     "docs",
     "REST-API.md",
-    "build"
+    "build",
+    "dist",
+    "scripts"
 )
 
 try {
@@ -47,6 +66,40 @@ try {
     $OrgAssets = Join-Path $StageDir "assets/wordpress-org-assets"
     if (Test-Path -LiteralPath $OrgAssets) {
         Remove-Item -LiteralPath $OrgAssets -Recurse -Force
+    }
+
+    # Bundle the same runtime dependencies as the Bash builder.
+    if (-not (Get-Command composer -ErrorAction SilentlyContinue)) {
+        throw "Composer is required to bundle the runtime PDF parser."
+    }
+    Copy-Item -LiteralPath (Join-Path $RepoRoot "composer.json") -Destination $StageDir
+    $ComposerLock = Join-Path $RepoRoot "composer.lock"
+    if (Test-Path -LiteralPath $ComposerLock) {
+        Copy-Item -LiteralPath $ComposerLock -Destination $StageDir
+    }
+    $Vendor = Join-Path $StageDir "vendor"
+    if (Test-Path -LiteralPath $Vendor) {
+        Remove-Item -LiteralPath $Vendor -Recurse -Force
+    }
+    Push-Location $StageDir
+    try {
+        & composer install --no-dev --no-interaction --prefer-dist --no-progress --no-scripts --no-plugins
+        if ($LASTEXITCODE -ne 0) { throw "Composer failed to install runtime dependencies." }
+    }
+    finally {
+        Pop-Location
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Vendor "autoload.php"))) {
+        throw "Missing runtime autoloader."
+    }
+    $StagedLock = Join-Path $StageDir "composer.lock"
+    if (Test-Path -LiteralPath $StagedLock) { Remove-Item -LiteralPath $StagedLock -Force }
+
+    if (Get-ChildItem -LiteralPath $StageDir -Force -Recurse | Where-Object { $_.Attributes -band [System.IO.FileAttributes]::ReparsePoint } | Select-Object -First 1) {
+        throw "Symbolic links must not be included in the plugin."
+    }
+    if (Get-ChildItem -LiteralPath $StageDir -Recurse -File | Where-Object { $_.Extension -in @(".pdf", ".zip") } | Select-Object -First 1) {
+        throw "PDFs and ZIP archives must not be included in the plugin."
     }
 
     if (Test-Path -LiteralPath $OutputPath) {
